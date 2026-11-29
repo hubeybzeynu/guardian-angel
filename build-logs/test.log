@@ -1,0 +1,7 @@
+  Determining projects to restore...
+  Restored D:\a\guardian-angel\guardian-angel\src-setup\installer\Setup.Tests\FileLink.Setup.Tests.csproj (in 4.37 sec).
+  FileLink.Setup.Tests -> D:\a\guardian-angel\guardian-angel\src-setup\installer\Setup.Tests\bin\Release\net8.0\FileLink.Setup.Tests.dll
+Test run for D:\a\guardian-angel\guardian-angel\src-setup\installer\Setup.Tests\bin\Release\net8.0\FileLink.Setup.Tests.dll (.NETCoreApp,Version=v8.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    34, Skipped:     0, Total:    34, Duration: 145 ms - FileLink.Setup.Tests.dll (net8.0)

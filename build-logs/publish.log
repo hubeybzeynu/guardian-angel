@@ -1,0 +1,5 @@
+  Determining projects to restore...
+  Restored D:\a\guardian-angel\guardian-angel\src-setup\installer\Setup\FileLink.Setup.csproj (in 6.23 sec).
+  FileLink.Setup -> D:\a\guardian-angel\guardian-angel\src-setup\installer\Setup\bin\Release\net8.0-windows\win-x64\FileLink-Setup.dll
+C:\Program Files\dotnet\sdk\11.0.100\Sdks\Microsoft.NET.Sdk\targets\Microsoft.NET.Publish.targets(1345,5): warning NETSDK1244: 'IncludeAllContentForSelfExtract' enables a legacy compatibility mode that extracts all managed assemblies to disk at startup. Prefer the default in-memory single-file behavior by removing the 'IncludeAllContentForSelfExtract' property from your project. [D:\a\guardian-angel\guardian-angel\src-setup\installer\Setup\FileLink.Setup.csproj]
+  FileLink.Setup -> D:\a\guardian-angel\guardian-angel\out\
