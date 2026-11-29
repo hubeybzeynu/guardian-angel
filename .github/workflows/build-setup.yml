@@ -1,0 +1,53 @@
+# Builds FileLink-Setup.exe (the setup wizard) on Windows and publishes FileLink-Setup.zip in this repository.
+# Build and test logs are always committed to build-logs/.
+name: build-setup
+on:
+  workflow_dispatch:
+  push:
+    paths: ["src-setup/**", ".github/workflows/build-setup.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force build-logs | Out-Null
+          dotnet test src-setup/installer/Setup.Tests -c Release *>&1 | Tee-Object build-logs/test.log | Select-Object -Last 40
+      - name: Publish
+        id: publish
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force build-logs | Out-Null
+          dotnet publish src-setup/installer/Setup -c Release -r win-x64 -o out *>&1 | Tee-Object build-logs/publish.log | Select-Object -Last 60
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Package
+        if: steps.publish.outcome == 'success'
+        run: |
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item out/FileLink-Setup.exe pkg/
+          $readme = "FileLink for Windows`r`n`r`n1. Double-click FileLink-Setup.exe.`r`n2. Pick your language, read and accept the agreements, choose the folder and options.`r`n3. Choose Install. Windows asks for administrator permission once, at the start of the install.`r`n4. Open FileLink from the Start menu or the desktop.`r`n`r`nThe wizard downloads the FileLink package and checks its SHA-256 before installing.`r`n"
+          Set-Content -Path pkg/README.txt -Value $readme
+          Compress-Archive -Path pkg/* -DestinationPath FileLink-Setup.zip -Force
+          $h = (Get-FileHash FileLink-Setup.zip -Algorithm SHA256).Hash.ToLower()
+          Set-Content -NoNewline -Path FileLink-Setup.zip.sha256 -Value "$h  FileLink-Setup.zip"
+          (Get-Item FileLink-Setup.zip).Length | Set-Content build-logs/zip-size.txt
+      - name: Save results
+        if: always()
+        run: |
+          git config user.name "build"
+          git config user.email "build@users.noreply.github.com"
+          git add build-logs
+          if (Test-Path FileLink-Setup.zip) { git add FileLink-Setup.zip FileLink-Setup.zip.sha256 }
+          git commit -m "build-setup: results [skip ci]"
+          git pull --rebase
+          git push

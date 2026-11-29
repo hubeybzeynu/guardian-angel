@@ -1,0 +1,34 @@
+<Window x:Class="FileLink.Setup.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="FileLink Setup" Icon="Assets/logo-dark.png" Width="720" Height="600" MinHeight="560" WindowStartupLocation="CenterScreen"
+        Background="#101012" Foreground="#F5F5F7" FontFamily="Segoe UI" ResizeMode="CanMinimize">
+    <Grid Margin="28,22,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal">
+            <Image Source="Assets/logo-dark.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center"/>
+            <TextBlock x:Name="HeaderText" Text="FileLink Setup" FontSize="20" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- pages slide/fade in here -->
+        <Grid Grid.Row="1" Margin="0,18,0,12" ClipToBounds="True">
+            <ContentControl x:Name="PageHost">
+                <ContentControl.RenderTransform><TranslateTransform x:Name="PageShift" X="0"/></ContentControl.RenderTransform>
+            </ContentControl>
+        </Grid>
+
+        <Grid Grid.Row="2">
+            <ProgressBar x:Name="StepBar" Height="3" Minimum="0" Maximum="5" VerticalAlignment="Top" Background="#2A2A2D" Foreground="#2483FF" BorderThickness="0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+                <Button x:Name="BackBtn" Padding="20,8" Margin="0,0,10,0" Background="#2A2A2D" Foreground="#F5F5F7" BorderThickness="0"/>
+                <Button x:Name="NextBtn" Padding="24,8" Margin="0,0,10,0" Background="#2483FF" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
+                <Button x:Name="CancelBtn" Padding="20,8" Background="#2A2A2D" Foreground="#F5F5F7" BorderThickness="0"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

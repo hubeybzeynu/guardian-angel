@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FileLink-Setup.exe: the animated setup wizard (language, documents that must be accepted, options, progress).
+       It runs WITHOUT administrator rights and starts the MSI (installer/Msi) elevated only for the install step.
+       Build:  dotnet publish installer/Setup -c Release -r win-x64 -p:MsiPath=<path to FileLink.msi>
+       The MSI is embedded when MsiPath exists, otherwise FileLink.msi must sit next to this exe. NOT built in the authoring environment. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWpf>true</UseWpf>
+    <AssemblyName>FileLink-Setup</AssemblyName>
+    <RootNamespace>FileLink.Setup</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>..\..\wpf-full\Assets\filelink-app-icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Without an MsiPath the wizard DOWNLOADS the package (app + command line) from the FileLink website and verifies its checksum. -->
+    <MsiPath Condition="'$(MsiPath)' == ''">NONE</MsiPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="..\..\wpf-full\Assets\logo-dark.png" Link="Assets\logo-dark.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\legal\EULA.md" LogicalName="legal/EULA.md" />
+    <EmbeddedResource Include="..\legal\PRIVACY.md" LogicalName="legal/PRIVACY.md" />
+    <EmbeddedResource Include="..\legal\ACCEPTABLE_USE.md" LogicalName="legal/ACCEPTABLE_USE.md" />
+    <EmbeddedResource Include="..\legal\PERMISSIONS.md" LogicalName="legal/PERMISSIONS.md" />
+    <EmbeddedResource Include="..\legal\VERSION" LogicalName="legal/VERSION" />
+    <EmbeddedResource Include="$(MsiPath)" LogicalName="FileLink.msi" Condition="Exists('$(MsiPath)')" />
+  </ItemGroup>
+</Project>
