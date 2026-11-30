@@ -32,20 +32,23 @@
 <script>
 (function () {
   // Tried in order. The last one that worked goes first next time.
-  var SITES = ["https://filelinkhub.vercel.app", "https://filelinkpro1.lovable.app"];
+  var SITES = ["https://filelinkpro1.lovable.app", "https://filelinkhub.vercel.app"];
   var KEY = "fl.lastSite";
+  // A site counts as working only if it really answers with the FileLink web manifest.
+  // A paused or error page (HTML) does not count, so the next site is tried.
   function ping(url) {
     return new Promise(function (ok) {
-      var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 6000);
-      fetch(url + "/favicon.svg", { mode: "no-cors", cache: "no-store", signal: c.signal })
-        .then(function () { clearTimeout(t); ok(true); }, function () { clearTimeout(t); ok(false); });
+      var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 8000);
+      fetch(url + "/site.webmanifest?t=" + Date.now(), { cache: "no-store", signal: c.signal })
+        .then(function (r) { return r.ok ? r.text() : ""; })
+        .then(function (txt) { clearTimeout(t); try { ok(JSON.parse(txt).short_name === "FileLink"); } catch (e) { ok(false); } },
+              function () { clearTimeout(t); ok(false); });
     });
   }
   async function start() {
     document.getElementById("load").hidden = false;
     document.getElementById("fail").hidden = true;
     var order = SITES.slice();
-    try { var last = localStorage.getItem(KEY); if (last && order.indexOf(last) > 0) { order.splice(order.indexOf(last), 1); order.unshift(last); } } catch (e) {}
     for (var i = 0; i < order.length; i++) {
       if (await ping(order[i])) {
         try { localStorage.setItem(KEY, order[i]); } catch (e) {}

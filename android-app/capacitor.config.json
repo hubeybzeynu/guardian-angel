@@ -3,7 +3,30 @@
   "appName": "FileLink",
   "webDir": "www",
   "backgroundColor": "#0a0a0a",
-  "android": { "allowMixedContent": false, "appendUserAgent": "FileLinkAndroid/1.0", "backgroundColor": "#0a0a0a" },
-  "server": { "androidScheme": "https", "allowNavigation": ["filelinkhub.vercel.app", "filelinkpro1.lovable.app", "*.vercel.app", "*.lovable.app"] },
-  "plugins": { "SplashScreen": { "launchShowDuration": 0 }, "StatusBar": { "style": "DARK", "backgroundColor": "#0a0a0a" } }
+  "android": {
+    "allowMixedContent": false,
+    "appendUserAgent": "FileLinkAndroid/1.0",
+    "backgroundColor": "#0a0a0a"
+  },
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "filelinkhub.vercel.app",
+      "filelinkpro1.lovable.app",
+      "*.vercel.app",
+      "*.lovable.app"
+    ]
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0a0a0a"
+    },
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
 }
