@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.16). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.17). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -10619,7 +10619,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.16";
+  if (true) return "1.9.17";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -10826,8 +10826,22 @@ function handleControl(params) {
           else keys += k.length === 1 ? k : `{${k.toUpperCase()}}`;
         });
       }
+      if (command === "keyboardType" && params?.enter) keys += "{ENTER}";
       if (!keys) throw new Error("Nothing to send");
       const ps3 = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys.replace(/'/g, "''")}')`;
+      runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '\\"')}"`, 5e3);
+      return { ok: true };
+    }
+    case "focusApp": {
+      const pid = Number(params?.pid);
+      if (!Number.isInteger(pid) || pid <= 0) throw new Error("focusApp needs a process id");
+      const ps3 = [
+        `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class FLWin{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);}';`,
+        `$p = Get-Process -Id ${pid} -ErrorAction Stop; $h = $p.MainWindowHandle;`,
+        "if ($h -eq [IntPtr]::Zero) { throw 'that app has no window' }",
+        "if ([FLWin]::IsIconic($h)) { [FLWin]::ShowWindow($h, 9) | Out-Null }",
+        `$null = (New-Object -ComObject WScript.Shell).AppActivate(${pid}); [FLWin]::SetForegroundWindow($h) | Out-Null`
+      ].join(" ");
       runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '\\"')}"`, 5e3);
       return { ok: true };
     }
