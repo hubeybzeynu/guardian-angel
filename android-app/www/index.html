@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<title>FileLink</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0a0a0a; color: #f2f2f2; font-family: Roboto, system-ui, sans-serif; }
+  main { min-height: 100%; display: grid; place-items: center; padding: 32px 24px; text-align: center; }
+  .box { max-width: 340px; }
+  img { width: 84px; height: 84px; border-radius: 22px; }
+  h1 { font-size: 22px; font-weight: 500; margin: 20px 0 6px; }
+  p { margin: 0; color: #a3a3a3; font-size: 15px; line-height: 1.5; }
+  .bar { width: 120px; height: 4px; border-radius: 2px; background: #262626; margin: 28px auto 0; overflow: hidden; }
+  .bar i { display: block; width: 40%; height: 100%; background: #6aa7ff; border-radius: 2px; animation: slide 1.1s ease-in-out infinite; }
+  @keyframes slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+  button { margin-top: 24px; height: 48px; padding: 0 28px; border: 0; border-radius: 24px; background: #6aa7ff; color: #06142b; font-size: 15px; font-weight: 500; }
+  button:active { opacity: .85; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main><div class="box">
+  <img src="icon.png" alt="">
+  <h1>FileLink</h1>
+  <div id="load"><p>Connecting…</p><div class="bar"><i></i></div></div>
+  <div id="fail" hidden><p>Can't reach FileLink right now. Check your connection and try again.</p><button id="retry">Try again</button></div>
+</div></main>
+<script>
+(function () {
+  // Tried in order. The last one that worked goes first next time.
+  var SITES = ["https://filelinkhub.vercel.app", "https://filelinkpro1.lovable.app"];
+  var KEY = "fl.lastSite";
+  function ping(url) {
+    return new Promise(function (ok) {
+      var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 6000);
+      fetch(url + "/favicon.svg", { mode: "no-cors", cache: "no-store", signal: c.signal })
+        .then(function () { clearTimeout(t); ok(true); }, function () { clearTimeout(t); ok(false); });
+    });
+  }
+  async function start() {
+    document.getElementById("load").hidden = false;
+    document.getElementById("fail").hidden = true;
+    var order = SITES.slice();
+    try { var last = localStorage.getItem(KEY); if (last && order.indexOf(last) > 0) { order.splice(order.indexOf(last), 1); order.unshift(last); } } catch (e) {}
+    for (var i = 0; i < order.length; i++) {
+      if (await ping(order[i])) {
+        try { localStorage.setItem(KEY, order[i]); } catch (e) {}
+        location.replace(order[i] + "/");
+        return;
+      }
+    }
+    document.getElementById("load").hidden = true;
+    document.getElementById("fail").hidden = false;
+  }
+  document.getElementById("retry").onclick = start;
+  window.addEventListener("online", start);
+  start();
+})();
+</script>
+</body>
+</html>
