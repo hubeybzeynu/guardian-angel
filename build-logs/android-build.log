@@ -1,16 +1,17 @@
-Downloading https://services.gradle.org/distributions/gradle-8.11.1-all.zip
-.....................10%......................20%......................30%......................40%......................50%......................60%......................70%......................80%......................90%......................100%
+Downloading https://services.gradle.org/distributions/gradle-8.2.1-all.zip
+..................10%..................20%...................30%..................40%...................50%..................60%..................70%...................80%..................90%...................100%
 
-Welcome to Gradle 8.11.1!
+Welcome to Gradle 8.2.1!
 
 Here are the highlights of this release:
- - Parallel load and store for Configuration Cache
- - Java compilation errors at the end of the build output
- - Consolidated report for warnings and deprecations
+ - Kotlin DSL: new reference documentation, assignment syntax by default
+ - Kotlin DSL is now the default with Gradle init
+ - Improved suggestions to resolve errors in console output
+ - Reduced sync memory consumption
 
-For more details see https://docs.gradle.org/8.11.1/release-notes.html
+For more details see https://docs.gradle.org/8.2.1/release-notes.html
 
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.2.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 
 > Configure project :app
@@ -18,18 +19,19 @@ WARNING: Using flatDir should be avoided because it doesn't support any meta-dat
 
 > Configure project :capacitor-cordova-android-plugins
 WARNING: Using flatDir should be avoided because it doesn't support any meta-data formats.
+Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
 
 > Task :app:preBuild UP-TO-DATE
 > Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:javaPreCompileRelease
 > Task :capacitor-android:preBuild UP-TO-DATE
 > Task :capacitor-android:preReleaseBuild UP-TO-DATE
-> Task :capacitor-android:writeReleaseAarMetadata
-> Task :app:javaPreCompileRelease
 > Task :capacitor-app:preBuild UP-TO-DATE
 > Task :capacitor-app:preReleaseBuild UP-TO-DATE
+> Task :capacitor-app:writeReleaseAarMetadata
+> Task :capacitor-android:writeReleaseAarMetadata
 > Task :capacitor-cordova-android-plugins:preBuild UP-TO-DATE
 > Task :capacitor-cordova-android-plugins:preReleaseBuild UP-TO-DATE
-> Task :capacitor-app:writeReleaseAarMetadata
 > Task :capacitor-splash-screen:preBuild UP-TO-DATE
 > Task :capacitor-splash-screen:preReleaseBuild UP-TO-DATE
 > Task :capacitor-cordova-android-plugins:writeReleaseAarMetadata
@@ -38,8 +40,8 @@ WARNING: Using flatDir should be avoided because it doesn't support any meta-dat
 > Task :capacitor-splash-screen:writeReleaseAarMetadata
 > Task :capacitor-status-bar:writeReleaseAarMetadata
 > Task :app:generateReleaseResValues
-> Task :capacitor-android:generateReleaseResValues
 > Task :app:checkReleaseAarMetadata
+> Task :capacitor-android:generateReleaseResValues
 > Task :capacitor-android:generateReleaseResources
 > Task :capacitor-android:packageReleaseResources
 > Task :capacitor-app:generateReleaseResValues
@@ -62,139 +64,59 @@ WARNING: Using flatDir should be avoided because it doesn't support any meta-dat
 > Task :capacitor-android:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
 > Task :capacitor-app:extractDeepLinksRelease
-> Task :capacitor-cordova-android-plugins:extractDeepLinksRelease
 > Task :capacitor-app:processReleaseManifest
-> Task :capacitor-splash-screen:extractDeepLinksRelease
 > Task :capacitor-android:processReleaseManifest
-> Task :capacitor-status-bar:extractDeepLinksRelease
+> Task :capacitor-cordova-android-plugins:extractDeepLinksRelease
+> Task :capacitor-splash-screen:extractDeepLinksRelease
 > Task :capacitor-cordova-android-plugins:processReleaseManifest
-> Task :capacitor-status-bar:processReleaseManifest
+> Task :capacitor-status-bar:extractDeepLinksRelease
 > Task :capacitor-splash-screen:processReleaseManifest
-> Task :capacitor-android:parseReleaseLocalResources
+> Task :capacitor-status-bar:processReleaseManifest
 > Task :capacitor-android:compileReleaseLibraryResources
 > Task :app:processReleaseMainManifest
 > Task :app:mergeReleaseResources
 > Task :app:processReleaseManifest
-> Task :app:processReleaseManifestForPackage
 > Task :capacitor-app:compileReleaseLibraryResources
+> Task :app:processReleaseManifestForPackage
+> Task :capacitor-android:parseReleaseLocalResources
 > Task :capacitor-app:parseReleaseLocalResources
 > Task :capacitor-cordova-android-plugins:compileReleaseLibraryResources
+> Task :capacitor-splash-screen:compileReleaseLibraryResources
 > Task :capacitor-android:generateReleaseRFile
 > Task :capacitor-app:generateReleaseRFile
 > Task :capacitor-cordova-android-plugins:parseReleaseLocalResources
-> Task :capacitor-splash-screen:compileReleaseLibraryResources
 > Task :capacitor-splash-screen:parseReleaseLocalResources
 > Task :capacitor-cordova-android-plugins:generateReleaseRFile
 > Task :capacitor-status-bar:compileReleaseLibraryResources
-> Task :capacitor-splash-screen:generateReleaseRFile
-> Task :capacitor-status-bar:parseReleaseLocalResources
 > Task :capacitor-android:javaPreCompileRelease
+> Task :capacitor-status-bar:parseReleaseLocalResources
+> Task :capacitor-app:javaPreCompileRelease
+> Task :capacitor-splash-screen:generateReleaseRFile
 > Task :capacitor-status-bar:generateReleaseRFile
 
 > Task :capacitor-android:compileReleaseJavaWithJavac
 Note: Some input files use unchecked or unsafe operations.
 Note: Recompile with -Xlint:unchecked for details.
 
-> Task :capacitor-app:javaPreCompileRelease
 > Task :capacitor-cordova-android-plugins:javaPreCompileRelease
 > Task :capacitor-splash-screen:javaPreCompileRelease
 > Task :capacitor-cordova-android-plugins:compileReleaseJavaWithJavac NO-SOURCE
 > Task :capacitor-cordova-android-plugins:bundleLibCompileToJarRelease
 > Task :capacitor-status-bar:javaPreCompileRelease
-> Task :app:extractProguardFiles
 > Task :capacitor-android:bundleLibCompileToJarRelease
-> Task :capacitor-android:bundleLibRuntimeToJarRelease
+> Task :app:extractProguardFiles
+> Task :app:processReleaseResources
 > Task :capacitor-app:compileReleaseJavaWithJavac
 > Task :capacitor-app:bundleLibCompileToJarRelease
-> Task :app:processReleaseResources
 > Task :capacitor-splash-screen:compileReleaseJavaWithJavac
 > Task :capacitor-splash-screen:bundleLibCompileToJarRelease
-
 > Task :capacitor-status-bar:compileReleaseJavaWithJavac
-Note: /home/runner/work/guardian-angel/guardian-angel/android-app/node_modules/@capacitor/status-bar/android/src/main/java/com/capacitorjs/plugins/statusbar/StatusBar.java uses or overrides a deprecated API.
-Note: Recompile with -Xlint:deprecation for details.
-
-> Task :capacitor-status-bar:bundleLibCompileToJarRelease
 > Task :capacitor-android:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-status-bar:bundleLibCompileToJarRelease
+> Task :capacitor-android:bundleLibRuntimeToJarRelease
+> Task :capacitor-android:mergeReleaseJniLibFolders
 > Task :app:compileReleaseJavaWithJavac
 > Task :capacitor-android:createFullJarRelease
-> Task :capacitor-android:extractProguardFiles
-> Task :capacitor-android:generateReleaseLintModel
-> Task :capacitor-android:prepareLintJarForPublish
-> Task :capacitor-app:processReleaseJavaRes NO-SOURCE
-> Task :capacitor-app:bundleLibRuntimeToJarRelease
-> Task :capacitor-app:extractProguardFiles
-> Task :capacitor-app:createFullJarRelease
-> Task :capacitor-app:generateReleaseLintModel
-> Task :capacitor-app:prepareLintJarForPublish
-> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToJarRelease
-> Task :capacitor-cordova-android-plugins:processReleaseJavaRes NO-SOURCE
-> Task :capacitor-cordova-android-plugins:createFullJarRelease
-> Task :capacitor-cordova-android-plugins:extractProguardFiles
-> Task :capacitor-cordova-android-plugins:generateReleaseLintModel
-> Task :capacitor-cordova-android-plugins:prepareLintJarForPublish
-> Task :capacitor-splash-screen:bundleLibRuntimeToJarRelease
-> Task :capacitor-splash-screen:processReleaseJavaRes NO-SOURCE
-> Task :capacitor-splash-screen:createFullJarRelease
-> Task :capacitor-splash-screen:extractProguardFiles
-> Task :capacitor-splash-screen:generateReleaseLintModel
-> Task :capacitor-splash-screen:prepareLintJarForPublish
-> Task :capacitor-status-bar:processReleaseJavaRes NO-SOURCE
-> Task :capacitor-status-bar:bundleLibRuntimeToJarRelease
-> Task :capacitor-status-bar:extractProguardFiles
-> Task :capacitor-status-bar:createFullJarRelease
-> Task :capacitor-status-bar:generateReleaseLintModel
-> Task :capacitor-status-bar:prepareLintJarForPublish
-> Task :app:generateReleaseLintVitalReportModel
-> Task :capacitor-app:mergeReleaseJniLibFolders
-> Task :capacitor-app:mergeReleaseNativeLibs NO-SOURCE
-> Task :capacitor-app:stripReleaseDebugSymbols NO-SOURCE
-> Task :capacitor-app:extractDeepLinksForAarRelease
-> Task :capacitor-app:copyReleaseJniLibsProjectAndLocalJars
-> Task :capacitor-app:extractReleaseAnnotations
-> Task :capacitor-app:mergeReleaseGeneratedProguardFiles
-> Task :capacitor-app:mergeReleaseConsumerProguardFiles
-> Task :capacitor-app:mergeReleaseShaders
-> Task :capacitor-app:compileReleaseShaders NO-SOURCE
-> Task :capacitor-app:generateReleaseAssets UP-TO-DATE
-> Task :capacitor-app:packageReleaseAssets
-> Task :capacitor-app:prepareReleaseArtProfile
-> Task :capacitor-status-bar:mergeReleaseJniLibFolders
-> Task :capacitor-status-bar:mergeReleaseNativeLibs NO-SOURCE
-> Task :capacitor-status-bar:stripReleaseDebugSymbols NO-SOURCE
-> Task :capacitor-status-bar:extractDeepLinksForAarRelease
-> Task :capacitor-status-bar:copyReleaseJniLibsProjectAndLocalJars
-> Task :capacitor-status-bar:extractReleaseAnnotations
-> Task :capacitor-status-bar:mergeReleaseGeneratedProguardFiles
-> Task :capacitor-status-bar:mergeReleaseConsumerProguardFiles
-> Task :capacitor-status-bar:mergeReleaseShaders
-> Task :capacitor-status-bar:compileReleaseShaders NO-SOURCE
-> Task :capacitor-status-bar:generateReleaseAssets UP-TO-DATE
-> Task :capacitor-app:mergeReleaseJavaResource
-> Task :capacitor-status-bar:packageReleaseAssets
-> Task :capacitor-app:syncReleaseLibJars
-> Task :capacitor-app:bundleReleaseLocalLintAar
-> Task :capacitor-status-bar:prepareReleaseArtProfile
-> Task :capacitor-status-bar:mergeReleaseJavaResource
-> Task :capacitor-splash-screen:mergeReleaseJniLibFolders
-> Task :capacitor-status-bar:syncReleaseLibJars
-> Task :capacitor-status-bar:bundleReleaseLocalLintAar
-> Task :capacitor-splash-screen:mergeReleaseNativeLibs NO-SOURCE
-> Task :capacitor-splash-screen:stripReleaseDebugSymbols NO-SOURCE
-> Task :capacitor-splash-screen:extractDeepLinksForAarRelease
-> Task :capacitor-splash-screen:copyReleaseJniLibsProjectAndLocalJars
-> Task :capacitor-splash-screen:extractReleaseAnnotations
-> Task :capacitor-splash-screen:mergeReleaseGeneratedProguardFiles
-> Task :capacitor-splash-screen:mergeReleaseConsumerProguardFiles
-> Task :capacitor-splash-screen:mergeReleaseShaders
-> Task :capacitor-splash-screen:compileReleaseShaders NO-SOURCE
-> Task :capacitor-splash-screen:generateReleaseAssets UP-TO-DATE
-> Task :capacitor-splash-screen:packageReleaseAssets
-> Task :capacitor-splash-screen:prepareReleaseArtProfile
-> Task :capacitor-splash-screen:mergeReleaseJavaResource
-> Task :capacitor-android:mergeReleaseJniLibFolders
-> Task :capacitor-splash-screen:syncReleaseLibJars
-> Task :capacitor-splash-screen:bundleReleaseLocalLintAar
 > Task :capacitor-android:mergeReleaseNativeLibs NO-SOURCE
 > Task :capacitor-android:stripReleaseDebugSymbols NO-SOURCE
 > Task :capacitor-android:copyReleaseJniLibsProjectAndLocalJars
@@ -206,11 +128,41 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :capacitor-android:compileReleaseShaders NO-SOURCE
 > Task :capacitor-android:generateReleaseAssets UP-TO-DATE
 > Task :capacitor-android:packageReleaseAssets
+> Task :capacitor-android:prepareLintJarForPublish
 > Task :capacitor-android:prepareReleaseArtProfile
+> Task :capacitor-android:extractProguardFiles
+> Task :capacitor-android:writeReleaseLintModelMetadata
+> Task :capacitor-app:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-app:bundleLibRuntimeToJarRelease
+> Task :capacitor-app:mergeReleaseJniLibFolders
+> Task :capacitor-app:createFullJarRelease
+> Task :capacitor-app:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-app:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-app:extractDeepLinksForAarRelease
+> Task :capacitor-app:copyReleaseJniLibsProjectAndLocalJars
 > Task :capacitor-android:mergeReleaseJavaResource
-> Task :capacitor-cordova-android-plugins:mergeReleaseJniLibFolders
+> Task :capacitor-app:extractReleaseAnnotations
 > Task :capacitor-android:syncReleaseLibJars
 > Task :capacitor-android:bundleReleaseLocalLintAar
+> Task :capacitor-app:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-app:mergeReleaseConsumerProguardFiles
+> Task :capacitor-app:mergeReleaseShaders
+> Task :capacitor-app:compileReleaseShaders NO-SOURCE
+> Task :capacitor-app:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-app:packageReleaseAssets
+> Task :capacitor-app:prepareLintJarForPublish
+> Task :capacitor-android:generateReleaseLintModel
+> Task :capacitor-app:prepareReleaseArtProfile
+> Task :capacitor-app:mergeReleaseJavaResource
+> Task :capacitor-app:extractProguardFiles
+> Task :capacitor-app:syncReleaseLibJars
+> Task :capacitor-app:bundleReleaseLocalLintAar
+> Task :capacitor-app:writeReleaseLintModelMetadata
+> Task :capacitor-cordova-android-plugins:bundleLibRuntimeToJarRelease
+> Task :capacitor-cordova-android-plugins:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-app:generateReleaseLintModel
+> Task :capacitor-cordova-android-plugins:createFullJarRelease
+> Task :capacitor-cordova-android-plugins:mergeReleaseJniLibFolders
 > Task :capacitor-cordova-android-plugins:mergeReleaseNativeLibs NO-SOURCE
 > Task :capacitor-cordova-android-plugins:stripReleaseDebugSymbols NO-SOURCE
 > Task :capacitor-cordova-android-plugins:copyReleaseJniLibsProjectAndLocalJars
@@ -222,15 +174,61 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :capacitor-cordova-android-plugins:compileReleaseShaders NO-SOURCE
 > Task :capacitor-cordova-android-plugins:generateReleaseAssets UP-TO-DATE
 > Task :capacitor-cordova-android-plugins:packageReleaseAssets
+> Task :capacitor-cordova-android-plugins:prepareLintJarForPublish
 > Task :capacitor-cordova-android-plugins:prepareReleaseArtProfile
 > Task :capacitor-cordova-android-plugins:mergeReleaseJavaResource
+> Task :capacitor-cordova-android-plugins:extractProguardFiles
 > Task :capacitor-cordova-android-plugins:syncReleaseLibJars
 > Task :capacitor-cordova-android-plugins:bundleReleaseLocalLintAar
-> Task :capacitor-android:writeReleaseLintModelMetadata
-> Task :capacitor-app:writeReleaseLintModelMetadata
 > Task :capacitor-cordova-android-plugins:writeReleaseLintModelMetadata
+> Task :capacitor-splash-screen:bundleLibRuntimeToJarRelease
+> Task :capacitor-splash-screen:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-cordova-android-plugins:generateReleaseLintModel
+> Task :capacitor-splash-screen:createFullJarRelease
+> Task :capacitor-splash-screen:mergeReleaseJniLibFolders
+> Task :capacitor-splash-screen:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-splash-screen:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-splash-screen:extractDeepLinksForAarRelease
+> Task :capacitor-splash-screen:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-splash-screen:extractReleaseAnnotations
+> Task :capacitor-splash-screen:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-splash-screen:mergeReleaseConsumerProguardFiles
+> Task :capacitor-splash-screen:mergeReleaseShaders
+> Task :capacitor-splash-screen:compileReleaseShaders NO-SOURCE
+> Task :capacitor-splash-screen:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-splash-screen:packageReleaseAssets
+> Task :capacitor-splash-screen:prepareLintJarForPublish
+> Task :capacitor-splash-screen:prepareReleaseArtProfile
+> Task :capacitor-splash-screen:mergeReleaseJavaResource
+> Task :capacitor-splash-screen:extractProguardFiles
+> Task :capacitor-splash-screen:syncReleaseLibJars
+> Task :capacitor-splash-screen:bundleReleaseLocalLintAar
 > Task :capacitor-splash-screen:writeReleaseLintModelMetadata
+> Task :capacitor-status-bar:bundleLibRuntimeToJarRelease
+> Task :capacitor-status-bar:processReleaseJavaRes NO-SOURCE
+> Task :capacitor-splash-screen:generateReleaseLintModel
+> Task :capacitor-status-bar:createFullJarRelease
+> Task :capacitor-status-bar:mergeReleaseJniLibFolders
+> Task :capacitor-status-bar:mergeReleaseNativeLibs NO-SOURCE
+> Task :capacitor-status-bar:stripReleaseDebugSymbols NO-SOURCE
+> Task :capacitor-status-bar:copyReleaseJniLibsProjectAndLocalJars
+> Task :capacitor-status-bar:extractDeepLinksForAarRelease
+> Task :capacitor-status-bar:extractReleaseAnnotations
+> Task :capacitor-status-bar:mergeReleaseGeneratedProguardFiles
+> Task :capacitor-status-bar:mergeReleaseConsumerProguardFiles
+> Task :capacitor-status-bar:mergeReleaseShaders
+> Task :capacitor-status-bar:compileReleaseShaders NO-SOURCE
+> Task :capacitor-status-bar:generateReleaseAssets UP-TO-DATE
+> Task :capacitor-status-bar:packageReleaseAssets
+> Task :capacitor-status-bar:prepareReleaseArtProfile
+> Task :capacitor-status-bar:prepareLintJarForPublish
+> Task :capacitor-status-bar:mergeReleaseJavaResource
+> Task :capacitor-status-bar:extractProguardFiles
+> Task :capacitor-status-bar:syncReleaseLibJars
+> Task :capacitor-status-bar:bundleReleaseLocalLintAar
 > Task :capacitor-status-bar:writeReleaseLintModelMetadata
+> Task :capacitor-status-bar:generateReleaseLintModel
+> Task :app:generateReleaseLintVitalReportModel
 > Task :capacitor-android:generateReleaseLintVitalModel
 > Task :capacitor-app:generateReleaseLintVitalModel
 > Task :capacitor-cordova-android-plugins:generateReleaseLintVitalModel
@@ -240,8 +238,8 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :capacitor-android:copyReleaseJniLibsProjectOnly
 > Task :capacitor-app:copyReleaseJniLibsProjectOnly
 > Task :capacitor-cordova-android-plugins:copyReleaseJniLibsProjectOnly
-> Task :capacitor-status-bar:copyReleaseJniLibsProjectOnly
 > Task :capacitor-splash-screen:copyReleaseJniLibsProjectOnly
+> Task :capacitor-status-bar:copyReleaseJniLibsProjectOnly
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:mergeReleaseNativeLibs NO-SOURCE
 > Task :app:stripReleaseDebugSymbols NO-SOURCE
@@ -249,54 +247,52 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:dexBuilderRelease
 > Task :app:desugarReleaseFileDependencies
-> Task :app:mergeReleaseStartupProfile
-> Task :capacitor-app:lintVitalAnalyzeRelease
+> Task :app:lintVitalAnalyzeRelease
 > Task :capacitor-android:lintVitalAnalyzeRelease
 > Task :capacitor-cordova-android-plugins:lintVitalAnalyzeRelease
 > Task :app:mergeReleaseArtProfile
-> Task :capacitor-splash-screen:lintVitalAnalyzeRelease
+> Task :capacitor-app:lintVitalAnalyzeRelease
+> Task :capacitor-status-bar:lintVitalAnalyzeRelease
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseGlobalSynthetics
 > Task :app:mergeReleaseAssets
-> Task :app:compressReleaseAssets
-> Task :app:extractReleaseVersionControlInfo
 > Task :app:processReleaseJavaRes NO-SOURCE
-> Task :capacitor-status-bar:lintVitalAnalyzeRelease
-> Task :app:mergeReleaseJavaResource
+> Task :app:compressReleaseAssets
+> Task :capacitor-splash-screen:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :capacitor-android:bundleReleaseAar
 > Task :capacitor-android:mapReleaseSourceSetPaths
+> Task :app:mergeReleaseJavaResource
 > Task :app:mergeExtDexRelease
 > Task :capacitor-android:mergeReleaseResources
 > Task :app:optimizeReleaseResources
 > Task :capacitor-app:bundleReleaseAar
 > Task :capacitor-app:mapReleaseSourceSetPaths
-> Task :app:lintVitalAnalyzeRelease
 > Task :capacitor-app:mergeReleaseResources
-> Task :app:lintVitalReportRelease
-> Task :app:lintVitalRelease
 > Task :capacitor-cordova-android-plugins:bundleReleaseAar
-> Task :capacitor-cordova-android-plugins:mapReleaseSourceSetPaths
 > Task :capacitor-android:verifyReleaseResources
+> Task :capacitor-cordova-android-plugins:mapReleaseSourceSetPaths
+> Task :capacitor-android:assembleRelease
 > Task :capacitor-app:verifyReleaseResources
 > Task :capacitor-cordova-android-plugins:mergeReleaseResources
-> Task :capacitor-android:assembleRelease
 > Task :capacitor-app:assembleRelease
 > Task :capacitor-splash-screen:bundleReleaseAar
 > Task :capacitor-splash-screen:mapReleaseSourceSetPaths
 > Task :app:mergeDexRelease
 > Task :capacitor-splash-screen:mergeReleaseResources
+> Task :capacitor-cordova-android-plugins:verifyReleaseResources
+> Task :capacitor-cordova-android-plugins:assembleRelease
 > Task :capacitor-status-bar:bundleReleaseAar
 > Task :capacitor-status-bar:mapReleaseSourceSetPaths
-> Task :capacitor-cordova-android-plugins:verifyReleaseResources
 > Task :app:compileReleaseArtProfile
 > Task :capacitor-status-bar:mergeReleaseResources
-> Task :capacitor-cordova-android-plugins:assembleRelease
 > Task :capacitor-splash-screen:verifyReleaseResources
 > Task :capacitor-splash-screen:assembleRelease
 > Task :app:packageRelease
@@ -304,7 +300,6 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :app:assembleRelease
 > Task :capacitor-status-bar:verifyReleaseResources
 > Task :capacitor-status-bar:assembleRelease
-[Incubating] Problems report is available at: file:///home/runner/work/guardian-angel/guardian-angel/android-app/android/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 1m 19s
-226 actionable tasks: 226 executed
+BUILD SUCCESSFUL in 1m 13s
+218 actionable tasks: 218 executed
