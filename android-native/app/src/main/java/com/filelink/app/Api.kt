@@ -1,0 +1,295 @@
+package com.filelink.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+
+/** The service answered with an error message (wrong password, room not found, ...). */
+class ApiException(message: String, val status: Int) : Exception(message)
+
+data class User(
+    val userId: String,
+    val userToken: String,
+    val username: String,
+    val nickname: String?,
+    val tierLabel: String,
+)
+
+data class RoomSession(
+    val code: String,
+    val name: String,
+    val deviceId: String,
+    val deviceToken: String,
+    val deviceName: String,
+)
+
+data class RoomRow(val code: String, val name: String, val devices: Int, val online: Int)
+
+data class DeviceRow(
+    val id: String,
+    val name: String,
+    val platform: String,
+    val online: Boolean,
+    val kind: String,
+    val version: String,
+)
+
+data class FolderRow(val name: String, val path: String)
+data class FileRow(val id: String, val name: String, val size: Long, val from: String, val created: String)
+
+/** One window that can receive typed text on a PC. */
+data class AppWindow(val pid: Int, val label: String, val title: String)
+
+/** Local storage: sign-in, the open room and the last answers (so lists still show without a connection). */
+class Store(ctx: Context) {
+    private val p: SharedPreferences = ctx.getSharedPreferences("filelink", Context.MODE_PRIVATE)
+
+    fun getUser(): User? = p.getString("user", null)?.let {
+        runCatching {
+            val j = JSONObject(it)
+            User(
+                j.getString("userId"), j.getString("userToken"), j.getString("username"),
+                j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""),
+            )
+        }.getOrNull()
+    }
+
+    fun setUser(u: User?) {
+        if (u == null) {
+            p.edit().remove("user").remove("session").apply()
+            return
+        }
+        val j = JSONObject()
+            .put("userId", u.userId).put("userToken", u.userToken).put("username", u.username)
+            .put("nickname", u.nickname ?: "").put("tierLabel", u.tierLabel)
+        p.edit().putString("user", j.toString()).apply()
+    }
+
+    fun deviceKey(): String {
+        val k = p.getString("deviceKey", null)
+        if (k != null) return k
+        val n = "android-" + UUID.randomUUID().toString()
+        p.edit().putString("deviceKey", n).apply()
+        return n
+    }
+
+    fun cacheGet(key: String): String? = p.getString("cache:$key", null)
+    fun cachePut(key: String, value: String) {
+        p.edit().putString("cache:$key", value).apply()
+    }
+
+    fun getBool(key: String, def: Boolean) = p.getBoolean(key, def)
+    fun putBool(key: String, v: Boolean) {
+        p.edit().putBoolean(key, v).apply()
+    }
+
+    fun preferredSite(): Int = p.getInt("site", 0)
+    fun setPreferredSite(i: Int) {
+        p.edit().putInt("site", i).apply()
+    }
+}
+
+/** Talks to the FileLink service. Tries the main site, then the backup one, when the first does not answer properly. */
+object Api {
+    val sites = listOf("https://filelinkpro1.lovable.app", "https://filelinkhub.vercel.app")
+    var store: Store? = null
+
+    private fun post(base: String, body: JSONObject, readTimeoutMs: Int): JSONObject {
+        val c = URL("$base/api/public/link").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 10_000
+            c.readTimeout = readTimeoutMs
+            c.doOutput = true
+            c.setRequestProperty("content-type", "application/json")
+            c.setRequestProperty("accept", "application/json")
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            val stream = if (code >= 400) c.errorStream else c.inputStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            val trimmed = text.trim()
+            // A paused or broken site answers with a web page, not data: treat that as "not reachable".
+            if (!trimmed.startsWith("{")) throw IOException("The service did not answer properly ($code)")
+            val j = JSONObject(trimmed)
+            if (code >= 400 || j.has("error")) {
+                throw ApiException(j.optString("error", "Request failed ($code)"), code)
+            }
+            return j
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    suspend fun call(
+        action: String,
+        fields: Map<String, Any?> = emptyMap(),
+        session: RoomSession? = null,
+        user: User? = null,
+        readTimeoutMs: Int = 60_000,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("action", action)
+        if (session != null) {
+            body.put("deviceId", session.deviceId).put("deviceToken", session.deviceToken)
+        }
+        if (user != null) body.put("userId", user.userId).put("userToken", user.userToken)
+        for ((k, v) in fields) body.put(k, toJson(v))
+        val first = store?.preferredSite() ?: 0
+        val order = sites.indices.sortedBy { if (it == first) -1 else it }
+        var last: Exception = IOException("No connection")
+        for (i in order) {
+            try {
+                val r = post(sites[i], body, readTimeoutMs)
+                if (i != first) store?.setPreferredSite(i)
+                return@withContext r
+            } catch (e: ApiException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last
+    }
+
+    private fun toJson(v: Any?): Any? = when (v) {
+        null -> JSONObject.NULL
+        is Map<*, *> -> JSONObject().also { o -> v.forEach { (k, x) -> o.put(k.toString(), toJson(x)) } }
+        is List<*> -> JSONArray().also { a -> v.forEach { a.put(toJson(it)) } }
+        else -> v
+    }
+
+    // ---- account ----
+
+    private fun parseUser(j: JSONObject) = User(
+        j.getString("userId"), j.getString("userToken"), j.getString("username"),
+        j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""),
+    )
+
+    suspend fun login(username: String, password: String): User =
+        parseUser(call("userLogin", mapOf("username" to username, "password" to password)))
+
+    suspend fun signup(username: String, password: String): Pair<User, String> {
+        val j = call("signup", mapOf("username" to username, "password" to password))
+        return parseUser(j) to j.optString("recoveryCode", "")
+    }
+
+    suspend fun myRooms(user: User): List<RoomRow> {
+        val j = call("myRooms", user = user)
+        return roomsFrom(j)
+    }
+
+    fun roomsFrom(j: JSONObject): List<RoomRow> {
+        val a = j.optJSONArray("rooms") ?: return emptyList()
+        return (0 until a.length()).map {
+            val r = a.getJSONObject(it)
+            RoomRow(r.getString("code"), r.optString("name", "Room"), r.optInt("devices"), r.optInt("onlineDevices"))
+        }
+    }
+
+    /** Joins a room as this phone. Returns the session, or throws when the owner has to approve first. */
+    suspend fun join(code: String, user: User?, deviceKey: String): RoomSession {
+        val name = user?.nickname ?: user?.username ?: "Android phone"
+        val fields = mutableMapOf<String, Any?>(
+            "code" to code, "deviceName" to name, "platform" to "Android",
+            "clientKind" to "web", "deviceKey" to deviceKey,
+        )
+        val j = call("register", fields, user = user)
+        val room = j.getJSONObject("room")
+        val dev = j.getJSONObject("device")
+        if (!dev.optBoolean("approved", true)) {
+            throw ApiException("The room owner has to approve this phone first. Ask them, then try again.", 403)
+        }
+        return RoomSession(room.getString("code"), room.optString("name", "Room"), dev.getString("id"), dev.getString("token"), dev.optString("name", name))
+    }
+
+    // ---- files and devices ----
+
+    fun devicesFrom(j: JSONObject): List<DeviceRow> {
+        val a = j.optJSONArray("devices") ?: return emptyList()
+        return (0 until a.length()).map {
+            val d = a.getJSONObject(it)
+            DeviceRow(
+                d.getString("id"), d.optString("name", "Device"), d.optString("platform", ""),
+                d.optBoolean("online"), d.optString("clientKind", ""), d.optString("agentVersion", ""),
+            )
+        }
+    }
+
+    suspend fun devices(s: RoomSession): JSONObject = call("devices", session = s)
+
+    suspend fun ls(s: RoomSession, path: String, user: User?): JSONObject =
+        call("ls", mapOf("path" to path), session = s, user = user)
+
+    fun filesFrom(j: JSONObject): Pair<List<FolderRow>, List<FileRow>> {
+        val fo = j.optJSONArray("folders") ?: JSONArray()
+        val fi = j.optJSONArray("files") ?: JSONArray()
+        val folders = (0 until fo.length()).map { val f = fo.getJSONObject(it); FolderRow(f.getString("name"), f.getString("path")) }
+        val files = (0 until fi.length()).map {
+            val f = fi.getJSONObject(it)
+            FileRow(f.getString("id"), f.getString("file_name"), f.optLong("size_bytes"), f.optString("from_name", ""), f.optString("created_at", ""))
+        }
+        return folders to files
+    }
+
+    suspend fun downloadUrl(s: RoomSession, id: String, user: User?): String =
+        call("download", mapOf("transferId" to id), session = s, user = user).getString("url")
+
+    // ---- control ----
+
+    suspend fun rpc(s: RoomSession, target: String, method: String, params: Map<String, Any?> = emptyMap()): JSONObject {
+        val j = call("rpc", mapOf("target" to target, "method" to method, "params" to params), session = s, readTimeoutMs = 75_000)
+        return j.optJSONObject("result") ?: JSONObject()
+    }
+
+    suspend fun control(s: RoomSession, target: String, command: String, extra: Map<String, Any?> = emptyMap()): JSONObject {
+        val f = mutableMapOf<String, Any?>("target" to target, "command" to command)
+        f.putAll(extra)
+        return call("control", f, session = s, readTimeoutMs = 75_000)
+    }
+
+    suspend fun screenSize(s: RoomSession, target: String): Pair<Int, Int> {
+        val r = control(s, target, "cursorInfo").optJSONObject("result")
+        val w = r?.optInt("width") ?: 0
+        val h = r?.optInt("height") ?: 0
+        return (if (w > 0) w else 1920) to (if (h > 0) h else 1080)
+    }
+
+    /** One picture of the PC screen as base64 JPEG. */
+    suspend fun screenshot(s: RoomSession, target: String): String {
+        val r = rpc(s, target, "screenshot", mapOf("preview" to true))
+        val err = r.optString("error")
+        if (err.isNotBlank()) throw ApiException(err, 500)
+        val img = r.optString("image").ifBlank { r.optString("data") }
+        if (img.isBlank()) throw ApiException("The PC sent no picture", 500)
+        return img.substringAfter("base64,")
+    }
+
+    private val skip = setOf(
+        "textinputhost.exe", "applicationframehost.exe", "searchhost.exe",
+        "startmenuexperiencehost.exe", "shellexperiencehost.exe", "systemsettings.exe",
+    )
+
+    /** Apps that have a window, i.e. the ones that can receive typed text. */
+    suspend fun typeTargets(s: RoomSession, target: String): List<AppWindow> {
+        val r = rpc(s, target, "tasklist")
+        val a = r.optJSONArray("processes") ?: return emptyList()
+        val seen = HashSet<Int>()
+        val out = ArrayList<AppWindow>()
+        for (i in 0 until a.length()) {
+            val p = a.getJSONObject(i)
+            val title = p.optString("windowTitle").trim()
+            val pid = p.optString("pid").toIntOrNull() ?: continue
+            val exe = p.optString("name").lowercase()
+            if (title.isEmpty() || pid <= 0 || !seen.add(pid) || exe in skip) continue
+            val label = p.optString("name").removeSuffix(".exe").removeSuffix(".EXE").replaceFirstChar { it.uppercase() }
+            out.add(AppWindow(pid, label, title))
+        }
+        return out.sortedWith(compareBy({ it.label }, { it.title }))
+    }
+}
