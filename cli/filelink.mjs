@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.17). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.18). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -10619,7 +10619,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.17";
+  if (true) return "1.9.18";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -10783,6 +10783,19 @@ function handleControl(params) {
       const [w, h2] = out.trim().split(",").map(Number);
       return { width: w || 1920, height: h2 || 1080 };
     }
+    case "cursorPath": {
+      const raw = Array.isArray(params?.points) ? params.points : [];
+      const pts = raw.slice(0, 400).map((q) => [Math.round(Number(q?.x)), Math.round(Number(q?.y))]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b));
+      if (pts.length < 2) throw new Error("A path needs at least two points");
+      const button = String(params?.button ?? "left");
+      const down = button === "right" ? "0x0008" : "0x0002";
+      const up2 = button === "right" ? "0x0010" : "0x0004";
+      const t = 'public class FLMouse { [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int data, uint extra); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }';
+      const list = pts.map(([a, b]) => `@(${a},${b})`).join(",");
+      const ps3 = `Add-Type -TypeDefinition '${t}'; $p = @(${list}); [FLMouse]::SetCursorPos($p[0][0], $p[0][1]); Start-Sleep -Milliseconds 60; [FLMouse]::mouse_event(${down},0,0,0,0); Start-Sleep -Milliseconds 40; for ($i = 1; $i -lt $p.Count; $i++) { [FLMouse]::SetCursorPos($p[$i][0], $p[$i][1]); Start-Sleep -Milliseconds 12 }; Start-Sleep -Milliseconds 40; [FLMouse]::mouse_event(${up2},0,0,0,0)`;
+      runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '"')}"`, 2e4);
+      return { ok: true, points: pts.length };
+    }
     case "cursorMove":
     case "cursorClick":
     case "cursorDrag":
@@ -10823,7 +10836,7 @@ function handleControl(params) {
         parts.forEach((k, i) => {
           if (i < parts.length - 1)
             keys += k === "ctrl" || k === "control" ? "^" : k === "alt" ? "%" : k === "shift" ? "+" : "";
-          else keys += k.length === 1 ? k : `{${k.toUpperCase()}}`;
+          else keys += k.length === 1 ? k : k === "space" ? " " : `{${k.toUpperCase()}}`;
         });
       }
       if (command === "keyboardType" && params?.enter) keys += "{ENTER}";
