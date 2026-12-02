@@ -63,7 +63,9 @@ class Store(ctx: Context) {
 
     fun setUser(u: User?) {
         if (u == null) {
-            p.edit().remove("user").remove("session").apply()
+            val e = p.edit().remove("user").remove("session")
+            p.all.keys.filter { it.startsWith("session:") || it.startsWith("cache:") }.forEach { e.remove(it) }
+            e.apply()
             return
         }
         val j = JSONObject()
@@ -85,6 +87,30 @@ class Store(ctx: Context) {
         p.edit().putString("cache:$key", value).apply()
     }
 
+    fun saveSession(s: RoomSession) {
+        val j = JSONObject().put("code", s.code).put("name", s.name).put("deviceId", s.deviceId)
+            .put("deviceToken", s.deviceToken).put("deviceName", s.deviceName)
+        p.edit().putString("session:${s.code}", j.toString()).apply()
+    }
+
+    fun savedSession(code: String): RoomSession? = p.getString("session:$code", null)?.let {
+        runCatching {
+            val j = JSONObject(it)
+            RoomSession(j.getString("code"), j.getString("name"), j.getString("deviceId"), j.getString("deviceToken"), j.getString("deviceName"))
+        }.getOrNull()
+    }
+
+    fun forgetSession(code: String) {
+        p.edit().remove("session:$code").apply()
+    }
+
+    fun theme(): String = p.getString("theme", "system") ?: "system"
+    fun setTheme(t: String) {
+        p.edit().putString("theme", t).apply()
+    }
+
+    fun getString(key: String): String? = p.getString(key, null)
+    fun putString(key: String, v: String) { p.edit().putString(key, v).apply() }
     fun getBool(key: String, def: Boolean) = p.getBoolean(key, def)
     fun putBool(key: String, v: Boolean) {
         p.edit().putBoolean(key, v).apply()
@@ -194,10 +220,13 @@ object Api {
 
     /** Joins a room as this phone. Returns the session, or throws when the owner has to approve first. */
     suspend fun join(code: String, user: User?, deviceKey: String): RoomSession {
-        val name = user?.nickname ?: user?.username ?: "Android phone"
+        val model = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+            .filter { !it.isNullOrBlank() }.joinToString(" ").replaceFirstChar { it.uppercase() }
+        val name = model.ifBlank { "Android phone" }.take(23)
         val fields = mutableMapOf<String, Any?>(
             "code" to code, "deviceName" to name, "platform" to "Android",
-            "clientKind" to "web", "deviceKey" to deviceKey,
+            "clientKind" to "web", "deviceKey" to deviceKey, "takeover" to true,
+            "osInfo" to "Android ${android.os.Build.VERSION.RELEASE}",
         )
         val j = call("register", fields, user = user)
         val room = j.getJSONObject("room")
@@ -208,18 +237,59 @@ object Api {
         return RoomSession(room.getString("code"), room.optString("name", "Room"), dev.getString("id"), dev.getString("token"), dev.optString("name", name))
     }
 
+    /** Opens a room: reuses this phone's saved session when it still works, otherwise registers again. */
+    suspend fun enterRoom(code: String, user: User, store: Store): RoomSession {
+        val saved = store.savedSession(code)
+        if (saved != null) {
+            try {
+                devices(saved)
+                return saved
+            } catch (e: ApiException) {
+                store.forgetSession(code)
+            } catch (e: Exception) {
+                // No connection: still open the room from what is saved, lists come from the saved copy.
+                return saved
+            }
+        }
+        val s = join(code, user, store.deviceKey())
+        store.saveSession(s)
+        return s
+    }
+
     // ---- files and devices ----
+
+    private fun clean(d: JSONObject, key: String): String {
+        if (d.isNull(key)) return ""
+        val v = d.optString(key, "").trim()
+        return if (v.equals("null", true) || v.equals("unknown", true)) "" else v
+    }
 
     fun devicesFrom(j: JSONObject): List<DeviceRow> {
         val a = j.optJSONArray("devices") ?: return emptyList()
         return (0 until a.length()).map {
             val d = a.getJSONObject(it)
             DeviceRow(
-                d.getString("id"), d.optString("name", "Device"), d.optString("platform", ""),
-                d.optBoolean("online"), d.optString("clientKind", ""), d.optString("agentVersion", ""),
+                d.getString("id"), clean(d, "name").ifBlank { "Device" }, clean(d, "platform"),
+                d.optBoolean("online"), clean(d, "clientKind"), clean(d, "agentVersion"),
             )
         }
     }
+
+    suspend fun renameDevice(s: RoomSession, id: String, name: String): JSONObject =
+        call("updateDevice", mapOf("targetId" to id, "name" to name), session = s)
+
+    suspend fun deleteDevice(s: RoomSession, id: String): JSONObject =
+        call("deleteDevice", mapOf("targetId" to id), session = s, readTimeoutMs = 90_000)
+
+    /** Tell the service this phone is leaving the room so it shows offline at once. Never throws. */
+    suspend fun leave(s: RoomSession) {
+        try {
+            call("leaveRoom", session = s, readTimeoutMs = 8_000)
+        } catch (_: Exception) {
+        }
+    }
+
+    suspend fun connectors(user: User): JSONObject = call("connectorList", user = user)
 
     suspend fun devices(s: RoomSession): JSONObject = call("devices", session = s)
 

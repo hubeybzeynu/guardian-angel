@@ -12,13 +12,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
 private val Blue = Color(0xFF6AA7FF)
 
 @Composable
-fun FileLinkTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun FileLinkTheme(mode: String = "system", content: @Composable () -> Unit) {
+    val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val scheme = if (dark) {
         darkColorScheme(
             primary = Blue, onPrimary = Color(0xFF06142B),
@@ -45,15 +48,42 @@ class MainActivity : ComponentActivity() {
         val store = Store(applicationContext)
         Api.store = store
         setContent {
-            FileLinkTheme {
-                Surface(color = MaterialTheme.colorScheme.background) { FileLinkApp(store) }
+            var mode by remember { mutableStateOf(store.theme()) }
+            var splash by rememberSaveable { mutableStateOf(true) }
+            FileLinkTheme(mode) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    if (splash) SplashScreen { splash = false }
+                    else FileLinkApp(store, onTheme = { mode = store.theme() })
+                }
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // Closing the app takes this phone offline at once instead of after the idle timeout.
+        val s = live
+        if (isFinishing && s != null) {
+            live = null
+            Api.store?.forgetSession(s.code)
+            Thread { runBlocking { Api.leave(s) } }.start()
+        }
+    }
+
+    companion object {
+        @Volatile var live: RoomSession? = null
     }
 }
 
 @Composable
-fun FileLinkApp(store: Store) {
+fun FileLinkApp(store: Store, onTheme: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    fun leave(s: RoomSession?) {
+        if (s == null) return
+        MainActivity.live = null
+        store.forgetSession(s.code)
+        scope.launch { Api.leave(s) }
+    }
     var user by remember { mutableStateOf(store.getUser()) }
     var session by remember { mutableStateOf<RoomSession?>(null) }
 
@@ -63,15 +93,16 @@ fun FileLinkApp(store: Store) {
         u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); user = nu })
         s == null -> RoomsScreen(
             user = u, store = store,
-            onEnter = { session = it },
+            onEnter = { session = it; MainActivity.live = it },
             onLogout = {
                 store.setUser(null)
                 user = null
             },
+            onTheme = onTheme,
         )
         else -> {
-            BackHandler(enabled = false) {}
-            RoomScreen(session = s, user = u, store = store, onExit = { session = null }, onLogout = {
+            RoomScreen(session = s, user = u, store = store, onExit = { leave(s); session = null }, onLogout = {
+                leave(s)
                 store.setUser(null)
                 session = null
                 user = null

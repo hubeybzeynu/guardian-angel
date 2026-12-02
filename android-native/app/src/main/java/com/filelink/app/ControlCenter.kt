@@ -1,0 +1,285 @@
+package com.filelink.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private enum class Section(val title: String, val sub: String, val icon: ImageVector) {
+    Screen("Screen & mouse", "See the screen, click, slide, draw", Icons.Filled.DesktopWindows),
+    Keyboard("Keyboard", "Type into an app, press keys", Icons.Filled.Keyboard),
+    Power("Power", "Lock, sleep, restart, shut down", Icons.Filled.PowerSettingsNew),
+    Message("Message", "Pop up a note on the PC", Icons.Filled.Chat),
+    Clipboard("Clipboard", "Send text to the PC's clipboard", Icons.Filled.ContentPaste),
+    Apps("Apps", "Bring an open app to the front", Icons.Filled.Apps),
+}
+
+@Composable
+fun ControlCenter(session: RoomSession, store: Store, target: DeviceRow?, onChoose: () -> Unit) {
+    var section by remember { mutableStateOf<Section?>(null) }
+    BackHandler(enabled = section != null) { section = null }
+
+    AnimatedSwitch(section) { sec ->
+        if (sec == null) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                DeviceBar(target, onChoose)
+                Spacer(Modifier.height(14.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(Section.values().toList()) { s ->
+                        Card(
+                            onClick = { section = s },
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            modifier = Modifier.height(142.dp),
+                        ) {
+                            Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
+                                    Box(contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = MaterialTheme.colorScheme.primary) }
+                                }
+                                Column {
+                                    Text(s.title, fontWeight = FontWeight.SemiBold)
+                                    Text(s.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { section = null }) { Icon(Icons.Filled.ArrowBack, "Control Center") }
+                    Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Text(sec.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    AssistChip(onClick = onChoose, label = { Text(target?.name ?: "Choose device", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
+                }
+                Box(Modifier.weight(1f)) {
+                    when (sec) {
+                        Section.Screen -> ControlTab(session, store, target, PanelMode.Cursor)
+                        Section.Keyboard -> ControlTab(session, store, target, PanelMode.Keyboard)
+                        Section.Power -> PowerSection(session, target)
+                        Section.Message -> MessageSection(session, target)
+                        Section.Clipboard -> ClipboardSection(session, target)
+                        Section.Apps -> AppsSection(session, target)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> AnimatedSwitch(state: T, content: @Composable (T) -> Unit) {
+    androidx.compose.animation.AnimatedContent(
+        targetState = state,
+        transitionSpec = {
+            val forward = targetState != null
+            (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(240)) { if (forward) it / 4 else -it / 4 } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240))) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(180)) { if (forward) -it / 4 else it / 4 } +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)))
+        },
+        label = "sections",
+    ) { content(it) }
+}
+
+@Composable
+fun DeviceBar(target: DeviceRow?, onChoose: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().clickable { onChoose() },
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Computer, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(target?.name ?: "Choose a device", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (target == null) "Tap to pick the PC you want to control" else "Controlling this device · tap to change",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.Filled.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun NeedDevice() {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text("Choose a device first (the computer button at the top).", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PowerSection(session: RoomSession, target: DeviceRow?) {
+    if (target == null) { NeedDevice(); return }
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<Triple<String, String, ImageVector>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun send(cmd: String, extra: Map<String, Any?> = emptyMap(), done: String) {
+        scope.launch {
+            busy = true
+            note = try { Api.control(session, target.id, cmd, extra); done } catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+            busy = false
+        }
+    }
+    val items = listOf(
+        Triple("lock", "Lock", Icons.Filled.Lock), Triple("sleep", "Sleep", Icons.Filled.Bedtime),
+        Triple("logout", "Log out", Icons.Filled.Logout), Triple("restart", "Restart", Icons.Filled.RestartAlt),
+        Triple("shutdown", "Shut down", Icons.Filled.PowerSettingsNew),
+    )
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        items.forEach { (cmd, label, icon) ->
+            FilledTonalButton(
+                onClick = { if (cmd == "restart" || cmd == "shutdown" || cmd == "logout") confirm = Triple(cmd, label, icon) else send(cmd, done = "$label sent to ${target.name}") },
+                enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
+            ) { Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, Modifier.weight(1f)); }
+        }
+        OutlinedButton(onClick = { send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
+            Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
+        }
+        note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+    confirm?.let { (cmd, label, _) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("$label ${target.name}?") },
+            text = { Text(if (cmd == "logout") "The person using it will be signed out." else "It starts in 30 seconds. You can cancel before then.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    send(cmd, if (cmd == "logout") emptyMap() else mapOf("seconds" to 30), "$label started on ${target.name}")
+                }) { Text(label) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun MessageSection(session: RoomSession, target: DeviceRow?) {
+    if (target == null) { NeedDevice(); return }
+    val scope = rememberCoroutineScope()
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("info") }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(body, { body = it }, label = { Text("Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("info" to "Info", "warning" to "Warning", "error" to "Error").forEach { (k, l) ->
+                FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
+            }
+        }
+        Button(
+            enabled = !busy && body.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            onClick = {
+                scope.launch {
+                    busy = true
+                    note = try {
+                        Api.control(session, target.id, "alert", mapOf("title" to title.ifBlank { "Message" }, "content" to body, "kind" to kind)); "Shown on ${target.name}"
+                    } catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+                    busy = false
+                }
+            },
+        ) { Icon(Icons.Filled.Send, null); Spacer(Modifier.width(8.dp)); Text("Show on ${target.name}") }
+        note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+@Composable
+private fun ClipboardSection(session: RoomSession, target: DeviceRow?) {
+    if (target == null) { NeedDevice(); return }
+    val scope = rememberCoroutineScope()
+    var text by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Put text straight into the clipboard of ${target.name}, then paste it there with Ctrl+V.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(text, { text = it }, label = { Text("Text") }, minLines = 4, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        Button(
+            enabled = !busy && text.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            onClick = {
+                scope.launch {
+                    busy = true
+                    note = try { Api.rpc(session, target.id, "clipboardWrite", mapOf("text" to text)); "Copied to ${target.name}" }
+                    catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+                    busy = false
+                }
+            },
+        ) { Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(8.dp)); Text("Send to clipboard") }
+        note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
+@Composable
+private fun AppsSection(session: RoomSession, target: DeviceRow?) {
+    if (target == null) { NeedDevice(); return }
+    val scope = rememberCoroutineScope()
+    var apps by remember { mutableStateOf<List<AppWindow>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var note by remember { mutableStateOf<String?>(null) }
+    fun load() {
+        scope.launch {
+            loading = true
+            try { apps = Api.typeTargets(session, target.id); note = null } catch (e: Exception) { note = if (e is ApiException) e.message else "No connection." }
+            loading = false
+        }
+    }
+    LaunchedEffect(target.id) { load() }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Open apps on ${target.name}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        note?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            apps.forEach { a ->
+                Surface(
+                    shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        scope.launch {
+                            note = try { Api.control(session, target.id, "focusApp", mapOf("pid" to a.pid)); "${a.label} is now in front" }
+                            catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+                        }
+                    },
+                ) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.OpenInNew, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(a.label, fontWeight = FontWeight.Medium)
+                            Text(a.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

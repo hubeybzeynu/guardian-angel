@@ -1,0 +1,239 @@
+{
+ "version": 1,
+ "privacy": {
+  "title": "Privacy Policy",
+  "updated": "October 2026",
+  "sections": [
+   {
+    "h": "What we collect",
+    "items": [
+     {
+      "t": "b",
+      "x": "Account: username, a salted hash of your password and recovery code."
+     },
+     {
+      "t": "b",
+      "x": "Optional Google link: the Google account ID and email you choose to connect, used only for recovery."
+     },
+     {
+      "t": "b",
+      "x": "Rooms and devices: room names and codes, device names and last-seen times."
+     },
+     {
+      "t": "b",
+      "x": "Files you upload, their names, sizes and folders, and version history."
+     },
+     {
+      "t": "b",
+      "x": "Activity log entries for your rooms (for example uploads and deletions)."
+     },
+     {
+      "t": "b",
+      "x": "Your IP address, briefly, to limit abuse such as repeated sign-up attempts."
+     }
+    ]
+   },
+   {
+    "h": "Service providers",
+    "items": [
+     {
+      "t": "b",
+      "x": "Supabase: database and file storage."
+     },
+     {
+      "t": "b",
+      "x": "Vercel: hosting."
+     },
+     {
+      "t": "b",
+      "x": "Stripe: payments. We never see or store your card details; we store only Stripe customer and subscription IDs."
+     },
+     {
+      "t": "b",
+      "x": "Resend: sends password-reset codes and security emails to your linked Google email."
+     },
+     {
+      "t": "b",
+      "x": "Sentry: records server errors, which may include the action name and an error message."
+     }
+    ]
+   },
+   {
+    "h": "How we use it",
+    "items": [
+     {
+      "t": "p",
+      "x": "Only to run the service: sign you in, deliver files between your devices, enforce plan limits and protect against abuse. We do not sell your data or show ads."
+     }
+    ]
+   },
+   {
+    "h": "Where it is stored",
+    "items": [
+     {
+      "t": "p",
+      "x": "Data is stored with our infrastructure provider (Supabase) and hosted on Vercel. Files are kept until you delete them or they pass your plan's version limit."
+     }
+    ]
+   },
+   {
+    "h": "Your rights",
+    "items": [
+     {
+      "t": "p",
+      "x": "In Account & security you can download a copy of your data and permanently delete your account, which removes your rooms and files."
+     }
+    ]
+   },
+   {
+    "h": "Contact",
+    "items": [
+     {
+      "t": "p",
+      "x": "Privacy questions: hubeybzeynu@gmail.com"
+     }
+    ]
+   }
+  ]
+ },
+ "terms": {
+  "title": "Terms of Service",
+  "updated": "October 2026",
+  "sections": [
+   {
+    "h": "1. What FileLink is",
+    "items": [
+     {
+      "t": "p",
+      "x": "FileLink lets you connect your own devices, move files between them and control them remotely through rooms. By creating an account or using a room you agree to these terms."
+     }
+    ]
+   },
+   {
+    "h": "2. Your account",
+    "items": [
+     {
+      "t": "p",
+      "x": "You are responsible for your password and recovery code. Keep them private. We cannot recover an account if you lose both and have not linked a Google account."
+     }
+    ]
+   },
+   {
+    "h": "3. Acceptable use",
+    "items": [
+     {
+      "t": "b",
+      "x": "Only connect devices you own or have permission to control."
+     },
+     {
+      "t": "b",
+      "x": "Do not upload illegal content or malware, or use FileLink to harass anyone."
+     },
+     {
+      "t": "b",
+      "x": "Do not attempt to break, overload or bypass limits of the service."
+     },
+     {
+      "t": "p",
+      "x": "We may suspend accounts or rooms that break these rules."
+     }
+    ]
+   },
+   {
+    "h": "4. Your files",
+    "items": [
+     {
+      "t": "p",
+      "x": "You keep ownership of your files. You give us only the permission needed to store and deliver them to the devices you choose. Files are removed according to your plan's retention and version limits, or when you delete them or your account."
+     }
+    ]
+   },
+   {
+    "h": "5. Plans, billing and limits",
+    "items": [
+     {
+      "t": "p",
+      "x": "Free, Pro and Extended plans have different storage, version history and feature limits. Paid plans are billed monthly through Stripe. Upgrading takes effect immediately and the difference is prorated on your next invoice. Subscriptions cannot be downgraded or cancelled through the app; contact the site owner for changes. Deleting your account cancels any active subscription. Plans and prices may change; changes will not delete data you already stored without notice."
+     }
+    ]
+   },
+   {
+    "h": "6. No warranty",
+    "items": [
+     {
+      "t": "p",
+      "x": "The service is provided \"as is\". Remote control and file transfer are powerful; you use them at your own risk. Keep your own backups of important files. To the extent allowed by law, we are not liable for lost data or indirect damages."
+     }
+    ]
+   },
+   {
+    "h": "7. Ending your use",
+    "items": [
+     {
+      "t": "p",
+      "x": "You can delete your account any time from Account & security. This permanently removes your rooms and files."
+     }
+    ]
+   },
+   {
+    "h": "8. Contact",
+    "items": [
+     {
+      "t": "p",
+      "x": "Questions: hubeybzeynu@gmail.com"
+     }
+    ]
+   }
+  ]
+ },
+ "help": {
+  "title": "Help",
+  "faq": [
+   {
+    "q": "How do I use a connector with my AI assistant?",
+    "a": "Click your avatar, open Settings, choose Connectors, choose what the assistant may do and press Generate link. In your AI assistant add a custom connector and paste the link. Revoke the link in Settings at any time."
+   },
+   {
+    "q": "How do I approve people who join my room?",
+    "a": "Open Settings, then Rooms & access, and turn on Require approval to join for the room. Waiting devices appear there with Approve and Deny buttons."
+   },
+   {
+    "q": "What is FileLink?",
+    "a": "FileLink is a secure file-sharing and remote PC management website for Windows. Connect a PC once, then browse its files, send files between PCs, use an AI assistant and control it from any browser or phone."
+   },
+   {
+    "q": "Why does setup need administrator permission?",
+    "a": "Setup installs the Desktop App into Program Files and adds the command line to PATH. Windows requires administrator permission for both, and it asks you once."
+   },
+   {
+    "q": "How do I open the CLI?",
+    "a": "After setup, open a new Command Prompt or PowerShell and type filelinkcli. The CLI needs Node.js 18 or newer."
+   },
+   {
+    "q": "My PC does not show up after pairing.",
+    "a": "Keep the Connect window open until it confirms. A code works once, so start Connect again if it expired. Run filelink diagnose to check your network and account."
+   },
+   {
+    "q": "Can I use FileLink without internet?",
+    "a": "Yes, on the same network. Run filelinkcli localhost auto on one PC and open the address it shows from another device."
+   },
+   {
+    "q": "What happens to files sent to an offline PC?",
+    "a": "They wait in the cloud according to your plan's retention, and arrive when the PC connects."
+   },
+   {
+    "q": "Is FileLink free?",
+    "a": "There are free and paid plans. Paid plans raise limits and unlock features such as audio actions."
+   },
+   {
+    "q": "Where can I contact someone?",
+    "a": "Email hubeybzeynu@gmail.com."
+   }
+  ],
+  "email": "hubeybzeynu@gmail.com"
+ },
+ "about": {
+  "name": "FileLink",
+  "tagline": "Your files and your PCs, together in one private room."
+ }
+}

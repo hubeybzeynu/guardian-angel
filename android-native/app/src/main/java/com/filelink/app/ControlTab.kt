@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class PanelMode { Cursor, Keyboard }
+enum class PanelMode { Cursor, Keyboard }
 
 /** What a finger does on the screen picture. */
 private enum class Touch(val label: String, val hint: String, val icon: ImageVector) {
@@ -67,19 +67,16 @@ private val MOVE_KEYS = listOf(
 )
 
 @Composable
-fun ControlTab(session: RoomSession, store: Store) {
+fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMode: PanelMode = PanelMode.Cursor) {
     val scope = rememberCoroutineScope()
-    var devices by remember { mutableStateOf(cachedJson(store, "devices:${session.code}")?.let { Api.devicesFrom(it) } ?: emptyList()) }
-    var target by remember { mutableStateOf<DeviceRow?>(null) }
     var frame by remember { mutableStateOf<Bitmap?>(null) }
     var screen by remember { mutableStateOf(1920 to 1080) }
     var live by remember { mutableStateOf(false) }
     var bump by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
-    var offline by remember { mutableStateOf(false) }
 
-    var mode by remember { mutableStateOf(PanelMode.Cursor) }
+    var mode by remember { mutableStateOf(initialMode) }
     var touch by remember { mutableStateOf(Touch.Click) }
     var lastPoint by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var stroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -102,17 +99,6 @@ fun ControlTab(session: RoomSession, store: Store) {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         }
         if (bmp != null) frame = bmp
-    }
-
-    // Devices: refresh the list when the tab opens.
-    LaunchedEffect(Unit) {
-        try {
-            val j = Api.devices(session)
-            cacheJson(store, "devices:${session.code}", j)
-            devices = Api.devicesFrom(j); offline = false
-        } catch (e: Exception) {
-            offline = true
-        }
     }
 
     // New PC picked: read its screen size and show a first picture.
@@ -161,6 +147,14 @@ fun ControlTab(session: RoomSession, store: Store) {
             fail(e)
         }
         appsLoading = false
+    }
+
+    // Opened straight into Keyboard: fetch the app list and keep the screen live.
+    LaunchedEffect(target?.id) {
+        if (initialMode == PanelMode.Keyboard && target != null) {
+            live = true
+            loadApps()
+        }
     }
 
     fun act(block: suspend () -> Unit) {
@@ -213,30 +207,8 @@ fun ControlTab(session: RoomSession, store: Store) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-        OfflineBanner(offline)
-
-        // Which PC
-        val pcs = devices.filter { it.kind != "web" }
-        if (pcs.isEmpty()) {
-            Text(
-                "No PC is connected to this room yet. Open FileLink on your PC and join this room.",
-                modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Row(Modifier.fillMaxWidth().horizontalScrollCompat().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pcs.forEach { d ->
-                    FilterChip(
-                        selected = target?.id == d.id,
-                        onClick = { if (d.online) target = d else note = "${d.name} is offline right now." },
-                        label = { Text(d.name + if (d.online) "" else " (offline)") },
-                        leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) },
-                    )
-                }
-            }
-        }
-
         if (target == null) {
-            if (pcs.isNotEmpty()) Text("Pick a PC to see and control its screen.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Choose a device with the computer button at the top.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             // The screen. The picture fills the box exactly, so a touch maps straight to a point on the PC.
             val bmp = frame
