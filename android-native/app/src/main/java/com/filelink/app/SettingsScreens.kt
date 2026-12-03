@@ -98,6 +98,7 @@ internal fun Group(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun SettingsScreen(
     user: User, store: Store, rooms: List<RoomRow>, onClose: () -> Unit, onLogout: () -> Unit, onTheme: () -> Unit,
+    onUser: (User) -> Unit = {}, onRoomsChanged: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var page by remember { mutableStateOf<String?>(null) }
@@ -157,10 +158,9 @@ fun SettingsScreen(
                         Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
                     }
                 }
-                "profile" -> InfoPage(listOf("Name" to (user.nickname ?: "Not set"), "Username" to user.username, "Plan" to user.tierLabel.ifBlank { "Free" }),
-                    "Change your nickname, password and recovery details on the FileLink website.")
+                "profile" -> ProfilePage(user, onUser)
                 "plans" -> PlansPage(user)
-                "rooms" -> LazyList(rooms.map { it.name to "${it.online} of ${it.devices} devices online · code ${it.code}" })
+                "rooms" -> RoomsManagePage(user, rooms, onRoomsChanged)
                 "connectors" -> ConnectorsPage(user)
                 "appearance" -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var cur by remember { mutableStateOf(store.theme()) }

@@ -99,6 +99,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
                 user = null
             },
             onTheme = onTheme,
+            onUser = { nu -> store.setUser(nu); user = nu },
         )
         else -> {
             RoomScreen(session = s, user = u, store = store, onExit = { leave(s); session = null }, onLogout = {

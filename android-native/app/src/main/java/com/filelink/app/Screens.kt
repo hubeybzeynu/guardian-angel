@@ -145,7 +145,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogout: () -> Unit, onTheme: () -> Unit) {
+fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogout: () -> Unit, onTheme: () -> Unit, onUser: (User) -> Unit) {
     var settings by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var rooms by remember { mutableStateOf(cachedJson(store, "rooms")?.let { Api.roomsFrom(it) } ?: emptyList()) }
@@ -262,7 +262,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
 
     if (settings) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            SettingsScreen(user, store, rooms, onClose = { settings = false }, onLogout = { settings = false; onLogout() }, onTheme = onTheme)
+            SettingsScreen(user, store, rooms, onClose = { settings = false }, onLogout = { settings = false; onLogout() }, onTheme = onTheme, onUser = onUser, onRoomsChanged = { refresh() })
         }
     }
 
