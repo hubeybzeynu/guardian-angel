@@ -1,0 +1,232 @@
+package com.filelink.app
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+internal fun tierRank(label: String): Int {
+    val l = label.lowercase()
+    return if (l.contains("extended")) 2 else if (l.contains("pro")) 1 else 0
+}
+
+private data class Proc(val pid: String, val name: String, val ram: Double, val icon: String?, val title: String?, val ppid: String?, val profile: String?)
+
+private class AppGroup(val exe: String, val label: String, val icon: String?, val ram: Double, val pids: List<String>, val titles: List<String>)
+private class ProfileGroup(val name: String, val tabs: List<String>, val pids: List<String>, val ram: Double)
+private class BrowserGroup(val exe: String, val label: String, val icon: String?, val profiles: List<ProfileGroup>, val ram: Double)
+
+private val BROWSERS = mapOf(
+    "chrome.exe" to "Google Chrome", "msedge.exe" to "Microsoft Edge", "firefox.exe" to "Mozilla Firefox", "brave.exe" to "Brave",
+    "opera.exe" to "Opera", "opera_gx.exe" to "Opera GX", "vivaldi.exe" to "Vivaldi", "chromium.exe" to "Chromium", "arc.exe" to "Arc",
+)
+private val SYSTEM = setOf(
+    "explorer.exe_no", "applicationframehost.exe", "textinputhost.exe", "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe",
+    "lockapp.exe", "systemsettings.exe_no", "dwm.exe", "svchost.exe", "conhost.exe", "runtimebroker.exe",
+)
+private val FRIENDLY = mapOf(
+    "explorer.exe" to "Windows Explorer", "code.exe" to "Visual Studio Code", "winword.exe" to "Microsoft Word", "excel.exe" to "Microsoft Excel",
+    "powerpnt.exe" to "Microsoft PowerPoint", "outlook.exe" to "Microsoft Outlook", "teams.exe" to "Microsoft Teams", "notepad.exe" to "Notepad",
+    "calculatorapp.exe" to "Calculator", "windowsterminal.exe" to "Windows Terminal", "cmd.exe" to "Command Prompt", "powershell.exe" to "Windows PowerShell",
+    "telegram.exe" to "Telegram", "whatsapp.exe" to "WhatsApp", "discord.exe" to "Discord", "spotify.exe" to "Spotify", "vlc.exe" to "VLC media player",
+)
+
+private fun pretty(exe: String): String {
+    FRIENDLY[exe.lowercase()]?.let { return it }
+    val base = exe.removeSuffix(".exe").removeSuffix(".EXE").replace('_', ' ').replace('-', ' ').trim()
+    if (base.isEmpty()) return exe
+    return if (base.any { it.isUpperCase() }) base else base.replaceFirstChar { it.uppercase() }
+}
+
+private fun parseProcs(j: JSONObject): List<Proc> {
+    val a = j.optJSONArray("processes") ?: return emptyList()
+    return (0 until a.length()).map {
+        val o = a.getJSONObject(it)
+        Proc(
+            o.optString("pid"), o.optString("name"), o.optDouble("ram", 0.0),
+            o.optString("icon").ifBlank { null }, o.optString("windowTitle").trim().ifBlank { null },
+            o.optString("ppid").ifBlank { null }, o.optString("profile").ifBlank { null },
+        )
+    }
+}
+
+private fun humanSize(b: Double): String = when {
+    b >= 1073741824 -> "%.1f GB".format(b / 1073741824)
+    b >= 1048576 -> "%.0f MB".format(b / 1048576)
+    else -> "%.0f KB".format(b / 1024)
+}
+
+private fun groupApps(ps: List<Proc>): List<AppGroup> =
+    ps.filter { it.title != null && it.name.lowercase() !in BROWSERS && it.name.lowercase() !in SYSTEM }
+        .groupBy { it.name.lowercase() }
+        .map { (exe, list) ->
+            AppGroup(exe, pretty(list.first().name), list.firstNotNullOfOrNull { it.icon }, list.sumOf { it.ram }, list.map { it.pid }, list.mapNotNull { it.title }.distinct())
+        }.sortedByDescending { it.ram }
+
+private fun groupBrowsers(all: List<Proc>): List<BrowserGroup> {
+    val byPid = all.associateBy { it.pid }
+    fun profileOf(p: Proc, depth: Int = 0): String {
+        p.profile?.let { return it }
+        val par = p.ppid?.let { byPid[it] }
+        return if (par != null && depth < 4) profileOf(par, depth + 1) else "Default"
+    }
+    return all.filter { it.name.lowercase() in BROWSERS }.groupBy { it.name.lowercase() }.map { (exe, list) ->
+        val profiles = list.groupBy { profileOf(it) }.map { (name, ps) ->
+            ProfileGroup(name, ps.mapNotNull { it.title }.distinct().take(20), ps.map { it.pid }, ps.sumOf { it.ram })
+        }.sortedByDescending { it.ram }
+        BrowserGroup(exe, BROWSERS[exe] ?: pretty(exe), list.firstNotNullOfOrNull { it.icon }, profiles, list.sumOf { it.ram })
+    }.sortedByDescending { it.ram }
+}
+
+@Composable
+internal fun IconBox(icon: String?, size: Int = 40) {
+    val bmp: Bitmap? = remember(icon) {
+        icon?.let { runCatching { val b = Base64.decode(it.substringAfter("base64,"), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size) }.getOrNull() }
+    }
+    if (bmp != null) {
+        Image(bmp.asImageBitmap(), null, Modifier.size(size.dp).clip(RoundedCornerShape(10.dp)))
+    } else {
+        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.size(size.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Window, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size((size * 0.55).dp)) }
+        }
+    }
+}
+
+@Composable
+fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> Unit) {
+    if (target == null) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) { DeviceBar(null, onChoose) }
+        return
+    }
+    val scope = rememberCoroutineScope()
+    val rank = tierRank(user.tierLabel)
+    var procs by remember { mutableStateOf<List<Proc>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var showBrowsers by remember { mutableStateOf(false) }
+    var end by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
+    var tick by remember { mutableStateOf(0) }
+
+    LaunchedEffect(target.id, tick) {
+        loading = procs.isEmpty()
+        try { procs = parseProcs(Api.rpc(session, target.id, "tasklist")); note = null } catch (e: Exception) { note = errText(e) }
+        loading = false
+    }
+    LaunchedEffect(target.id) { while (true) { delay(12_000); tick++ } }
+
+    val apps = remember(procs) { groupApps(procs) }
+    val browsers = remember(procs) { groupBrowsers(procs) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!showBrowsers, { showBrowsers = false }, label = { Text("Apps (${apps.size})") }, leadingIcon = { Icon(Icons.Filled.Apps, null, Modifier.size(18.dp)) })
+            FilterChip(showBrowsers, { showBrowsers = true }, label = { Text("Browsers (${browsers.size})") }, leadingIcon = { Icon(Icons.Filled.Public, null, Modifier.size(18.dp)) })
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "Refresh") }
+        }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        note?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
+
+        if (!showBrowsers) {
+            if (rank < 1) Text("Free shows running apps. Buy Pro to see app icons and end tasks.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(apps) { a ->
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (rank >= 1) { IconBox(a.icon); Spacer(Modifier.width(12.dp)) }
+                            Column(Modifier.weight(1f)) {
+                                Text(a.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(a.titles.firstOrNull() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${a.pids.size} process${if (a.pids.size == 1) "" else "es"} · ${humanSize(a.ram)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (rank >= 1) TextButton(onClick = { end = a.label to a.pids }) { Text("End task", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
+        } else if (rank < 2) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("Browser profiles and tabs are part of Extended.", fontWeight = FontWeight.SemiBold)
+                    Text("Buy Extended in Settings → Plans to see every browser, profile and tab name.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (browsers.isEmpty()) item { Text("No browser is running on ${target.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(browsers) { b ->
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconBox(b.icon); Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(b.label, fontWeight = FontWeight.Bold)
+                                    Text("${b.profiles.size} profile${if (b.profiles.size == 1) "" else "s"} · ${humanSize(b.ram)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { end = b.label to b.profiles.flatMap { it.pids } }) { Text("End", color = MaterialTheme.colorScheme.error) }
+                            }
+                            b.profiles.forEach { pr ->
+                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Filled.AccountCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Profile: ${pr.name}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                                            Text("${pr.tabs.size} tab${if (pr.tabs.size == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        pr.tabs.forEach { t ->
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconBox(b.icon, 18); Spacer(Modifier.width(8.dp))
+                                                Text(t, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                        if (pr.tabs.isEmpty()) Text("No window titles", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    end?.let { (label, pids) ->
+        AlertDialog(
+            onDismissRequest = { end = null },
+            title = { Text("End $label?") },
+            text = { Text("Unsaved work in it on ${target.name} will be lost.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    end = null
+                    scope.launch {
+                        note = try {
+                            Api.exec(session, target.id, pids.joinToString(" & ") { "taskkill /pid $it /f" }) { }
+                            tick++; null
+                        } catch (e: Exception) { errText(e) }
+                    }
+                }) { Text("End") }
+            },
+            dismissButton = { TextButton(onClick = { end = null }) { Text("Cancel") } },
+        )
+    }
+}

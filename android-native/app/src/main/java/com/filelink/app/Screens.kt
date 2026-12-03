@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -328,14 +330,17 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Files("Files", Icons.Filled.Folder),
-    Devices("Devices", Icons.Filled.Devices),
+    Tasks("Tasks", Icons.Filled.Checklist),
+    Ai("AI", Icons.Filled.AutoAwesome),
     Control("Control", Icons.Filled.Tune),
-    More("More", Icons.Filled.MoreHoriz),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RoomScreen(session: RoomSession, user: User, store: Store, onExit: () -> Unit, onLogout: () -> Unit) {
+fun RoomScreen(
+    session: RoomSession, user: User, store: Store, onExit: () -> Unit, onLogout: () -> Unit,
+    onTheme: () -> Unit = {}, onUser: (User) -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf(Tab.Files) }
     var devices by remember { mutableStateOf(cachedJson(store, "devices:${session.code}")?.let { Api.devicesFrom(it) } ?: emptyList()) }
@@ -343,6 +348,8 @@ fun RoomScreen(session: RoomSession, user: User, store: Store, onExit: () -> Uni
     var offline by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var chooser by remember { mutableStateOf(false) }
+    var overlay by remember { mutableStateOf<String?>(null) } // "devices" or "settings[:page]"
+    val drawer = rememberDrawerState(DrawerValue.Closed)
 
     fun loadDevices() {
         scope.launch {
@@ -358,53 +365,107 @@ fun RoomScreen(session: RoomSession, user: User, store: Store, onExit: () -> Uni
         }
     }
     LaunchedEffect(Unit) { loadDevices() }
-    // Control and file work happen on other devices, never on this phone.
     // Only PCs can be controlled: browsers and phones (kind "web") are never targets.
     val others = devices.filter { it.id != session.deviceId && it.kind != "web" }
-    val target = others.firstOrNull { it.id == targetId } ?: others.firstOrNull { it.online && it.kind != "web" }
+    val target = others.firstOrNull { it.id == targetId } ?: others.firstOrNull { it.online }
     fun pick(d: DeviceRow) { targetId = d.id; store.putString("target:${session.code}", d.id); chooser = false }
 
     // Anywhere but the file list, Back goes to the file list. In the file list Back closes the app.
     BackHandler(enabled = tab != Tab.Files) { tab = Tab.Files }
+    BackHandler(enabled = overlay == "devices") { overlay = null }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                        Text(tab.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                },
-                navigationIcon = { IconButton(onClick = onExit) { Icon(Icons.Filled.MeetingRoom, "Back to rooms") } },
-                actions = {
-                    FilledTonalButton(onClick = { chooser = true }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.widthIn(max = 180.dp)) {
-                        Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                        Text(target?.name ?: "Select device", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                Tab.values().forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t, onClick = { tab = t },
-                        icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FileLinkLogo(52.dp)
+                    Spacer(Modifier.height(8.dp))
+                    Text(user.nickname ?: user.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("${session.name} · ${user.tierLabel.ifBlank { "Free" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                HorizontalDivider()
+                @Composable
+                fun Item(icon: ImageVector, label: String, action: () -> Unit) {
+                    NavigationDrawerItem(
+                        icon = { Icon(icon, null) }, label = { Text(label) }, selected = false,
+                        onClick = { scope.launch { drawer.close() }; action() },
+                        modifier = Modifier.padding(horizontal = 12.dp),
                     )
                 }
+                Item(Icons.Filled.Devices, "Devices") { overlay = "devices"; loadDevices() }
+                Item(Icons.Filled.MeetingRoom, "Rooms") { onExit() }
+                Item(Icons.Filled.Link, "Connectors") { overlay = "settings:connectors" }
+                Item(Icons.Filled.WorkspacePremium, "Plans") { overlay = "settings:plans" }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Item(Icons.Filled.Settings, "Settings") { overlay = "settings" }
+                Item(Icons.Filled.HelpOutline, "Help") { overlay = "settings:help" }
+                Item(Icons.Filled.PrivacyTip, "Privacy") { overlay = "settings:privacy" }
+                Item(Icons.Filled.Description, "Terms") { overlay = "settings:terms" }
+                Item(Icons.Filled.Info, "About") { overlay = "settings:about" }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Item(Icons.Filled.Logout, "Sign out") { onLogout() }
             }
         },
-    ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            when (tab) {
-                Tab.Files -> FilesTab(session, user, store)
-                Tab.Devices -> DevicesTab(session, devices, offline, loading, target?.id, onRefresh = { loadDevices() }, onPick = { pick(it) })
-                Tab.Control -> ControlCenter(session, store, target, onChoose = { chooser = true })
-                Tab.More -> MoreTab(session, user, store, onExit, onLogout)
+    ) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                            Text(tab.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Menu") } },
+                    actions = {
+                        FilledTonalButton(onClick = { chooser = true }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.widthIn(max = 180.dp)) {
+                            Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                            Text(target?.name ?: "Select device", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    Tab.values().forEach { t ->
+                        NavigationBarItem(
+                            selected = tab == t, onClick = { tab = t },
+                            icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
+                        )
+                    }
+                }
+            },
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) {
+                when (tab) {
+                    Tab.Files -> FilesTab(session, user, store, target)
+                    Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
+                    Tab.Ai -> AiTab(session, user, target) { chooser = true }
+                    Tab.Control -> ControlCenter(session, user, store, target, onChoose = { chooser = true })
+                }
+            }
+        }
+    }
+
+    overlay?.let { o ->
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            if (o == "devices") {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { overlay = null }) { Icon(Icons.Filled.ArrowBack, "Back") }
+                        Text("Devices", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    }
+                    DevicesTab(session, devices, offline, loading, target?.id, onRefresh = { loadDevices() }, onPick = { pick(it) })
+                }
+            } else {
+                SettingsScreen(
+                    user, store, emptyList(), onClose = { overlay = null }, onLogout = { overlay = null; onLogout() },
+                    onTheme = onTheme, onUser = onUser, startPage = o.substringAfter("settings", "").removePrefix(":").ifBlank { null },
+                )
             }
         }
     }
@@ -420,7 +481,7 @@ fun RoomScreen(session: RoomSession, user: User, store: Store, onExit: () -> Uni
                     ListItem(
                         headlineContent = { Text(d.name, fontWeight = FontWeight.Medium) },
                         supportingContent = { Text(if (d.online) "Online" else "Offline") },
-                        leadingContent = { Icon(if (d.kind == "web") Icons.Filled.PhoneAndroid else Icons.Filled.Computer, null, tint = if (d.online) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                        leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (d.online) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
                         trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
@@ -431,38 +492,48 @@ fun RoomScreen(session: RoomSession, user: User, store: Store, onExit: () -> Uni
     }
 }
 
-private fun size(b: Long): String = when {
-    b >= 1L shl 30 -> "%.1f GB".format(b / 1073741824.0)
-    b >= 1L shl 20 -> "%.1f MB".format(b / 1048576.0)
-    b >= 1L shl 10 -> "%.0f KB".format(b / 1024.0)
-    else -> "$b B"
-}
-
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FilesTab(session: RoomSession, user: User, store: Store) {
+fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
+    var pcMode by remember { mutableStateOf(false) }
     var path by remember { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderRow>>(emptyList()) }
     var files by remember { mutableStateOf<List<FileRow>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var offline by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    val selected = remember { mutableStateListOf<String>() } // PC file paths picked to add to the room
+    var adding by remember { mutableStateOf(false) }
+
+    fun join(dir: String, name: String) = if (dir == "/") "/$name" else dir.trimEnd('/') + "/" + name
 
     fun apply(j: JSONObject) {
-        val (fo, fi) = Api.filesFrom(j)
-        folders = fo; files = fi
+        if (pcMode) {
+            val fo = j.optJSONArray("folders") ?: org.json.JSONArray()
+            val fi = j.optJSONArray("files") ?: org.json.JSONArray()
+            folders = (0 until fo.length()).map { val n = fo.getJSONObject(it).optString("name"); FolderRow(n, join(path, n)) }
+            files = (0 until fi.length()).map { val o = fi.getJSONObject(it); FileRow(join(path, o.optString("name")), o.optString("name"), o.optLong("size"), "", "") }
+        } else {
+            val (fo, fi) = Api.filesFrom(j)
+            folders = fo; files = fi
+        }
     }
 
     fun load() {
         scope.launch {
             loading = true; error = null
-            val key = "files:${session.code}:$path"
+            val key = "files:${session.code}:${if (pcMode) "pc:" + (target?.id ?: "") else "room"}:$path"
             try {
-                val j = Api.ls(session, path, user)
+                val j = if (pcMode) {
+                    if (target == null) throw ApiException("Select a device first", 400)
+                    Api.rpc(session, target.id, "list", mapOf("path" to path))
+                } else Api.ls(session, path, user)
                 cacheJson(store, key, j); apply(j); offline = false
             } catch (e: ApiException) {
-                error = msg(e)
+                error = msg(e); folders = emptyList(); files = emptyList()
             } catch (e: Exception) {
                 offline = true
                 cachedJson(store, key)?.let { apply(it) } ?: run { folders = emptyList(); files = emptyList() }
@@ -470,55 +541,92 @@ fun FilesTab(session: RoomSession, user: User, store: Store) {
             loading = false
         }
     }
-    LaunchedEffect(path) { load() }
-    BackHandler(enabled = path != "/") { path = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" } }
+    LaunchedEffect(path, pcMode, target?.id) { load() }
+    BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
+    BackHandler(enabled = path != "/" && selected.isEmpty()) { path = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" } }
 
     Column(Modifier.fillMaxSize()) {
         OfflineBanner(offline)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(!pcMode, { pcMode = false; path = "/"; selected.clear() }, label = { Text("Room storage") }, leadingIcon = { Icon(Icons.Filled.Cloud, null, Modifier.size(18.dp)) })
+            FilterChip(pcMode, { pcMode = true; path = "/"; selected.clear() }, label = { Text(target?.name ?: "PC files", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (path == "/") "All files" else path,
+                if (path == "/") (if (pcMode) "Shared folder" else "All files") else path,
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-        if (loading && folders.isEmpty() && files.isEmpty()) {
-            Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        } else if (folders.isEmpty() && files.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Nothing here", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp)) {
-                items(folders) { f ->
-                    ListItem(
-                        headlineContent = { Text(f.name, fontWeight = FontWeight.Medium) },
-                        leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
-                        trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { path = f.path },
-                    )
+        note?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp)) }
+        Box(Modifier.weight(1f)) {
+            if (loading && folders.isEmpty() && files.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (folders.isEmpty() && files.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(if (pcMode && target == null) "Select a device to browse its files" else "Nothing here", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                items(files) { f ->
-                    ListItem(
-                        headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text("${size(f.size)}  ·  ${f.from}", maxLines = 1) },
-                        leadingContent = { Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        trailingContent = { Icon(Icons.Filled.Download, "Download") },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
-                            scope.launch {
+            } else {
+                LazyColumn(contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp)) {
+                    items(folders) { f ->
+                        ListItem(
+                            headlineContent = { Text(f.name, fontWeight = FontWeight.Medium) },
+                            leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
+                            trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { selected.clear(); path = f.path },
+                        )
+                    }
+                    items(files) { f ->
+                        val picked = pcMode && f.id in selected
+                        ListItem(
+                            headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text(if (pcMode) size(f.size) else "${size(f.size)}  ·  ${f.from}", maxLines = 1) },
+                            leadingContent = {
+                                if (pcMode && selected.isNotEmpty()) Checkbox(picked, { if (it) selected.add(f.id) else selected.remove(f.id) })
+                                else Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            },
+                            trailingContent = { if (!pcMode) Icon(Icons.Filled.Download, "Download") },
+                            colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                                onClick = {
+                                    if (pcMode) { if (selected.isNotEmpty()) { if (picked) selected.remove(f.id) else selected.add(f.id) } else selected.add(f.id) }
+                                    else scope.launch {
+                                        try {
+                                            val url = Api.downloadUrl(session, f.id, user)
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                        } catch (e: Exception) { error = msg(e) }
+                                    }
+                                },
+                                onLongClick = { if (pcMode && !picked) selected.add(f.id) },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        if (pcMode && selected.isNotEmpty()) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(onClick = { selected.clear() }) { Icon(Icons.Filled.Close, "Clear selection") }
+                    Text("${selected.size} selected", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Button(enabled = !adding, onClick = {
+                        val picks = selected.toList()
+                        scope.launch {
+                            adding = true; note = null; var ok = 0; var failed = 0
+                            for (p in picks) {
+                                note = "Adding ${ok + failed + 1} of ${picks.size} to the room…"
                                 try {
-                                    val url = Api.downloadUrl(session, f.id, user)
-                                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                } catch (e: Exception) {
-                                    error = msg(e)
-                                }
+                                    val r = Api.rpc(session, target!!.id, "pushToRoom", mapOf("path" to p, "folder" to "/"))
+                                    if (r.optString("error").isNotBlank()) failed++ else ok++
+                                } catch (e: Exception) { failed++; error = msg(e) }
                             }
-                        },
-                    )
+                            note = if (failed == 0) "$ok file${if (ok == 1) "" else "s"} added to the room" else "$ok added, $failed failed"
+                            selected.clear(); adding = false
+                        }
+                    }) { Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text("Add to room") }
                 }
             }
         }

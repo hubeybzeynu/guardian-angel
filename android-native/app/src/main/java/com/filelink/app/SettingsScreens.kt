@@ -98,10 +98,10 @@ internal fun Group(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun SettingsScreen(
     user: User, store: Store, rooms: List<RoomRow>, onClose: () -> Unit, onLogout: () -> Unit, onTheme: () -> Unit,
-    onUser: (User) -> Unit = {}, onRoomsChanged: () -> Unit = {},
+    onUser: (User) -> Unit = {}, onRoomsChanged: () -> Unit = {}, startPage: String? = null,
 ) {
     val ctx = LocalContext.current
-    var page by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf<String?>(startPage) }
     var content by remember { mutableStateOf(Content.load(ctx, store)) }
     LaunchedEffect(Unit) { Content.refresh(store)?.let { content = it } }
 
@@ -159,7 +159,7 @@ fun SettingsScreen(
                     }
                 }
                 "profile" -> ProfilePage(user, onUser)
-                "plans" -> PlansPage(user)
+                "plans" -> PlansPage(user, onUser)
                 "rooms" -> RoomsManagePage(user, rooms, onRoomsChanged)
                 "connectors" -> ConnectorsPage(user)
                 "appearance" -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +49,8 @@ fun ConnectorsPage(user: User) {
     var shown by remember { mutableStateOf<Pair<String, String>?>(null) } // name to url (shown once)
     var usageFor by remember { mutableStateOf<JSONObject?>(null) }
     var usage by remember { mutableStateOf<JSONObject?>(null) }
+    var detailFor by remember { mutableStateOf<JSONObject?>(null) }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, JSONObject, String>?>(null) }
 
     fun load() {
@@ -241,6 +246,7 @@ fun ConnectorsPage(user: User) {
                             Text("${u.optInt("last24h")} in the last 24 hours · ${u.optInt("last7d")} in 7 days")
                             Text("${u.optDouble("shareOfAll")}% of all your connector calls")
                             val bt = u.optJSONArray("byTool") ?: JSONArray()
+                            Text("${u.optInt("last30d")} in 30 days · ${u.optInt("failed7d")} failed this week", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (bt.length() > 0) Text("Most used tools", fontWeight = FontWeight.SemiBold)
                             for (i in 0 until bt.length()) { val t = bt.getJSONObject(i); Text("${t.optString("tool")} · ${t.optInt("count")} (${t.optDouble("percent")}%)", style = MaterialTheme.typography.bodySmall) }
                         }
@@ -248,74 +254,215 @@ fun ConnectorsPage(user: User) {
                 }
             },
             confirmButton = { TextButton(onClick = { usageFor = null; usage = null }) { Text("Close") } },
+            dismissButton = {
+                if (usage?.has("daily") == true) TextButton(onClick = { detailFor = l; detail = usage; usageFor = null; usage = null }) { Text("More detail") }
+            },
         )
     }
+
+    detailFor?.let { l -> detail?.let { u -> UsageDetailScreen(l.optString("name"), u) { detailFor = null; detail = null } } }
 }
 
 @Composable
 private fun CreateConnectorDialog(maxLevel: String, onDismiss: () -> Unit, onCreate: (String, String, String, Int) -> Unit) {
     var name by remember { mutableStateOf("") }
     var client by remember { mutableStateOf("claude") }
-    var level by remember { mutableStateOf("read") }
+    var view by remember { mutableStateOf(true) }
+    var files by remember { mutableStateOf(false) }
+    var control by remember { mutableStateOf(false) }
     var days by remember { mutableStateOf(0) }
+    var custom by remember { mutableStateOf(false) }
+    var customText by remember { mutableStateOf("") }
+    val level = if (control) "control" else if (files) "files" else "read"
+    val allowFiles = levelRank("files") <= levelRank(maxLevel)
+    val allowControl = levelRank("control") <= levelRank(maxLevel)
+    val customDays = customText.toIntOrNull()
+    val valid = !custom || (customDays != null && customDays in 1..3650)
+
+    @Composable
+    fun Perm(label: String, sub: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked, onChange, enabled = enabled)
+            Column(Modifier.weight(1f)) {
+                Text(label, fontWeight = FontWeight.Medium)
+                Text(if (enabled) sub else "$sub (needs a higher plan)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("New connector") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text("Name (optional)") }, shape = RoundedCornerShape(14.dp))
                 Text("Assistant", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CLIENTS.forEach { (k, l) -> FilterChip(client == k, { client = k }, label = { Text(l) }) }
                 }
-                Text("Permission", style = MaterialTheme.typography.labelMedium)
-                Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LEVELS.forEach { (k, l) -> FilterChip(level == k, { level = k }, enabled = levelRank(k) <= levelRank(maxLevel), label = { Text(l) }) }
-                }
+                Text("Permissions", style = MaterialTheme.typography.labelMedium)
+                Perm("View", "See rooms, devices and files", true, false) { }
+                Perm("Files", "Copy, send and manage files", files || control, allowFiles) { v -> files = v; if (!v) control = false }
+                Perm("Full control", "Run commands, power and input", control, allowControl) { v -> control = v; if (v) files = true }
                 Text("Expires", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Never", 7 to "7 days", 30 to "30 days", 90 to "90 days").forEach { (d, l) -> FilterChip(days == d, { days = d }, label = { Text(l) }) }
+                    listOf(0 to "Never", 7 to "7 days", 30 to "30 days", 90 to "90 days").forEach { (d, l) ->
+                        FilterChip(!custom && days == d, { custom = false; days = d }, label = { Text(l) })
+                    }
+                    FilterChip(custom, { custom = true }, label = { Text("Custom") })
+                }
+                if (custom) {
+                    OutlinedTextField(
+                        customText, { customText = it.filter { c -> c.isDigit() }.take(4) }, singleLine = true, label = { Text("Days until it expires") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        isError = customText.isNotEmpty() && !valid, supportingText = { Text("1 to 3650 days") }, shape = RoundedCornerShape(14.dp),
+                    )
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onCreate(name.trim().ifBlank { CLIENTS.first { it.first == client }.second }, client, level, days) }) { Text("Generate") } },
+        confirmButton = {
+            TextButton(enabled = valid && (!custom || customText.isNotEmpty()), onClick = {
+                onCreate(name.trim().ifBlank { CLIENTS.first { it.first == client }.second }, client, level, if (custom) (customDays ?: 0) else days)
+            }) { Text("Generate") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
+/** Full-screen "More detail": calls per day for the last 7 or 30 days, with failures. */
+@Composable
+private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) {
+    var range by remember { mutableStateOf(7) }
+    val daily = u.optJSONArray("daily") ?: JSONArray()
+    val all = (0 until daily.length()).map { daily.getJSONObject(it) }
+    val days = all.takeLast(range)
+    val peak = (days.maxOfOrNull { it.optInt("total") } ?: 1).coerceAtLeast(1)
+    val total = if (range == 7) u.optInt("last7d") else u.optInt("last30d")
+    val failed = if (range == 7) u.optInt("failed7d") else u.optInt("failed30d")
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Back") }
+                    Column(Modifier.weight(1f)) {
+                        Text("Usage detail", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(range == 7, { range = 7 }, label = { Text("7 days") })
+                        FilterChip(range == 30, { range = 30 }, label = { Text("30 days") })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
+                            Column(Modifier.padding(14.dp)) { Text("$total", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("calls", style = MaterialTheme.typography.bodySmall) }
+                        }
+                        Surface(shape = RoundedCornerShape(18.dp), color = if (failed > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
+                            Column(Modifier.padding(14.dp)) { Text("$failed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("failed", style = MaterialTheme.typography.bodySmall) }
+                        }
+                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(if (total > 0) "${((total - failed) * 100 / total)}%" else "–", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Text("succeeded", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    Text("Each day", fontWeight = FontWeight.SemiBold)
+                    days.reversed().forEach { d ->
+                        val t = d.optInt("total"); val f = d.optInt("failed")
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row {
+                                Text(d.optString("day").drop(5), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(if (f > 0) "$t calls · $f failed" else "$t calls", style = MaterialTheme.typography.bodySmall, color = if (f > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                                Row(Modifier.fillMaxHeight()) {
+                                    if (t - f > 0) Box(Modifier.fillMaxHeight().weight((t - f).toFloat() / peak).background(MaterialTheme.colorScheme.primary))
+                                    if (f > 0) Box(Modifier.fillMaxHeight().weight(f.toFloat() / peak).background(MaterialTheme.colorScheme.error))
+                                    if (peak - t > 0) Spacer(Modifier.weight((peak - t).toFloat() / peak))
+                                }
+                            }
+                        }
+                    }
+                    val rf = u.optJSONArray("recentFailed") ?: JSONArray()
+                    if (rf.length() > 0) {
+                        Text("Recent failures", fontWeight = FontWeight.SemiBold)
+                        for (i in 0 until rf.length()) {
+                            val o = rf.getJSONObject(i)
+                            Row {
+                                Text(o.optString("tool"), Modifier.weight(1f), fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                                Text(o.optString("at").take(16).replace('T', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ───────────────────────── Plans ─────────────────────────
 
-private data class PlanInfo(val key: String, val name: String, val price: String, val lines: List<String>)
+private data class PlanInfo(val rank: Int, val key: String, val name: String, val price: String, val lines: List<String>)
 
 private val PLANS = listOf(
-    PlanInfo("free", "Free", "$0", listOf("3 rooms, 30 devices per room", "1 GB per room, files up to 500 MB", "Browse devices, terminal (CMD), clipboard", "1 basic view-only AI connector · 100 calls/day")),
-    PlanInfo("pro", "Pro", "$8/mo", listOf("30 rooms, 100 devices per room", "50 GB per room, files up to 5 GB", "Copy and send files, power and alerts, admin terminal", "Screen preview, audio, 7-day audit trail", "Up to 1,000 connectors with full control · 10,000 calls/day")),
-    PlanInfo("extended", "Extended", "$25/mo", listOf("Unlimited rooms and devices", "500 GB per room, files up to 5 GB", "Delete and rename, scheduled power, mouse and keyboard control", "Screen recording, shell choice, full audit history and export", "Unlimited connectors and calls")),
+    PlanInfo(0, "free", "Free", "$0", listOf("3 rooms, 30 devices per room", "1 GB per room, files up to 500 MB", "Browse devices, terminal (CMD), clipboard", "1 basic view-only AI connector · 100 calls/day")),
+    PlanInfo(1, "pro", "Pro", "$8/mo", listOf("30 rooms, 100 devices per room", "50 GB per room, files up to 5 GB", "Copy and send files, power and alerts, admin terminal", "App icons and End task, screen preview, audio, 7-day audit trail", "Up to 1,000 connectors with full control · 10,000 calls/day")),
+    PlanInfo(2, "extended", "Extended", "$25/mo", listOf("Unlimited rooms and devices", "500 GB per room, files up to 5 GB", "Delete and rename, scheduled power, mouse and keyboard control", "Browser profiles and tab names, screen recording, shell choice", "Full audit history and export · unlimited connectors and calls")),
 )
 
 @Composable
-fun PlansPage(user: User) {
+fun PlansPage(user: User, onUser: (User) -> Unit) {
     val ctx = LocalContext.current
-    val cur = user.tierLabel.lowercase().let { t -> PLANS.firstOrNull { t.contains(it.key) || t.contains(it.name.lowercase()) }?.key ?: "free" }
+    val scope = rememberCoroutineScope()
+    val cur = tierRank(user.tierLabel)
+    var busy by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    var bad by remember { mutableStateOf(false) }
+
+    fun buy(p: PlanInfo) {
+        scope.launch {
+            busy = p.key; note = null
+            try {
+                val j = Api.call("startCheckout", mapOf("tier" to p.key), user = user)
+                if (j.optBoolean("upgraded")) {
+                    onUser(user.copy(tierLabel = p.name)); note = "You are now on ${p.name}"; bad = false
+                } else {
+                    val url = j.optString("url")
+                    if (url.isNotBlank()) open(ctx, url) else { note = "Checkout is not available right now"; bad = true }
+                }
+            } catch (e: Exception) { note = errText(e); bad = true }
+            busy = null
+        }
+    }
+
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Your plan applies in the app automatically. Plans are bought and changed on the FileLink website.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         PLANS.forEach { p ->
-            val mine = p.key == cur
+            val mine = p.rank == cur
+            val lower = p.rank < cur
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().alpha(if (lower) 0.45f else 1f),
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(p.price, fontWeight = FontWeight.SemiBold)
                     }
-                    if (mine) Text("Your current plan", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     p.lines.forEach { Row { Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text(it, style = MaterialTheme.typography.bodyMedium) } }
+                    Spacer(Modifier.height(6.dp))
+                    when {
+                        mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(23.dp)) { Text("Current plan") }
+                        lower -> OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(23.dp)) { Text(if (p.rank == 0) "Get started" else "Included in your plan") }
+                        else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(23.dp)) {
+                            if (busy == p.key) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Buy ${p.name}")
+                        }
+                    }
                 }
             }
         }
-        Button(onClick = { open(ctx, Api.sites.first()) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Manage plan on the website") }
+        note?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
     }
 }

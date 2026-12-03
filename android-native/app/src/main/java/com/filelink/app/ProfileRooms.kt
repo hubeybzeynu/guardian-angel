@@ -77,27 +77,68 @@ fun ProfilePage(user: User, onUser: (User) -> Unit) {
     }
 }
 
+private data class OwnedRoom(val code: String, val name: String, val visibility: String, val approval: Boolean, val devices: Int)
+
 @Composable
 fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var names by remember(rooms) { mutableStateOf(rooms.associate { it.code to it.name }) }
-    var edit by remember { mutableStateOf<RoomRow?>(null) }
+    var owned by remember { mutableStateOf<List<OwnedRoom>?>(null) }
+    var edit by remember { mutableStateOf<OwnedRoom?>(null) }
     var text by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     var bad by remember { mutableStateOf(false) }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Tap the pencil to rename a room. Only the room's owner can rename it.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    fun load() {
+        scope.launch {
+            try {
+                val j = Api.call("ownerRoomSettings", user = user)
+                val a = j.optJSONArray("rooms") ?: org.json.JSONArray()
+                owned = (0 until a.length()).map {
+                    val o = a.getJSONObject(it)
+                    OwnedRoom(o.optString("code"), o.optString("name"), o.optString("visibility", "private"), o.optBoolean("joinApproval", true), o.optInt("devices"))
+                }
+            } catch (e: Exception) { note = errText(e); bad = true; owned = emptyList() }
+        }
+    }
+    LaunchedEffect(Unit) { load() }
+
+    fun save(code: String, fields: Map<String, Any?>, done: String) {
+        scope.launch {
+            try { Api.call("ownerSetRoomAccess", mapOf<String, Any?>("code" to code) + fields, user = user); note = done; bad = false; load(); onChanged() }
+            catch (e: Exception) { note = errText(e); bad = true }
+        }
+    }
+
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Rename a room and choose who can find and join it. Only the owner can change these.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         note?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
-        if (rooms.isEmpty()) Text("No rooms yet.")
-        rooms.forEach { r ->
+        if (owned == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (owned?.isEmpty() == true) Text("You do not own a room yet.")
+        owned?.forEach { r ->
             Group {
-                ListItem(
-                    headlineContent = { Text(names[r.code] ?: r.name, fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("Code ${r.code} · ${r.online} of ${r.devices} devices online") },
-                    leadingContent = { Icon(Icons.Filled.MeetingRoom, null, tint = MaterialTheme.colorScheme.primary) },
-                    trailingContent = { IconButton(onClick = { text = names[r.code] ?: r.name; edit = r }) { Icon(Icons.Filled.Edit, "Rename room") } },
-                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                )
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.MeetingRoom, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.name, fontWeight = FontWeight.SemiBold)
+                            Text("Code ${r.code} · ${r.devices} device${if (r.devices == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { text = r.name; edit = r }) { Icon(Icons.Filled.Edit, "Rename room") }
+                    }
+                    Text("Visibility", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(r.visibility == "private", { if (r.visibility != "private") save(r.code, mapOf("visibility" to "private"), "${r.name} is now private") }, label = { Text("Private") }, leadingIcon = { Icon(Icons.Filled.Lock, null, Modifier.size(18.dp)) })
+                        FilterChip(r.visibility == "public", { if (r.visibility != "public") save(r.code, mapOf("visibility" to "public"), "${r.name} is now public") }, label = { Text("Public") }, leadingIcon = { Icon(Icons.Filled.Public, null, Modifier.size(18.dp)) })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Approve new devices", fontWeight = FontWeight.Medium)
+                            Text("Anyone joining waits until you approve them.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = r.approval, onCheckedChange = { v -> save(r.code, mapOf("joinApproval" to v), if (v) "Approval is on" else "Approval is off") })
+                    }
+                }
             }
         }
     }
@@ -107,15 +148,7 @@ fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
             title = { Text("Rename room") },
             text = { OutlinedTextField(text, { text = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(14.dp)) },
             confirmButton = {
-                TextButton(enabled = text.trim().isNotEmpty(), onClick = {
-                    edit = null
-                    scope.launch {
-                        try {
-                            Api.call("ownerSetRoomAccess", mapOf("code" to r.code, "name" to text.trim()), user = user)
-                            names = names + (r.code to text.trim()); note = "Room renamed"; bad = false; onChanged()
-                        } catch (e: Exception) { note = errText(e); bad = true }
-                    }
-                }) { Text("Save") }
+                TextButton(enabled = text.trim().isNotEmpty(), onClick = { edit = null; save(r.code, mapOf("name" to text.trim()), "Room renamed") }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { edit = null }) { Text("Cancel") } },
         )

@@ -32,14 +32,13 @@ private enum class Section(val title: String, val sub: String, val icon: ImageVe
     Terminal("Terminal", "Run commands on the PC", Icons.Filled.Terminal),
     OpenLink("Open file / link", "Open a web address, file or program", Icons.Filled.OpenInBrowser),
     Display("Display", "Capture the screen or camera", Icons.Filled.MonitorHeart),
-    Processes("Running apps", "See and end apps", Icons.Filled.ViewList),
     Info("PC info", "System details of the PC", Icons.Filled.Info),
     Agent("Agent", "Update, restart or remove FileLink", Icons.Filled.Settings),
     Audit("Audit", "History of remote actions", Icons.Filled.History),
 }
 
 @Composable
-fun ControlCenter(session: RoomSession, store: Store, target: DeviceRow?, onChoose: () -> Unit) {
+fun ControlCenter(session: RoomSession, user: User, store: Store, target: DeviceRow?, onChoose: () -> Unit) {
     var section by remember { mutableStateOf<Section?>(null) }
     BackHandler(enabled = section != null) { section = null }
 
@@ -89,10 +88,9 @@ fun ControlCenter(session: RoomSession, store: Store, target: DeviceRow?, onChoo
                         Section.Message -> MessageSection(session, target)
                         Section.Clipboard -> ClipboardSection(session, target)
                         Section.Apps -> AppsSection(session, target)
-                        Section.Terminal -> if (target == null) NeedDevice() else TerminalSection(session, target)
+                        Section.Terminal -> if (target == null) NeedDevice() else TerminalSection(session, target, user)
                         Section.OpenLink -> if (target == null) NeedDevice() else OpenLinkSection(session, target)
                         Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target)
-                        Section.Processes -> if (target == null) NeedDevice() else ProcessesSection(session, target)
                         Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
                         Section.Agent -> if (target == null) NeedDevice() else AgentSection(session, target)
                         Section.Audit -> AuditSection(session)

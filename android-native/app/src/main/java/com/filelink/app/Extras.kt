@@ -75,7 +75,9 @@ private fun cmdQuote(s: String) = s.replace("\"", "")
 // ───────────────────────── Terminal ─────────────────────────
 
 @Composable
-fun TerminalSection(session: RoomSession, target: DeviceRow) {
+fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
+    val rank = tierRank(user.tierLabel)
+    var admin by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val lines = remember { mutableStateListOf("Commands run on ${target.name}. The PC owner must have started FileLink with --shell.") }
     var input by remember { mutableStateOf("") }
@@ -84,7 +86,13 @@ fun TerminalSection(session: RoomSession, target: DeviceRow) {
     val list = rememberLazyListState()
     fun run(cmd: String) {
         if (cmd.isBlank() || busy) return
-        val full = if (shell == "powershell") "powershell -NoProfile -Command \"${cmd.replace("\"", "\\\"")}\"" else cmd
+        val esc = cmd.replace("\"", "\\\"")
+        val full = if (!admin) cmd else when (shell) {
+            "powershell" -> "powershell -NoProfile -Command \"$esc\""
+            "node" -> "node -e \"$esc\""
+            "python" -> "python -c \"$esc\""
+            else -> cmd
+        }
         lines.add("> $cmd")
         busy = true
         scope.launch {
@@ -99,10 +107,16 @@ fun TerminalSection(session: RoomSession, target: DeviceRow) {
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1) }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(shell == "cmd", { shell = "cmd" }, label = { Text("CMD") })
-            FilterChip(shell == "powershell", { shell = "powershell" }, label = { Text("PowerShell") })
+            Text("Admin mode", style = MaterialTheme.typography.labelLarge)
+            Switch(checked = admin, enabled = rank >= 1, onCheckedChange = { admin = it; if (!it) shell = "cmd" })
+            if (rank < 1) Text("Pro", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { lines.clear() }) { Text("Clear") }
+        }
+        if (admin) Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("cmd" to "CMD", "powershell" to "PowerShell", "node" to "Node.js", "python" to "Python").forEach { (k, l) ->
+                FilterChip(shell == k, { shell = k }, enabled = k == "cmd" || rank >= 2, label = { Text(if (k != "cmd" && rank < 2) "$l · Extended" else l) })
+            }
         }
         Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("dir", "whoami", "ipconfig", "tasklist", "hostname", "systeminfo").forEach { c ->
