@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -107,7 +108,6 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         frame = null; live = false; lastPoint = null; note = null
         try {
             screen = Api.screenSize(session, t.id)
-            grab()
         } catch (e: Exception) {
             fail(e)
         }
@@ -115,6 +115,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     // Live view: one picture after another, never two at once.
     LaunchedEffect(live, target?.id) {
+        if (!live) frame = null
         while (live && target != null) {
             try {
                 grab(); note = null
@@ -128,12 +129,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     // After an action, show what happened (unless live view already does).
     LaunchedEffect(bump) {
-        if (bump == 0 || live) return@LaunchedEffect
-        delay(500)
-        try {
-            grab()
-        } catch (_: Exception) {
-        }
+        // Live view off = blank screen, so nothing to refresh after an action.
     }
 
     // Keyboard mode needs the list of apps.
@@ -152,7 +148,6 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     // Opened straight into Keyboard: fetch the app list and keep the screen live.
     LaunchedEffect(target?.id) {
         if (initialMode == PanelMode.Keyboard && target != null) {
-            live = true
             loadApps()
         }
     }
@@ -211,20 +206,26 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
             Text("Choose a device with the computer button at the top.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             // The screen. The picture fills the box exactly, so a touch maps straight to a point on the PC.
-            val bmp = frame
+            val bmp = if (live) frame else null
+            val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val blank = if (dark) Color.Black else Color.White
             Box(
                 Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp)).background(Color.Black),
+                    .clip(RoundedCornerShape(16.dp)).background(blank),
             ) {
-                if (bmp == null) {
-                    Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                } else {
-                    val ratio = bmp.width.toFloat() / bmp.height.toFloat()
+                run {
+                    val ratio = if (bmp != null) bmp.width.toFloat() / bmp.height.toFloat()
+                    else (screen.first.toFloat() / screen.second.coerceAtLeast(1)).coerceIn(0.5f, 3f)
                     Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
-                        Image(
+                        if (bmp != null) Image(
                             bitmap = bmp.asImageBitmap(), contentDescription = "PC screen",
                             contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
-                        )
+                        ) else if (live) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                            Text("Live view is off. Touch here to control; turn on Live to see the PC.",
+                                color = if (dark) Color(0xFF8A8A8A) else Color(0xFF8A8A8A),
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(24.dp))
+                        }
                         // Touch layer
                         Box(
                             Modifier.matchParentSize()
@@ -300,14 +301,12 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                 Switch(checked = live, onCheckedChange = { live = it })
                 Spacer(Modifier.width(8.dp))
                 Text(if (live) "Live" else "Live view off", Modifier.weight(1f))
-                IconButton(onClick = { act { grab() } }) { Icon(Icons.Filled.Refresh, "New picture") }
             }
 
             // Cursor | Keyboard switch (the pill slides)
             ModeSwitch(mode) { m ->
                 mode = m
                 if (m == PanelMode.Keyboard) {
-                    live = true
                     scope.launch { loadApps() }
                 }
             }

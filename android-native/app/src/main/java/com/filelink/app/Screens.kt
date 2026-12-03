@@ -507,6 +507,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     var note by remember { mutableStateOf<String?>(null) }
     val selected = remember { mutableStateListOf<String>() } // PC file paths picked to add to the room
     var adding by remember { mutableStateOf(false) }
+    var props by remember { mutableStateOf<PropItem?>(null) }
 
     fun join(dir: String, name: String) = if (dir == "/") "/$name" else dir.trimEnd('/') + "/" + name
 
@@ -576,7 +577,10 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
                             trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { selected.clear(); path = f.path },
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                                onClick = { selected.clear(); path = f.path },
+                                onLongClick = { props = PropItem(f.name, f.path, true, 0L, f.path) },
+                            ),
                         )
                     }
                     items(files) { f ->
@@ -592,7 +596,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                             colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
                                 onClick = {
-                                    if (pcMode) { if (selected.isNotEmpty()) { if (picked) selected.remove(f.id) else selected.add(f.id) } else selected.add(f.id) }
+                                    if (pcMode) { if (selected.isNotEmpty()) { if (picked) selected.remove(f.id) else selected.add(f.id) } else props = PropItem(f.name, f.id, false, f.size, f.id) }
                                     else scope.launch {
                                         try {
                                             val url = Api.downloadUrl(session, f.id, user)
@@ -600,12 +604,21 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                         } catch (e: Exception) { error = msg(e) }
                                     }
                                 },
-                                onLongClick = { if (pcMode && !picked) selected.add(f.id) },
+                                onLongClick = { props = PropItem(f.name, if (pcMode) f.id else path, false, f.size, f.id, f.from, f.created) },
                             ),
                         )
                     }
                 }
             }
+        }
+        props?.let { p ->
+            PropertiesSheet(
+                p, pcMode, session, user, target, path,
+                onClose = { props = null },
+                onSelect = { props = null; selected.add(p.id) },
+                onChanged = { m -> props = null; note = m; load() },
+                onError = { m -> props = null; error = m },
+            )
         }
         if (pcMode && selected.isNotEmpty()) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
@@ -751,4 +764,127 @@ private fun size(b: Long): String = when {
     b >= 1_048_576 -> "%.1f MB".format(b / 1_048_576.0)
     b >= 1024 -> "%.0f KB".format(b / 1024.0)
     else -> "$b B"
+}
+
+
+data class PropItem(
+    val name: String, val path: String, val folder: Boolean, val size: Long, val id: String,
+    val from: String = "", val created: String = "",
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PropertiesSheet(
+    p: PropItem, pc: Boolean, session: RoomSession, user: User, target: DeviceRow?, dir: String,
+    onClose: () -> Unit, onSelect: () -> Unit, onChanged: (String) -> Unit, onError: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf(p.name) }
+    var busy by remember { mutableStateOf(false) }
+    val ext = p.name.substringAfterLast('.', "").uppercase()
+    val kind = if (p.folder) "Folder" else if (ext.isBlank()) "File" else "$ext file"
+    val where = if (pc) (target?.name ?: "PC") else "Room storage"
+    val shownPath = if (pc) p.path else if (dir == "/") "/" + p.name else dir.trimEnd('/') + "/" + p.name
+
+    fun run(done: String, block: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            try { block(); onChanged(done) } catch (e: Exception) { onError(msg(e)) }
+            busy = false
+        }
+    }
+    val item = JSONObject().put("kind", if (p.folder) "folder" else "file").put("name", p.name).put("id", p.id).put("path", if (p.folder) p.path else dir)
+
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (p.folder) Icons.Filled.Folder else Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("Properties", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            @Composable fun line(k: String, v: String) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Text(k, Modifier.width(86.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(v, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            line("Type", kind)
+            if (!p.folder) line("Size", size(p.size))
+            line("Location", where)
+            line("Path", shownPath)
+            if (p.from.isNotBlank()) line("Sent by", p.from)
+            if (p.created.isNotBlank()) line("Added", p.created)
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider()
+            @Composable fun action(icon: ImageVector, label: String, danger: Boolean = false, onClick: () -> Unit) {
+                ListItem(
+                    headlineContent = { Text(label, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
+                    leadingContent = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !busy) { onClick() },
+                )
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (pc) {
+                if (!p.folder) action(Icons.Filled.CloudUpload, "Add to room") {
+                    run("Added to the room") {
+                        val r = Api.rpc(session, target!!.id, "pushToRoom", mapOf("path" to p.path, "folder" to "/"))
+                        if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
+                    }
+                }
+                if (!p.folder) action(Icons.Filled.CheckCircle, "Select several") { onSelect() }
+            } else if (!p.folder) {
+                action(Icons.Filled.Download, "Download / open") {
+                    scope.launch {
+                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.downloadUrl(session, p.id, user))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); onClose() }
+                        catch (e: Exception) { onError(msg(e)) }
+                    }
+                }
+            }
+            action(Icons.Filled.ContentCopy, "Copy ${if (pc) "path" else "name"}") {
+                clip.setText(androidx.compose.ui.text.AnnotatedString(if (pc) p.path else p.name)); onChanged("Copied")
+            }
+            action(Icons.Filled.Edit, "Rename") { renaming = true }
+            action(Icons.Filled.Delete, "Delete", danger = true) { deleting = true }
+        }
+    }
+
+    if (renaming) AlertDialog(
+        onDismissRequest = { renaming = false },
+        title = { Text("Rename") },
+        text = { OutlinedTextField(newName, { newName = it }, singleLine = true, label = { Text("New name") }) },
+        confirmButton = {
+            TextButton(enabled = newName.isNotBlank() && newName != p.name, onClick = {
+                renaming = false
+                if (pc) run("Renamed") {
+                    val r = Api.rpc(session, target!!.id, "rename", mapOf("path" to p.path, "name" to newName.trim()))
+                    if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
+                } else run("Renamed") { Api.call("rename", mapOf("item" to item, "name" to newName.trim()), session = session, user = user) }
+            }) { Text("Rename") }
+        },
+        dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+    )
+    if (deleting) AlertDialog(
+        onDismissRequest = { deleting = false },
+        title = { Text("Delete ${p.name}?") },
+        text = { Text(if (p.folder) "The folder and everything inside it will be deleted." else "This file will be deleted.") },
+        confirmButton = {
+            TextButton(onClick = {
+                deleting = false
+                if (pc) run("Deleted") {
+                    val r = Api.rpc(session, target!!.id, "delete", mapOf("path" to p.path))
+                    if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
+                } else run("Deleted") { Api.call("rm", mapOf("items" to listOf(item)), session = session, user = user) }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
+    )
 }
