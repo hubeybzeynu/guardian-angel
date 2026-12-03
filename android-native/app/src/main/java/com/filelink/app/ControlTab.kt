@@ -389,7 +389,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 }
 
 @Composable
-private fun Modifier.horizontalScrollCompat(): Modifier =
+internal fun Modifier.horizontalScrollCompat(): Modifier =
     this.then(Modifier.horizontalScroll(rememberScrollState()))
 
 @Composable

@@ -67,12 +67,12 @@ object Content {
     }
 }
 
-private fun open(ctx: Context, url: String) {
+internal fun open(ctx: Context, url: String) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 @Composable
-private fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+internal fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
         supportingContent = if (sub.isNotBlank()) ({ Text(sub) }) else null,
@@ -84,7 +84,7 @@ private fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> U
 }
 
 @Composable
-private fun Group(content: @Composable ColumnScope.() -> Unit) {
+internal fun Group(content: @Composable ColumnScope.() -> Unit) {
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -159,17 +159,7 @@ fun SettingsScreen(
                 }
                 "profile" -> InfoPage(listOf("Name" to (user.nickname ?: "Not set"), "Username" to user.username, "Plan" to user.tierLabel.ifBlank { "Free" }),
                     "Change your nickname, password and recovery details on the FileLink website.")
-                "plans" -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Group {
-                        ListItem(
-                            headlineContent = { Text("Your plan", fontWeight = FontWeight.Medium) },
-                            trailingContent = { Text(user.tierLabel.ifBlank { "Free" }, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                        )
-                    }
-                    Text("Plans are bought and changed on the FileLink website. Your plan applies here automatically.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { open(ctx, Api.sites.first()) }, shape = RoundedCornerShape(24.dp)) { Text("Open FileLink website") }
-                }
+                "plans" -> PlansPage(user)
                 "rooms" -> LazyList(rooms.map { it.name to "${it.online} of ${it.devices} devices online · code ${it.code}" })
                 "connectors" -> ConnectorsPage(user)
                 "appearance" -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,43 +214,6 @@ private fun LazyList(rows: List<Pair<String, String>>) {
                     leadingContent = { Icon(Icons.Filled.MeetingRoom, null, tint = MaterialTheme.colorScheme.primary) },
                     colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConnectorsPage(user: User) {
-    var rows by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    var err by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        try {
-            val a = Api.connectors(user).optJSONArray("links") ?: JSONArray()
-            rows = (0 until a.length()).map {
-                val l = a.getJSONObject(it)
-                val state = when { l.optBoolean("revoked") -> "revoked"; l.optBoolean("expired") -> "expired"; else -> "active" }
-                val used = if (l.isNull("lastUsedAt")) "never used" else "used " + l.optString("lastUsedAt").take(10)
-                l.optString("name", "Connector") to "$state · ${l.optString("scope", "")} · $used"
-            }
-        } catch (e: Exception) {
-            err = if (e is ApiException) e.message else "No connection."
-        }
-    }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Connectors let an AI assistant such as Claude work with your rooms. Create and revoke them on the FileLink website.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (rows == null && err == null) CircularProgressIndicator()
-        rows?.let { r ->
-            if (r.isEmpty()) Text("No connectors yet.")
-            r.forEach { (a, b) ->
-                Group {
-                    ListItem(
-                        headlineContent = { Text(a, fontWeight = FontWeight.SemiBold) },
-                        supportingContent = { Text(b) },
-                        leadingContent = { Icon(Icons.Filled.Power, null, tint = MaterialTheme.colorScheme.primary) },
-                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    )
-                }
             }
         }
     }

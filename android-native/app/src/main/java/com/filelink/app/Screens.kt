@@ -314,7 +314,8 @@ fun RoomScreen(session: RoomSession, user: User, store: Store, onExit: () -> Uni
     }
     LaunchedEffect(Unit) { loadDevices() }
     // Control and file work happen on other devices, never on this phone.
-    val others = devices.filter { it.id != session.deviceId }
+    // Only PCs can be controlled: browsers and phones (kind "web") are never targets.
+    val others = devices.filter { it.id != session.deviceId && it.kind != "web" }
     val target = others.firstOrNull { it.id == targetId } ?: others.firstOrNull { it.online && it.kind != "web" }
     fun pick(d: DeviceRow) { targetId = d.id; store.putString("target:${session.code}", d.id); chooser = false }
 
@@ -367,9 +368,9 @@ fun RoomScreen(session: RoomSession, user: User, store: Store, onExit: () -> Uni
         ModalBottomSheet(onDismissRequest = { chooser = false }) {
             Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
                 Text("Select a device", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Control Center and Files tools act on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Only PCs can be controlled. Phones and browsers are not listed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
-                if (others.isEmpty()) Text("No other devices in this room yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (others.isEmpty()) Text("No PC in this room yet. Install FileLink on a PC and join with the room code.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 others.forEach { d ->
                     ListItem(
                         headlineContent = { Text(d.name, fontWeight = FontWeight.Medium) },
@@ -502,7 +503,7 @@ fun DevicesTab(
             items(devices) { d ->
                 val mine = d.id == session.deviceId
                 Card(
-                    onClick = { if (!mine) onPick(d) },
+                    onClick = { if (!mine && d.kind != "web") onPick(d) },
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
@@ -523,7 +524,7 @@ fun DevicesTab(
                         Box {
                             IconButton(onClick = { menu = d }) { Icon(Icons.Filled.MoreVert, "Device options") }
                             DropdownMenu(expanded = menu?.id == d.id, onDismissRequest = { menu = null }) {
-                                if (!mine) DropdownMenuItem(text = { Text("Select for control") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, null) }, onClick = { menu = null; onPick(d) })
+                                if (!mine && d.kind != "web") DropdownMenuItem(text = { Text("Select for control") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, null) }, onClick = { menu = null; onPick(d) })
                                 DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = null; newName = d.name; rename = d })
                                 if (!mine) DropdownMenuItem(text = { Text("Remove from room") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = null; delete = d })
                             }
