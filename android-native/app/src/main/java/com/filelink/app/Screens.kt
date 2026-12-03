@@ -154,6 +154,10 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
     var busyCode by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var joinOpen by remember { mutableStateOf(false) }
+    var createOpen by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newPrivate by remember { mutableStateOf(true) }
+    var created by remember { mutableStateOf<Pair<String, String>?>(null) }
     var code by remember { mutableStateOf("") }
 
     fun refresh() {
@@ -194,15 +198,16 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 actions = {
                     IconButton(onClick = { refresh() }) { Icon(Icons.Filled.Refresh, "Refresh") }
+                    IconButton(onClick = { joinOpen = true }) { Icon(Icons.Filled.Login, "Join with code") }
                     IconButton(onClick = { settings = true }) { Icon(Icons.Filled.Settings, "Settings") }
                 },
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { joinOpen = true },
+                onClick = { newName = ""; createOpen = true },
                 icon = { Icon(Icons.Filled.Add, null) },
-                text = { Text("Join with code") },
+                text = { Text("Create room") },
             )
         },
     ) { pad ->
@@ -259,6 +264,46 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             SettingsScreen(user, store, rooms, onClose = { settings = false }, onLogout = { settings = false; onLogout() }, onTheme = onTheme)
         }
+    }
+
+    if (createOpen) {
+        AlertDialog(
+            onDismissRequest = { createOpen = false },
+            title = { Text("Create a room") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(newName, { newName = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(newPrivate, { newPrivate = true }, label = { Text("Private") }, leadingIcon = { Icon(Icons.Filled.Lock, null, Modifier.size(18.dp)) })
+                        FilterChip(!newPrivate, { newPrivate = false }, label = { Text("Public") }, leadingIcon = { Icon(Icons.Filled.Public, null, Modifier.size(18.dp)) })
+                    }
+                    Text(if (newPrivate) "Only your account can open it." else "Anyone with the room code can join.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    createOpen = false
+                    scope.launch {
+                        try {
+                            val j = Api.call("createRoom", mapOf("name" to newName.trim().ifBlank { "My room" }, "visibility" to if (newPrivate) "private" else "public"), user = user)
+                            val r = j.getJSONObject("room")
+                            created = r.optString("name") to r.optString("code")
+                            refresh()
+                        } catch (e: Exception) { error = msg(e) }
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { createOpen = false }) { Text("Cancel") } },
+        )
+    }
+    created?.let { (n, c) ->
+        AlertDialog(
+            onDismissRequest = { created = null },
+            title = { Text("$n is ready") },
+            text = { Text("Room code: $c\n\nUse this code to connect a PC or share the room.") },
+            confirmButton = { TextButton(onClick = { created = null; enter(c) }) { Text("Open room") } },
+            dismissButton = { TextButton(onClick = { created = null }) { Text("Later") } },
+        )
     }
 
     if (joinOpen) {
