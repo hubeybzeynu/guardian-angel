@@ -745,3 +745,10 @@ fun MoreTab(session: RoomSession, user: User, store: Store, onExit: () -> Unit, 
         )
     }
 }
+
+private fun size(b: Long): String = when {
+    b >= 1_073_741_824 -> "%.1f GB".format(b / 1_073_741_824.0)
+    b >= 1_048_576 -> "%.1f MB".format(b / 1_048_576.0)
+    b >= 1024 -> "%.0f KB".format(b / 1024.0)
+    else -> "$b B"
+}
