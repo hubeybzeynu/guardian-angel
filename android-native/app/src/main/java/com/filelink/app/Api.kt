@@ -338,8 +338,8 @@ object Api {
 
     // ---- control ----
 
-    suspend fun rpc(s: RoomSession, target: String, method: String, params: Map<String, Any?> = emptyMap()): JSONObject {
-        val j = call("rpc", mapOf("target" to target, "method" to method, "params" to params), session = s, readTimeoutMs = 75_000)
+    suspend fun rpc(s: RoomSession, target: String, method: String, params: Map<String, Any?> = emptyMap(), readTimeoutMs: Int = 75_000): JSONObject {
+        val j = call("rpc", mapOf("target" to target, "method" to method, "params" to params), session = s, readTimeoutMs = readTimeoutMs)
         return j.optJSONObject("result") ?: JSONObject()
     }
 

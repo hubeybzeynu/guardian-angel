@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -30,13 +31,14 @@ import kotlinx.coroutines.delay
 /** The FileLink logo, drawn exactly like the website's: dark tile, blue-to-violet ring, blue arrow. */
 @Composable
 fun FileLinkLogo(size: Dp, modifier: Modifier = Modifier) {
+    val light = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
     Canvas(modifier.size(size)) {
         val k = this.size.width / 512f
         val ring = Brush.linearGradient(
             listOf(Color(0xFF4F9AEB), Color(0xFF7B87EE)),
             start = Offset(0f, 0f), end = Offset(this.size.width, this.size.height),
         )
-        drawRoundRect(Color(0xFF18171C), Offset(3f * k, 3f * k), Size(506f * k, 506f * k), CornerRadius(124f * k))
+        drawRoundRect(if (light) Color(0xFFFFFFFF) else Color(0xFF18171C), Offset(3f * k, 3f * k), Size(506f * k, 506f * k), CornerRadius(124f * k))
         drawRoundRect(ring, Offset(3f * k, 3f * k), Size(506f * k, 506f * k), CornerRadius(124f * k), style = Stroke(5f * k))
         val arrow = Path().apply {
             moveTo(170.4f * k, 167.7f * k)
@@ -66,7 +68,7 @@ fun SplashScreen(onDone: () -> Unit) {
         delay(300); text.animateTo(1f, tween(450))
         delay(650); onDone()
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0A0A0A)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             FileLinkLogo(112.dp, Modifier.scale(scale.value).alpha(fade.value))
             Spacer(Modifier.height(22.dp))

@@ -427,6 +427,7 @@ fun RoomScreen(
                     )
                 }
                 Item(Icons.Filled.Devices, "Devices") { overlay = "devices"; loadDevices() }
+                Item(Icons.Filled.SwapVert, "Send / Receive") { overlay = "transfers" }
                 Item(Icons.Filled.MeetingRoom, "Rooms") { onExit() }
                 Item(Icons.Filled.Link, "Connectors") { overlay = "settings:connectors" }
                 Item(Icons.Filled.WorkspacePremium, "Plans") { overlay = "settings:plans" }
@@ -455,7 +456,7 @@ fun RoomScreen(
                     actions = {
                         FilledTonalButton(onClick = { chooser = true }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.widthIn(max = 180.dp)) {
                             Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                            Text(target?.name ?: "Select device", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(target?.name ?: "Select", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
                     },
@@ -463,12 +464,15 @@ fun RoomScreen(
                 )
             },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    Tab.values().forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t, onClick = { tab = t },
-                            icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
-                        )
+                Column {
+                    TransfersBar()
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        Tab.values().forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t, onClick = { tab = t },
+                                icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
+                            )
+                        }
                     }
                 }
             },
@@ -486,7 +490,10 @@ fun RoomScreen(
 
     overlay?.let { o ->
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            if (o == "devices") {
+            if (o == "transfers") {
+                BackHandler { overlay = null }
+                TransfersPage(session, user) { overlay = null }
+            } else if (o == "devices") {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { overlay = null }) { Icon(Icons.Filled.ArrowBack, "Back") }
@@ -545,7 +552,6 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     var newFolder by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
-    var uploading by remember { mutableStateOf<String?>(null) }
 
     fun join(dir: String, name: String) = if (dir == "/") "/$name" else dir.trimEnd('/') + "/" + name
 
@@ -581,19 +587,22 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
         }
     }
     val appCtx = androidx.compose.ui.platform.LocalContext.current
+    var pickedUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    var sendSelected by remember { mutableStateOf(false) }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            try {
-                for ((n, u) in uris.withIndex()) {
-                    var nm = "file"
-                    Api.uploadUri(appCtx, session, u, if (pcMode) "/" else path, if (pcMode) target?.name else null,
-                        onName = { nm = it; uploading = "Sending $nm (${n + 1}/${uris.size})…" },
-                        onProgress = { p -> uploading = "Sending $nm (${n + 1}/${uris.size}) ${(p * 100).toInt()}%" })
-                }
-                note = if (pcMode) "Sent to ${target?.name}" else "Uploaded"; load()
-            } catch (e: Exception) { error = msg(e) }
-            uploading = null
-        }
+        if (uris.isNotEmpty()) pickedUris = uris
+    }
+    if (pickedUris.isNotEmpty()) SendToDialog(session, "Send ${pickedUris.size} file${if (pickedUris.size == 1) "" else "s"} to", allowRoom = true, excludeId = null,
+        onDismiss = { pickedUris = emptyList() }) { dest ->
+        val list = pickedUris; pickedUris = emptyList()
+        list.forEach { Transfers.sendLocal(appCtx, session, it, if (dest == null && !pcMode) path else "/", dest) { ok -> if (ok && dest == null && !pcMode) load() } }
+        note = "Added to transfers"
+    }
+    if (sendSelected) SendToDialog(session, "Send ${selected.size} to", allowRoom = true, excludeId = target?.id,
+        onDismiss = { sendSelected = false }) { dest ->
+        sendSelected = false
+        selected.toList().forEach { p -> Transfers.pcPush(session, target!!, p, dest) }
+        selected.clear(); selecting = false; note = "Added to transfers"
     }
     LaunchedEffect(path, pcMode, target?.id) { load() }
     BackHandler(enabled = selecting) { selecting = false; selected.clear() }
@@ -612,10 +621,13 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             TextButton(onClick = { selecting = !selecting; if (!selecting) selected.clear() }) { Text(if (selecting) "Done" else "Select") }
-            IconButton(enabled = !pcMode || target != null, onClick = { picker.launch("*/*") }) { Icon(Icons.Filled.Upload, "Send a file") }
+            IconButton(onClick = { picker.launch("*/*") }) { Icon(Icons.Filled.Upload, "Send a file") }
             IconButton(onClick = { folderName = ""; newFolder = true }) { Icon(Icons.Filled.Add, "New folder") }
-            IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
+            IconButton(enabled = !loading, onClick = { load() }) {
+                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, "Refresh")
+            }
         }
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp)) }
         Box(Modifier.weight(1f)) {
@@ -683,25 +695,12 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                     IconButton(onClick = { selected.clear(); selecting = false }) { Icon(Icons.Filled.Close, "Cancel") }
                     Text("${selected.size} selected", Modifier.weight(1f), fontWeight = FontWeight.Medium)
                     IconButton(enabled = !adding && selected.isNotEmpty(), onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
-                    if (pcMode) Button(enabled = !adding && selected.isNotEmpty(), onClick = {
-                        val picks = selected.toList()
-                        scope.launch {
-                            adding = true; note = null; var ok = 0; var failed = 0
-                            for (p in picks) {
-                                note = "Adding ${ok + failed + 1} of ${picks.size} to the room…"
-                                try {
-                                    val r = Api.rpc(session, target!!.id, "pushToRoom", mapOf("path" to p, "folder" to "/"))
-                                    if (r.optString("error").isNotBlank()) failed++ else ok++
-                                } catch (e: Exception) { failed++; error = msg(e) }
-                            }
-                            note = if (failed == 0) "$ok file${if (ok == 1) "" else "s"} added to the room" else "$ok added, $failed failed"
-                            selected.clear(); selecting = false; adding = false
-                        }
-                    }) { Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text("Add to room") }
+                    if (pcMode) Button(enabled = !adding && selected.isNotEmpty(), onClick = { sendSelected = true }) {
+                        Icon(Icons.Filled.Send, null); Spacer(Modifier.width(8.dp)); Text("Send to")
+                    }
                 }
             }
         }
-        uploading?.let { BusyDialog(it) }
         if (newFolder) AlertDialog(
             onDismissRequest = { newFolder = false },
             title = { Text("New folder") },
@@ -887,6 +886,7 @@ private fun PropertiesSheet(
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    var sendTo by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf(p.name) }
@@ -940,19 +940,14 @@ private fun PropertiesSheet(
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (pc) {
-                if (!p.folder) action(Icons.Filled.CloudUpload, "Add to room") {
-                    run("Added to the room") {
-                        val r = Api.rpc(session, target!!.id, "pushToRoom", mapOf("path" to p.path, "folder" to "/"))
-                        if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
-                    }
+                if (!p.folder) action(Icons.Filled.Send, "Send to…") { sendTo = true }
+                if (!p.folder) action(Icons.Filled.Download, "Download to phone") {
+                    Transfers.downloadPc(ctx, session, target!!, p.path); onChanged("Added to transfers")
                 }
                 if (!p.folder) action(Icons.Filled.CheckCircle, "Select several") { onSelect() }
             } else if (!p.folder) {
-                action(Icons.Filled.Download, "Download / open") {
-                    scope.launch {
-                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Api.downloadUrl(session, p.id, user))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); onClose() }
-                        catch (e: Exception) { onError(msg(e)) }
-                    }
+                action(Icons.Filled.Download, "Download") {
+                    Transfers.downloadRoom(ctx, session, user, p.id, p.name); onChanged("Added to transfers")
                 }
             }
             action(Icons.Filled.ContentCopy, "Copy ${if (pc) "path" else "name"}") {
@@ -963,6 +958,10 @@ private fun PropertiesSheet(
         }
     }
 
+    if (sendTo) SendToDialog(session, "Send ${p.name} to", allowRoom = true, excludeId = target?.id, onDismiss = { sendTo = false }) { dest ->
+        sendTo = false
+        Transfers.pcPush(session, target!!, p.path, dest); onChanged("Added to transfers")
+    }
     if (renaming) AlertDialog(
         onDismissRequest = { renaming = false },
         title = { Text("Rename") },

@@ -262,7 +262,7 @@ fun ConnectorsPage(user: User) {
             },
             confirmButton = { TextButton(onClick = { usageFor = null; usage = null }) { Text("Close") } },
             dismissButton = {
-                if (usage?.has("daily") == true) TextButton(onClick = { detailFor = l; detail = usage; usageFor = null; usage = null }) { Text("More detail") }
+                if (usage != null && !usage!!.has("error") && !usage!!.optBoolean("needsMigration")) TextButton(onClick = { detailFor = l; detail = usage; usageFor = null; usage = null }) { Text("More detail") }
             },
         )
     }
@@ -344,8 +344,8 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
     val all = (0 until daily.length()).map { daily.getJSONObject(it) }
     val days = all.takeLast(range)
     val peak = (days.maxOfOrNull { it.optInt("total") } ?: 1).coerceAtLeast(1)
-    val total = if (range == 7) u.optInt("last7d") else u.optInt("last30d")
-    val failed = if (range == 7) u.optInt("failed7d") else u.optInt("failed30d")
+    val total = (if (range == 7) u.optInt("last7d") else u.optInt("last30d")).let { if (it == 0 && u.optInt("total") > 0 && range == 30) u.optInt("total") else it }
+    val failed = (if (range == 7) u.optInt("failed7d") else u.optInt("failed30d")).let { if (it == 0 && u.optInt("failed") > 0 && range == 30) u.optInt("failed") else it }
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
@@ -375,6 +375,22 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
                             }
                         }
                     }
+                    val tools = u.optJSONArray("byTool")
+                    if (tools != null && tools.length() > 0) {
+                        Text("Calls by tool", fontWeight = FontWeight.SemiBold)
+                        val top = (0 until tools.length()).maxOf { tools.getJSONObject(it).optInt("count") }.coerceAtLeast(1)
+                        for (i in 0 until tools.length()) {
+                            val t = tools.getJSONObject(i)
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row {
+                                    Text(t.optString("tool"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                                    Text("${t.optInt("count")} · ${t.optDouble("percent")}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                LinearProgressIndicator(progress = { t.optInt("count").toFloat() / top }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
+                            }
+                        }
+                    }
+                    if (u.optInt("last24h") > 0 || u.optInt("last7d") > 0) Text("Last 24 hours: ${u.optInt("last24h")} · last 7 days: ${u.optInt("last7d")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val wk = u.optJSONArray("weekly")
                     if (wk != null && wk.length() > 0) {
                         Text("Each week", fontWeight = FontWeight.SemiBold)
