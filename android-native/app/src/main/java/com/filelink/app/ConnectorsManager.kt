@@ -46,6 +46,7 @@ fun ConnectorsPage(user: User) {
     var approvals by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var err by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf<String?>(null) }
     var create by remember { mutableStateOf(false) }
     var shown by remember { mutableStateOf<Pair<String, String>?>(null) } // name to url (shown once)
     var usageFor by remember { mutableStateOf<JSONObject?>(null) }
@@ -181,15 +182,18 @@ fun ConnectorsPage(user: User) {
     if (create) CreateConnectorDialog(maxLevel, onDismiss = { create = false }) { name, client, level, days ->
         create = false
         scope.launch {
+            working = "Generating connector…"
             try {
                 val f = mutableMapOf<String, Any?>("name" to name, "client" to client, "scope" to level)
                 if (days > 0) f["expiresInDays"] = days
                 val j = Api.call("connectorCreate", f, user = user)
                 shown = name to j.optString("url"); load()
             } catch (e: Exception) { note = errText(e) }
+            working = null
         }
     }
 
+    working?.let { BusyDialog(it) }
     shown?.let { (name, url) ->
         AlertDialog(
             onDismissRequest = {},
@@ -216,6 +220,7 @@ fun ConnectorsPage(user: User) {
                     confirm = null
                     val id = l.optString("id")
                     scope.launch {
+                        working = when (kind) { "rotate" -> "Making a new link…"; "revoke" -> "Revoking…"; else -> "Deleting…" }
                         try {
                             when (kind) {
                                 "rotate" -> { val j = Api.call("connectorRotate", mapOf("id" to id), user = user); shown = l.optString("name") to j.optString("url") }
@@ -224,6 +229,7 @@ fun ConnectorsPage(user: User) {
                             }
                             load()
                         } catch (e: Exception) { note = errText(e) }
+                        working = null
                     }
                 }) { Text("Yes") }
             },

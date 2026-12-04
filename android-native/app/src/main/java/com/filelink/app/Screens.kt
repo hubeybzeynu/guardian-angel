@@ -154,6 +154,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
     var offline by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var busyCode by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var joinOpen by remember { mutableStateOf(false) }
     var createOpen by remember { mutableStateOf(false) }
@@ -181,13 +182,13 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
 
     fun enter(c: String) {
         scope.launch {
-            busyCode = c; error = null
+            busyCode = c; error = null; working = "Joining room…"
             try {
                 onEnter(Api.enterRoom(c, user, store))
             } catch (e: Exception) {
                 error = msg(e)
             }
-            busyCode = null
+            busyCode = null; working = null
         }
     }
     LaunchedEffect(Unit) { refresh() }
@@ -286,18 +287,21 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
                 TextButton(onClick = {
                     createOpen = false
                     scope.launch {
+                        working = "Creating room…"
                         try {
                             val j = Api.call("createRoom", mapOf("name" to newName.trim().ifBlank { "My room" }, "visibility" to if (newPrivate) "private" else "public"), user = user)
                             val r = j.getJSONObject("room")
                             created = r.optString("name") to r.optString("code")
                             refresh()
                         } catch (e: Exception) { error = msg(e) }
+                        working = null
                     }
                 }) { Text("Create") }
             },
             dismissButton = { TextButton(onClick = { createOpen = false }) { Text("Cancel") } },
         )
     }
+    working?.let { BusyDialog(it) }
     created?.let { (n, c) ->
         AlertDialog(
             onDismissRequest = { created = null },
@@ -942,4 +946,22 @@ private fun PropertiesSheet(
         },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("Cancel") } },
     )
+}
+
+
+/** Blocks the screen with a spinner while a request runs; the caller clears it on success or failure. */
+@Composable
+fun BusyDialog(text: String) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                Spacer(Modifier.width(16.dp))
+                Text(text, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
 }

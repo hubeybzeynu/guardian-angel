@@ -102,10 +102,14 @@ fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
     }
     LaunchedEffect(Unit) { load() }
 
+    var working by remember { mutableStateOf<String?>(null) }
+    working?.let { BusyDialog(it) }
     fun save(code: String, fields: Map<String, Any?>, done: String) {
         scope.launch {
+            working = "Saving…"
             try { Api.call("ownerSetRoomAccess", mapOf<String, Any?>("code" to code) + fields, user = user); note = done; bad = false; load(); onChanged() }
             catch (e: Exception) { note = errText(e); bad = true }
+            working = null
         }
     }
 
