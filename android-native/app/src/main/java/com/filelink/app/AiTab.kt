@@ -1,8 +1,6 @@
 package com.filelink.app
 
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64

@@ -546,21 +546,6 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     var folderName by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
     var uploading by remember { mutableStateOf<String?>(null) }
-    val appCtx = androidx.compose.ui.platform.LocalContext.current
-    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) scope.launch {
-            try {
-                for ((n, u) in uris.withIndex()) {
-                    var nm = "file"
-                    Api.uploadUri(appCtx, session, u, if (pcMode) "/" else path, if (pcMode) target?.name else null,
-                        onName = { nm = it; uploading = "Sending $nm (${n + 1}/${uris.size})…" },
-                        onProgress = { p -> uploading = "Sending $nm (${n + 1}/${uris.size}) ${(p * 100).toInt()}%" })
-                }
-                note = if (pcMode) "Sent to ${target?.name}" else "Uploaded"; load()
-            } catch (e: Exception) { error = msg(e) }
-            uploading = null
-        }
-    }
 
     fun join(dir: String, name: String) = if (dir == "/") "/$name" else dir.trimEnd('/') + "/" + name
 
@@ -593,6 +578,21 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 cachedJson(store, key)?.let { apply(it) } ?: run { folders = emptyList(); files = emptyList() }
             }
             loading = false
+        }
+    }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            try {
+                for ((n, u) in uris.withIndex()) {
+                    var nm = "file"
+                    Api.uploadUri(appCtx, session, u, if (pcMode) "/" else path, if (pcMode) target?.name else null,
+                        onName = { nm = it; uploading = "Sending $nm (${n + 1}/${uris.size})…" },
+                        onProgress = { p -> uploading = "Sending $nm (${n + 1}/${uris.size}) ${(p * 100).toInt()}%" })
+                }
+                note = if (pcMode) "Sent to ${target?.name}" else "Uploaded"; load()
+            } catch (e: Exception) { error = msg(e) }
+            uploading = null
         }
     }
     LaunchedEffect(path, pcMode, target?.id) { load() }
