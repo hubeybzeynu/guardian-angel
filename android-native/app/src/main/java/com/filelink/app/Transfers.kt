@@ -50,7 +50,7 @@ object Transfers {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val gate = Semaphore(2)
 
-    fun start(name: String, kind: String, dest: String, block: suspend (TransferJob) -> Unit, onDone: (Boolean) -> Unit = {}): Job {
+    fun start(name: String, kind: String, dest: String, block: suspend (TransferJob) -> Unit, onDone: (Boolean) -> Unit = {}): TransferJob {
         val j = TransferJob(name, kind, dest)
         jobs.add(j); hidden = false
         scope.launch {
