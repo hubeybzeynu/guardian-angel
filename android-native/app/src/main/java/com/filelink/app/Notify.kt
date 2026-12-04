@@ -49,8 +49,8 @@ object Notifier {
     private fun extras(i: Intent, kind: String, code: String, id: String, text: String): Intent =
         i.putExtra("kind", kind).putExtra("code", code).putExtra("id", id).putExtra("text", text)
 
-    fun post(ctx: Context, kind: String, code: String, id: String, title: String, text: String) {
-        if (!canPost(ctx)) return
+    fun post(ctx: Context, kind: String, code: String, id: String, title: String, text: String): Boolean {
+        if (!canPost(ctx)) return false
         ensureChannel(ctx)
         val n = id.hashCode()
         fun act(op: String, req: Int): PendingIntent = PendingIntent.getBroadcast(
@@ -72,7 +72,7 @@ object Notifier {
             .setAutoCancel(true).setContentIntent(box)
             .addAction(0, if (kind == "join") "Approve" else "Allow", act("approve", 1))
             .addAction(0, if (kind == "join") "Deny" else "Deny", act("deny", 2))
-        try { NotificationManagerCompat.from(ctx).notify(n, b.build()) } catch (_: SecurityException) { }
+        return try { NotificationManagerCompat.from(ctx).notify(n, b.build()); true } catch (_: SecurityException) { false }
     }
 
     fun cancel(ctx: Context, id: String) = NotificationManagerCompat.from(ctx).cancel(id.hashCode())
@@ -87,9 +87,8 @@ object Notifier {
                 val o = a.getJSONObject(i)
                 val id = o.optString("id")
                 if (id.isBlank() || store.wasNotified("join:$id")) continue
-                store.markNotified("join:$id")
                 val what = listOfNotNull(o.optString("name").ifBlank { null }, o.optString("platform").ifBlank { null }).joinToString(" · ")
-                post(ctx, "join", s.code, id, "Join request · ${s.name}", "$what wants to join ${s.name}")
+                if (post(ctx, "join", s.code, id, "Join request · ${s.name}", "$what wants to join ${s.name}")) store.markNotified("join:$id")
             }
         }
         val ap = runCatching { Api.call("connectorApprovals", user = user, readTimeoutMs = 20_000).optJSONArray("approvals") }.getOrNull()
@@ -97,8 +96,7 @@ object Notifier {
             val o = ap.getJSONObject(i)
             val id = o.optString("id")
             if (id.isBlank() || store.wasNotified("conn:$id")) continue
-            store.markNotified("conn:$id")
-            post(ctx, "conn", "", id, "AI asks for your OK", "${o.optString("connector")} wants to run ${o.optString("tool")}")
+            if (post(ctx, "conn", "", id, "AI asks for your OK", "${o.optString("connector")} wants to run ${o.optString("tool")}")) store.markNotified("conn:$id")
         }
     }
 
@@ -170,5 +168,46 @@ class ApproveActivity : ComponentActivity() {
                 )
             }
         }
+    }
+}
+
+
+/** Keeps the app checking for requests every 15 seconds even when it is in the background. */
+class WatchService : android.app.Service() {
+    private var scope: CoroutineScope? = null
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Notifier.ensureChannel(this)
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(NotificationChannel("watch", "Watching for requests", NotificationManager.IMPORTANCE_MIN))
+        }
+        val n = NotificationCompat.Builder(this, "watch")
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("FileLink is watching for join requests")
+            .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).build()
+        startForeground(1, n)
+        if (scope == null) {
+            val store = Api.store ?: Store(applicationContext).also { Api.store = it }
+            scope = CoroutineScope(Dispatchers.IO).also { sc ->
+                sc.launch {
+                    while (true) {
+                        if (store.getUser() == null) { stopSelf(); break }
+                        Notifier.check(applicationContext, store)
+                        kotlinx.coroutines.delay(15_000)
+                    }
+                }
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() { scope?.coroutineContext?.get(kotlinx.coroutines.Job)?.cancel(); scope = null; super.onDestroy() }
+
+    companion object {
+        fun start(ctx: Context) { try { ContextCompat.startForegroundService(ctx, Intent(ctx, WatchService::class.java)) } catch (_: Exception) { } }
+        fun stop(ctx: Context) { ctx.stopService(Intent(ctx, WatchService::class.java)) }
     }
 }

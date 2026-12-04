@@ -97,7 +97,8 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     // While the app is open, look for join requests every 20 seconds.
     LaunchedEffect(u?.userId, s?.code) {
-        if (u == null) return@LaunchedEffect
+        if (u == null) { WatchService.stop(appCtx); return@LaunchedEffect }
+        WatchService.start(appCtx)
         while (true) {
             if (s != null) store.saveBg(s)
             Notifier.check(appCtx, store)
