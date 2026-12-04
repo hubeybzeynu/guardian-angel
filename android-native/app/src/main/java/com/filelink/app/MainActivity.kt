@@ -47,6 +47,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val store = Store(applicationContext)
         Api.store = store
+        Notifier.ensureChannel(this)
+        Notifier.schedule(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this)) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
         setContent {
             var mode by remember { mutableStateOf(store.theme()) }
             var splash by rememberSaveable { mutableStateOf(true) }
@@ -89,12 +94,23 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
 
     val u = user
     val s = session
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    // While the app is open, look for join requests every 20 seconds.
+    LaunchedEffect(u?.userId, s?.code) {
+        if (u == null) return@LaunchedEffect
+        while (true) {
+            if (s != null) store.saveBg(s)
+            Notifier.check(appCtx, store)
+            kotlinx.coroutines.delay(20_000)
+        }
+    }
     when {
         u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); user = nu })
         s == null -> RoomsScreen(
             user = u, store = store,
-            onEnter = { session = it; MainActivity.live = it },
+            onEnter = { session = it; MainActivity.live = it; store.saveBg(it) },
             onLogout = {
+                store.clearBg()
                 store.setUser(null)
                 user = null
             },
@@ -104,6 +120,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
         else -> {
             RoomScreen(session = s, user = u, store = store, onTheme = onTheme, onUser = { nu -> store.setUser(nu); user = nu }, onExit = { leave(s); session = null }, onLogout = {
                 leave(s)
+                store.clearBg()
                 store.setUser(null)
                 session = null
                 user = null

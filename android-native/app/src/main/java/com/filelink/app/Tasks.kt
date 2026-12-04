@@ -121,7 +121,8 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
     var procs by remember { mutableStateOf<List<Proc>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf<String?>(null) }
-    var showBrowsers by remember { mutableStateOf(false) }
+    var seg by remember { mutableStateOf(0) } // 0 Apps, 1 Background, 2 Windows, 3 Browsers
+    val showBrowsers = seg == 3
     var end by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var tick by remember { mutableStateOf(0) }
 
@@ -134,18 +135,53 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
 
     val apps = remember(procs) { groupApps(procs) }
     val browsers = remember(procs) { groupBrowsers(procs) }
+    val background = remember(procs) {
+        procs.filter { it.title == null && it.name.lowercase() !in SYSTEM }
+            .groupBy { it.name.lowercase() }
+            .map { (_, l) -> AppGroup(l.first().name, pretty(l.first().name), l.firstNotNullOfOrNull { it.icon }, l.sumOf { it.ram }, l.map { it.pid }, emptyList()) }
+            .sortedByDescending { it.ram }
+    }
+    val windows = remember(procs) { procs.filter { it.title != null }.sortedByDescending { it.ram } }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!showBrowsers, { showBrowsers = false }, label = { Text("Apps (${apps.size})") }, leadingIcon = { Icon(Icons.Filled.Apps, null, Modifier.size(18.dp)) })
-            FilterChip(showBrowsers, { showBrowsers = true }, label = { Text("Browsers (${browsers.size})") }, leadingIcon = { Icon(Icons.Filled.Public, null, Modifier.size(18.dp)) })
-            Spacer(Modifier.weight(1f))
+            Row(Modifier.weight(1f).horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(seg == 0, { seg = 0 }, label = { Text("Apps (${apps.size})") })
+                FilterChip(seg == 1, { seg = 1 }, label = { Text("Background (${background.size})") })
+                FilterChip(seg == 2, { seg = 2 }, label = { Text("Windows (${windows.size})") })
+                FilterChip(seg == 3, { seg = 3 }, label = { Text("Browsers (${browsers.size})") })
+            }
             IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         note?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
 
-        if (!showBrowsers) {
+        if (seg == 1 || seg == 2) {
+            LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (seg == 1) items(background) { a ->
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(a.label, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${a.pids.size} process${if (a.pids.size == 1) "" else "es"} · ${humanSize(a.ram)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (rank >= 1) TextButton(onClick = { end = a.label to a.pids }) { Text("End task", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                } else items(windows) { w ->
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (rank >= 1) { IconBox(w.icon, 34); Spacer(Modifier.width(10.dp)) }
+                            Column(Modifier.weight(1f)) {
+                                Text(w.title ?: "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${pretty(w.name)} · PID ${w.pid} · ${humanSize(w.ram)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (rank >= 1) TextButton(onClick = { end = (w.title ?: w.name) to listOf(w.pid) }) { Text("Close", color = MaterialTheme.colorScheme.error) }
+                        }
+                    }
+                }
+            }
+        } else if (seg == 0) {
             if (rank < 1) Text("Free shows running apps. Buy Pro to see app icons and end tasks.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(apps) { a ->

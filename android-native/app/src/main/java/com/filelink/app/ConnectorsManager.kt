@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
@@ -368,6 +369,22 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
                             }
                         }
                     }
+                    val wk = u.optJSONArray("weekly")
+                    if (wk != null && wk.length() > 0) {
+                        Text("Each week", fontWeight = FontWeight.SemiBold)
+                        val weeks = (0 until wk.length()).map { wk.getJSONObject(it) }
+                        val wpeak = (weeks.maxOfOrNull { it.optInt("total") } ?: 1).coerceAtLeast(1)
+                        Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                            weeks.forEach { w ->
+                                val t = w.optInt("total"); val f = w.optInt("failed")
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("$t", style = MaterialTheme.typography.labelSmall)
+                                    Box(Modifier.fillMaxWidth().height((60f * t / wpeak).coerceAtLeast(3f).dp).clip(RoundedCornerShape(6.dp)).background(if (f > 0) MaterialTheme.colorScheme.error.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary))
+                                    Text(w.optString("start").drop(5), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
                     Text("Each day", fontWeight = FontWeight.SemiBold)
                     days.reversed().forEach { d ->
                         val t = d.optInt("total"); val f = d.optInt("failed")
@@ -381,6 +398,25 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
                                     if (t - f > 0) Box(Modifier.fillMaxHeight().weight((t - f).toFloat() / peak).background(MaterialTheme.colorScheme.primary))
                                     if (f > 0) Box(Modifier.fillMaxHeight().weight(f.toFloat() / peak).background(MaterialTheme.colorScheme.error))
                                     if (peak - t > 0) Spacer(Modifier.weight((peak - t).toFloat() / peak))
+                                }
+                            }
+                        }
+                    }
+                    val recent = u.optJSONArray("recent")
+                    if (recent != null && recent.length() > 0) {
+                        Text("All calls", fontWeight = FontWeight.SemiBold)
+                        for (i in 0 until recent.length()) {
+                            val o = recent.getJSONObject(i)
+                            val ok = o.optBoolean("ok", true)
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(o.optString("tool"), fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(o.optString("at").take(19).replace('T', ' '), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(if (ok) "Done" else "Failed", style = MaterialTheme.typography.labelMedium, color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                                 }
                             }
                         }

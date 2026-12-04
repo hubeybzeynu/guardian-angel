@@ -508,6 +508,10 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     val selected = remember { mutableStateListOf<String>() } // PC file paths picked to add to the room
     var adding by remember { mutableStateOf(false) }
     var props by remember { mutableStateOf<PropItem?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    var newFolder by remember { mutableStateOf(false) }
+    var folderName by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     fun join(dir: String, name: String) = if (dir == "/") "/$name" else dir.trimEnd('/') + "/" + name
 
@@ -543,14 +547,14 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
         }
     }
     LaunchedEffect(path, pcMode, target?.id) { load() }
-    BackHandler(enabled = selected.isNotEmpty()) { selected.clear() }
-    BackHandler(enabled = path != "/" && selected.isEmpty()) { path = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" } }
+    BackHandler(enabled = selecting) { selecting = false; selected.clear() }
+    BackHandler(enabled = path != "/" && !selecting) { path = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" } }
 
     Column(Modifier.fillMaxSize()) {
         OfflineBanner(offline)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(!pcMode, { pcMode = false; path = "/"; selected.clear() }, label = { Text("Room storage") }, leadingIcon = { Icon(Icons.Filled.Cloud, null, Modifier.size(18.dp)) })
-            FilterChip(pcMode, { pcMode = true; path = "/"; selected.clear() }, label = { Text(target?.name ?: "PC files", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
+            FilterChip(!pcMode, { pcMode = false; path = "/"; selected.clear(); selecting = false }, label = { Text("Room storage") }, leadingIcon = { Icon(Icons.Filled.Cloud, null, Modifier.size(18.dp)) })
+            FilterChip(pcMode, { pcMode = true; path = "/"; selected.clear(); selecting = false }, label = { Text(target?.name ?: "PC files", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -558,6 +562,8 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            TextButton(onClick = { selecting = !selecting; if (!selecting) selected.clear() }) { Text(if (selecting) "Done" else "Select") }
+            IconButton(onClick = { folderName = ""; newFolder = true }) { Icon(Icons.Filled.Add, "New folder") }
             IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
@@ -567,7 +573,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (folders.isEmpty() && files.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (pcMode && target == null) "Select a device to browse its files" else "Nothing here", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (pcMode && target == null) "Choose a computer first" else "Nothing here", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp)) {
@@ -584,19 +590,20 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                         )
                     }
                     items(files) { f ->
-                        val picked = pcMode && f.id in selected
+                        val picked = selecting && f.id in selected
                         ListItem(
                             headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(if (pcMode) size(f.size) else "${size(f.size)}  ·  ${f.from}", maxLines = 1) },
                             leadingContent = {
-                                if (pcMode && selected.isNotEmpty()) Checkbox(picked, { if (it) selected.add(f.id) else selected.remove(f.id) })
+                                if (selecting) Checkbox(picked, { if (it) selected.add(f.id) else selected.remove(f.id) })
                                 else Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             },
-                            trailingContent = { if (!pcMode) Icon(Icons.Filled.Download, "Download") },
+                            trailingContent = { if (!pcMode && !selecting) Icon(Icons.Filled.Download, "Download") },
                             colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
                                 onClick = {
-                                    if (pcMode) { if (selected.isNotEmpty()) { if (picked) selected.remove(f.id) else selected.add(f.id) } else props = PropItem(f.name, f.id, false, f.size, f.id) }
+                                    if (selecting) { if (picked) selected.remove(f.id) else selected.add(f.id) }
+                                    else if (pcMode) props = PropItem(f.name, f.id, false, f.size, f.id)
                                     else scope.launch {
                                         try {
                                             val url = Api.downloadUrl(session, f.id, user)
@@ -615,17 +622,18 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
             PropertiesSheet(
                 p, pcMode, session, user, target, path,
                 onClose = { props = null },
-                onSelect = { props = null; selected.add(p.id) },
+                onSelect = { props = null; selecting = true; selected.add(p.id) },
                 onChanged = { m -> props = null; note = m; load() },
                 onError = { m -> props = null; error = m },
             )
         }
-        if (pcMode && selected.isNotEmpty()) {
+        if (selecting) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = { selected.clear() }) { Icon(Icons.Filled.Close, "Clear selection") }
+                    IconButton(onClick = { selected.clear(); selecting = false }) { Icon(Icons.Filled.Close, "Cancel") }
                     Text("${selected.size} selected", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                    Button(enabled = !adding, onClick = {
+                    IconButton(enabled = !adding && selected.isNotEmpty(), onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
+                    if (pcMode) Button(enabled = !adding && selected.isNotEmpty(), onClick = {
                         val picks = selected.toList()
                         scope.launch {
                             adding = true; note = null; var ok = 0; var failed = 0
@@ -637,12 +645,59 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                 } catch (e: Exception) { failed++; error = msg(e) }
                             }
                             note = if (failed == 0) "$ok file${if (ok == 1) "" else "s"} added to the room" else "$ok added, $failed failed"
-                            selected.clear(); adding = false
+                            selected.clear(); selecting = false; adding = false
                         }
                     }) { Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text("Add to room") }
                 }
             }
         }
+        if (newFolder) AlertDialog(
+            onDismissRequest = { newFolder = false },
+            title = { Text("New folder") },
+            text = { OutlinedTextField(folderName, { folderName = it }, singleLine = true, label = { Text("Folder name") }) },
+            confirmButton = {
+                TextButton(enabled = folderName.isNotBlank(), onClick = {
+                    newFolder = false
+                    val n = folderName.trim()
+                    scope.launch {
+                        try {
+                            if (pcMode) {
+                                val r = Api.rpc(session, target!!.id, "mkdir", mapOf("path" to join(path, n)))
+                                if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
+                            } else Api.call("mkdir", mapOf("path" to path, "name" to n), session = session, user = user)
+                            note = "Folder created"; load()
+                        } catch (e: Exception) { error = msg(e) }
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { newFolder = false }) { Text("Cancel") } },
+        )
+        if (confirmDelete) AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete ${selected.size} file${if (selected.size == 1) "" else "s"}?") },
+            text = { Text("This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    val picks = selected.toList()
+                    scope.launch {
+                        adding = true
+                        try {
+                            if (pcMode) for (p in picks) {
+                                val r = Api.rpc(session, target!!.id, "delete", mapOf("path" to p))
+                                if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
+                            } else {
+                                val items = files.filter { it.id in picks }.map { JSONObject().put("kind", "file").put("name", it.name).put("id", it.id).put("path", path) }
+                                Api.call("rm", mapOf("items" to items), session = session, user = user)
+                            }
+                            note = "Deleted"; selected.clear(); selecting = false; load()
+                        } catch (e: Exception) { error = msg(e) }
+                        adding = false
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -682,7 +737,7 @@ fun DevicesTab(
                                 listOf(d.platform, d.kind, if (d.version.isNotBlank()) "v${d.version}" else "").filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            if (d.id == selectedId) Text("Selected for control", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            if (d.id == selectedId) Text("Selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
                         Box(Modifier.size(10.dp).clip(CircleShape).background(if (d.online) Color(0xFF34C759) else Color(0xFF8E8E93)))
                         Spacer(Modifier.width(6.dp))

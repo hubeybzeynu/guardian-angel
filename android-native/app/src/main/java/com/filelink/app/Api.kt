@@ -100,6 +100,27 @@ class Store(ctx: Context) {
         }.getOrNull()
     }
 
+    /** Sessions kept for the background watcher (they survive leaving a room). */
+    fun saveBg(s: RoomSession) {
+        val j = JSONObject().put("code", s.code).put("name", s.name).put("deviceId", s.deviceId)
+            .put("deviceToken", s.deviceToken).put("deviceName", s.deviceName)
+        p.edit().putString("bg:${s.code}", j.toString()).apply()
+    }
+
+    fun bgSessions(): List<RoomSession> = p.all.filterKeys { it.startsWith("bg:") }.values.mapNotNull {
+        runCatching {
+            val j = JSONObject(it as String)
+            RoomSession(j.getString("code"), j.getString("name"), j.getString("deviceId"), j.getString("deviceToken"), j.getString("deviceName"))
+        }.getOrNull()
+    }
+
+    fun clearBg() {
+        val e = p.edit(); p.all.keys.filter { it.startsWith("bg:") || it.startsWith("notified:") }.forEach { e.remove(it) }; e.apply()
+    }
+
+    fun wasNotified(id: String) = p.getBoolean("notified:$id", false)
+    fun markNotified(id: String) { p.edit().putBoolean("notified:$id", true).apply() }
+
     fun forgetSession(code: String) {
         p.edit().remove("session:$code").apply()
     }
