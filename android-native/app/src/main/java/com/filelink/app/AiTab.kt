@@ -1,5 +1,8 @@
 package com.filelink.app
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -106,6 +109,20 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
     var steps by remember { mutableStateOf<List<Step>>(emptyList()) }
     var job by remember { mutableStateOf<Job?>(null) }
     val list = rememberLazyListState()
+    var chatId by remember { mutableStateOf<String?>(null) }
+    var showHistory by remember { mutableStateOf(false) }
+
+    fun saveChat() {
+        val h = history.value
+        if (h.length() == 0) return
+        val title = (0 until h.length()).map { h.getJSONObject(it) }.firstOrNull { it.optString("role") == "user" }?.optString("content").orEmpty().take(60).ifBlank { "Chat" }
+        scope.launch {
+            runCatching {
+                val r = Api.call("chatSave", mapOf("chatId" to chatId, "title" to title, "messages" to h), session = session)
+                chatId = r.optString("chatId").ifBlank { chatId }
+            }
+        }
+    }
 
     fun msgJson(role: String, text: String) = JSONObject().put("id", UUID.randomUUID().toString()).put("task_id", "").put("role", role)
         .put("content", text).put("tool_name", JSONObject.NULL).put("tool_call", JSONObject.NULL).put("created_at", java.time.Instant.now().toString())
@@ -174,6 +191,7 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
                                 for (i in 0 until hist.length()) a.put(hist.get(i))
                                 a.put(msgJson("user", t)); if (answer.isNotBlank()) a.put(msgJson("assistant", answer))
                             }
+                            saveChat()
                         }
                         "error" -> { finished = true; items.add(Item.Msg("assistant", "❌ " + d.optString("message", "Something went wrong"))) }
                     }
@@ -202,6 +220,19 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
                 Icon(Icons.Filled.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { showHistory = true }) { Icon(Icons.Filled.History, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Recent chats") }
+            TextButton(enabled = !busy && items.isNotEmpty(), onClick = { items.clear(); history.value = JSONArray(); chatId = null }) { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("New chat") }
+        }
+        if (showHistory) ChatHistorySheet(session, onClose = { showHistory = false }, onOpen = { id, msgs ->
+            showHistory = false
+            items.clear(); chatId = id; history.value = msgs
+            for (i in 0 until msgs.length()) {
+                val m = msgs.getJSONObject(i)
+                val role = m.optString("role"); val c = m.optString("content")
+                if ((role == "user" || role == "assistant") && c.isNotBlank()) items.add(Item.Msg(role, c))
+            }
+        }, onDeleted = { id -> if (id == chatId) { items.clear(); history.value = JSONArray(); chatId = null } })
         if (items.isEmpty() && !busy) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 FileLinkLogo(64.dp)
@@ -328,6 +359,63 @@ private fun RunCard(steps: List<Step>, live: Boolean) {
                         val cmd = runCatching { JSONObject(s.input).optString("command") }.getOrNull().orEmpty()
                         if (cmd.isNotBlank()) Text("> $cmd", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                         if (s.output.isNotBlank()) Text(s.output.take(900), fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 12, overflow = TextOverflow.Ellipsis, color = if (s.status == "error") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatHistorySheet(session: RoomSession, onClose: () -> Unit, onOpen: (String, JSONArray) -> Unit, onDeleted: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var chats by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf<String?>(null) }
+    suspend fun load() {
+        try {
+            val a = Api.call("chatList", session = session).optJSONArray("chats") ?: JSONArray()
+            chats = (0 until a.length()).map { a.getJSONObject(it) }; err = null
+        } catch (e: Exception) { err = errText(e); chats = emptyList() }
+    }
+    LaunchedEffect(Unit) { load() }
+    working?.let { BusyDialog(it) }
+    ModalBottomSheet(onDismissRequest = onClose) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Text("Recent chats", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            when {
+                chats == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                chats!!.isEmpty() -> Text("No saved chats yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(chats!!) { c ->
+                        ListItem(
+                            headlineContent = { Text(c.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = { Text("${c.optInt("message_count")} messages · ${c.optString("updated_at").take(10)}") },
+                            trailingContent = {
+                                IconButton(onClick = {
+                                    scope.launch {
+                                        working = "Deleting…"
+                                        try { Api.call("chatDelete", mapOf("chatId" to c.optString("id")), session = session); onDeleted(c.optString("id")); load() } catch (e: Exception) { err = errText(e) }
+                                        working = null
+                                    }
+                                }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                                scope.launch {
+                                    working = "Opening chat…"
+                                    try {
+                                        val ch = Api.call("chatGet", mapOf("chatId" to c.optString("id")), session = session).getJSONObject("chat")
+                                        onOpen(ch.optString("id"), ch.optJSONArray("messages") ?: JSONArray())
+                                    } catch (e: Exception) { err = errText(e) }
+                                    working = null
+                                }
+                            },
+                        )
                     }
                 }
             }

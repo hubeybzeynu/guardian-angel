@@ -28,6 +28,7 @@ private enum class Section(val title: String, val sub: String, val icon: ImageVe
     Power("Power", "Lock, sleep, restart, shut down", Icons.Filled.PowerSettingsNew),
     Message("Message", "Pop up a note on the PC", Icons.Filled.Chat),
     Clipboard("Clipboard", "Send text to the PC's clipboard", Icons.Filled.ContentPaste),
+    Audio("Audio", "Listen to the PC, speak through it", Icons.Filled.Mic),
     Apps("Apps", "Bring an open app to the front", Icons.Filled.Apps),
     Terminal("Terminal", "Run commands on the PC", Icons.Filled.Terminal),
     OpenLink("Open file / link", "Open a web address, file or program", Icons.Filled.OpenInBrowser),
@@ -87,6 +88,7 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                         Section.Power -> PowerSection(session, target)
                         Section.Message -> MessageSection(session, target)
                         Section.Clipboard -> ClipboardSection(session, target)
+                        Section.Audio -> AudioSection(session, target)
                         Section.Apps -> AppsSection(session, target)
                         Section.Terminal -> if (target == null) NeedDevice() else TerminalSection(session, target, user)
                         Section.OpenLink -> if (target == null) NeedDevice() else OpenLinkSection(session, target)
@@ -294,5 +296,62 @@ private fun AppsSection(session: RoomSession, target: DeviceRow?) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun AudioSection(session: RoomSession, target: DeviceRow?) {
+    if (target == null) { NeedDevice(); return }
+    val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var text by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(false) }
+
+    LaunchedEffect(listening, target.id) {
+        // Listening = record 2 seconds on the PC, play it here, repeat.
+        while (listening) {
+            try {
+                val r = Api.rpc(session, target.id, "micRecord", mapOf("seconds" to 2))
+                val wav = r.optString("wav")
+                if (wav.isNotBlank()) {
+                    val f = java.io.File(ctx.cacheDir, "pc-listen.wav")
+                    f.writeBytes(android.util.Base64.decode(wav, android.util.Base64.DEFAULT))
+                    val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    val mp = android.media.MediaPlayer()
+                    mp.setDataSource(f.absolutePath); mp.setOnCompletionListener { done.complete(Unit) }; mp.setOnErrorListener { _, _, _ -> done.complete(Unit); true }
+                    mp.prepare(); mp.start()
+                    try { done.await() } finally { mp.release() }
+                } else { note = r.optString("error").ifBlank { "No sound received" }; listening = false }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { note = if (e is ApiException) e.message else "No connection."; listening = false }
+        }
+    }
+
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Listen", fontWeight = FontWeight.SemiBold)
+        Text("Hear what the microphone of ${target.name} picks up, in short pieces.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), onClick = { note = null; listening = !listening }) {
+            Icon(if (listening) Icons.Filled.Stop else Icons.Filled.Hearing, null); Spacer(Modifier.width(8.dp)); Text(if (listening) "Stop listening" else "Listen to PC")
+        }
+        if (listening) LinearProgressIndicator(Modifier.fillMaxWidth())
+        HorizontalDivider()
+        Text("Speak on the PC", fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(text, { text = it }, label = { Text("What should the PC say?") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        Button(
+            enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            onClick = {
+                scope.launch {
+                    busy = true
+                    note = try { Api.rpc(session, target.id, "speak", mapOf("text" to text.trim())); "Spoken on ${target.name}" }
+                    catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+                    busy = false
+                }
+            },
+        ) { Icon(Icons.Filled.RecordVoiceOver, null); Spacer(Modifier.width(8.dp)); Text("Speak") }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
 }

@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun ProfilePage(user: User, onUser: (User) -> Unit) {
+fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var nickname by remember { mutableStateOf(user.nickname ?: "") }
     var username by remember { mutableStateOf(user.username) }
@@ -29,6 +29,39 @@ fun ProfilePage(user: User, onUser: (User) -> Unit) {
 
     fun report(m: String, isErr: Boolean) { note = m; bad = isErr }
 
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var working by remember { mutableStateOf<String?>(null) }
+    var deleteOpen by remember { mutableStateOf(false) }
+    var delPass by remember { mutableStateOf("") }
+    var exported by remember { mutableStateOf<String?>(null) }
+    val saver = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val data = exported
+        if (uri != null && data != null) runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) } }.onSuccess { note = "Your data was saved"; bad = false }.onFailure { note = "Could not save the file"; bad = true }
+        exported = null
+    }
+    working?.let { BusyDialog(it) }
+
+    if (deleteOpen) AlertDialog(
+        onDismissRequest = { deleteOpen = false },
+        title = { Text("Delete your account?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("This permanently deletes your account and the rooms you own. It cannot be undone. Enter your password to confirm.")
+                OutlinedTextField(delPass, { delPass = it }, singleLine = true, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = delPass.isNotEmpty(), onClick = {
+                deleteOpen = false
+                scope.launch {
+                    working = "Deleting account…"
+                    try { Api.call("deleteAccount", mapOf("password" to delPass), user = user); working = null; onLogout() }
+                    catch (e: Exception) { working = null; report(errText(e), true) }
+                }
+            }) { Text("Delete forever", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { deleteOpen = false }) { Text("Cancel") } },
+    )
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Display name", fontWeight = FontWeight.SemiBold)
         OutlinedTextField(nickname, { nickname = it.take(24) }, singleLine = true, label = { Text("Nickname") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
@@ -73,7 +106,31 @@ fun ProfilePage(user: User, onUser: (User) -> Unit) {
         ) { Text("Change username") }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         note?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
-        Text("Plan: ${user.tierLabel.ifBlank { "Free" }}. Passwords and recovery details are managed on the FileLink website.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Plan: ${user.tierLabel.ifBlank { "Free" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider()
+        Text("Your account", fontWeight = FontWeight.SemiBold)
+        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp), onClick = {
+            scope.launch {
+                working = "Collecting your data…"
+                try {
+                    val j = Api.call("exportAccountData", user = user)
+                    exported = j.toString(2); saver.launch("filelink-data.json")
+                } catch (e: Exception) { report(errText(e), true) }
+                working = null
+            }
+        }) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(8.dp)); Text("Download my data") }
+        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp), onClick = {
+            scope.launch {
+                working = "Opening billing…"
+                try {
+                    val u = Api.call("openBillingPortal", user = user).optString("url")
+                    if (u.isNotBlank()) open(ctx, u) else report("No subscription to manage", true)
+                } catch (e: Exception) { report(errText(e), true) }
+                working = null
+            }
+        }) { Icon(Icons.Filled.CreditCard, null); Spacer(Modifier.width(8.dp)); Text("Manage subscription") }
+        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp), onClick = { delPass = ""; deleteOpen = true },
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Filled.DeleteForever, null); Spacer(Modifier.width(8.dp)); Text("Delete my account") }
     }
 }
 

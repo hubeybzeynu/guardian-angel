@@ -69,6 +69,11 @@ fun LoginScreen(onDone: (User) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var recovery by remember { mutableStateOf<Pair<User, String>?>(null) }
+    var forgot by remember { mutableStateOf(false) }
+    var rCode by remember { mutableStateOf("") }
+    var rPass by remember { mutableStateOf("") }
+    var rBusy by remember { mutableStateOf(false) }
+    var rErr by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
@@ -125,8 +130,32 @@ fun LoginScreen(onDone: (User) -> Unit) {
         TextButton(onClick = { creating = !creating; error = null }) {
             Text(if (creating) "I already have an account" else "No account yet? Create one")
         }
+        if (!creating) TextButton(onClick = { forgot = true; rErr = null; rCode = ""; rPass = "" }) { Text("Forgot password?") }
     }
 
+    if (forgot) AlertDialog(
+        onDismissRequest = { if (!rBusy) forgot = false },
+        title = { Text("Reset password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Enter your username (above), the recovery code you saved at sign-up and a new password.", style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(rCode, { rCode = it.trim() }, singleLine = true, label = { Text("Recovery code") })
+                OutlinedTextField(rPass, { rPass = it }, singleLine = true, label = { Text("New password") }, visualTransformation = PasswordVisualTransformation())
+                if (rBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                rErr?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !rBusy && username.isNotEmpty() && rCode.isNotEmpty() && rPass.length >= 6, onClick = {
+                rBusy = true; rErr = null
+                scope.launch {
+                    try { recovery = Api.recover(username, rCode, rPass); forgot = false } catch (e: Exception) { rErr = msg(e) }
+                    rBusy = false
+                }
+            }) { Text("Reset") }
+        },
+        dismissButton = { TextButton(enabled = !rBusy, onClick = { forgot = false }) { Text("Cancel") } },
+    )
     recovery?.let { (u, code) ->
         AlertDialog(
             onDismissRequest = {},
@@ -516,6 +545,22 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     var newFolder by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf<String?>(null) }
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) scope.launch {
+            try {
+                for ((n, u) in uris.withIndex()) {
+                    var nm = "file"
+                    Api.uploadUri(appCtx, session, u, if (pcMode) "/" else path, if (pcMode) target?.name else null,
+                        onName = { nm = it; uploading = "Sending $nm (${n + 1}/${uris.size})…" },
+                        onProgress = { p -> uploading = "Sending $nm (${n + 1}/${uris.size}) ${(p * 100).toInt()}%" })
+                }
+                note = if (pcMode) "Sent to ${target?.name}" else "Uploaded"; load()
+            } catch (e: Exception) { error = msg(e) }
+            uploading = null
+        }
+    }
 
     fun join(dir: String, name: String) = if (dir == "/") "/$name" else dir.trimEnd('/') + "/" + name
 
@@ -567,6 +612,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             TextButton(onClick = { selecting = !selecting; if (!selecting) selected.clear() }) { Text(if (selecting) "Done" else "Select") }
+            IconButton(enabled = !pcMode || target != null, onClick = { picker.launch("*/*") }) { Icon(Icons.Filled.Upload, "Send a file") }
             IconButton(onClick = { folderName = ""; newFolder = true }) { Icon(Icons.Filled.Add, "New folder") }
             IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
@@ -655,6 +701,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 }
             }
         }
+        uploading?.let { BusyDialog(it) }
         if (newFolder) AlertDialog(
             onDismissRequest = { newFolder = false },
             title = { Text("New folder") },

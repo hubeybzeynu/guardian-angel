@@ -226,6 +226,11 @@ object Api {
         return parseUser(j) to j.optString("recoveryCode", "")
     }
 
+    suspend fun recover(username: String, code: String, newPassword: String): Pair<User, String> {
+        val j = call("recoverAccount", mapOf("username" to username, "recoveryCode" to code, "newPassword" to newPassword))
+        return parseUser(j) to j.optString("recoveryCode", "")
+    }
+
     suspend fun myRooms(user: User): List<RoomRow> {
         val j = call("myRooms", user = user)
         return roomsFrom(j)

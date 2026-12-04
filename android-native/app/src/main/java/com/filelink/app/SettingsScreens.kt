@@ -158,7 +158,7 @@ fun SettingsScreen(
                         Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
                     }
                 }
-                "profile" -> ProfilePage(user, onUser)
+                "profile" -> ProfilePage(user, onUser, onLogout)
                 "plans" -> PlansPage(user, onUser)
                 "rooms" -> RoomsManagePage(user, rooms, onRoomsChanged)
                 "connectors" -> ConnectorsPage(user)
