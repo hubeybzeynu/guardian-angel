@@ -48,6 +48,9 @@ jobs:
           cp android-native/FileLink.apk android/FileLink.apk
           sha256sum android/FileLink.apk | cut -d' ' -f1 > android/FileLink.apk.sha256
           stat -c %s android/FileLink.apk > android/FileLink.apk.size
+          VC=$(grep -oP 'versionCode = \K[0-9]+' android-native/app/build.gradle.kts); VN=$(grep -oP 'versionName = "\K[^"]+' android-native/app/build.gradle.kts)
+          NOTES=$(tr -d '"\\\n' < android-native/release-notes.txt 2>/dev/null || true)
+          printf '{"versionCode":%s,"versionName":"%s","sha256":"%s","notes":"%s"}\n' "$VC" "$VN" "$(cat android/FileLink.apk.sha256)" "$NOTES" > android/version.json
           git config user.name "build"; git config user.email "build@users.noreply.github.com"
           git add android build-logs
           git commit -m "Native Android app build" || true

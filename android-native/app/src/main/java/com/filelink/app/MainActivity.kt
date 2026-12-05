@@ -116,6 +116,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
 
     val u = user
     val s = session
+    UpdatePrompt()
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     // While the app is open, look for join requests every 20 seconds.
     LaunchedEffect(u?.userId, s?.code) {
