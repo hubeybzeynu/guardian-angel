@@ -137,7 +137,7 @@ class Store(ctx: Context) {
         p.edit().putBoolean(key, v).apply()
     }
 
-    fun preferredSite(): Int = p.getInt("site", 0)
+    fun preferredSite(): Int = 0
     fun setPreferredSite(i: Int) {
         p.edit().putInt("site", i).apply()
     }
@@ -145,7 +145,8 @@ class Store(ctx: Context) {
 
 /** Talks to the FileLink service. Tries the main site, then the backup one, when the first does not answer properly. */
 object Api {
-    val sites = listOf("https://filelinkpro1.lovable.app", "https://filelinkhub.vercel.app")
+    // Lovable only: the Vercel site is a different backend (and is paused), so failing over to it breaks sign-in.
+    val sites = listOf("https://filelinkpro1.lovable.app")
     var store: Store? = null
 
     private fun post(base: String, body: JSONObject, readTimeoutMs: Int): JSONObject {
