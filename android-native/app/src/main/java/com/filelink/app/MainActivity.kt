@@ -12,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -22,23 +23,44 @@ private val Blue = Color(0xFF6AA7FF)
 @Composable
 fun FileLinkTheme(mode: String = "system", content: @Composable () -> Unit) {
     val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
+    // Warm, quiet palette: cream canvas, white cards, near-black primary, one blue accent for selection.
     val scheme = if (dark) {
         darkColorScheme(
-            primary = Blue, onPrimary = Color(0xFF06142B),
-            primaryContainer = Color(0xFF1B3A66), onPrimaryContainer = Color(0xFFD6E6FF),
-            background = Color(0xFF0A0A0A), surface = Color(0xFF111111), onSurface = Color(0xFFF2F2F2),
-            surfaceVariant = Color(0xFF1C1C1E), onSurfaceVariant = Color(0xFFA3A3A3),
-            surfaceContainer = Color(0xFF161616), surfaceContainerHigh = Color(0xFF1F1F21),
-            outlineVariant = Color(0xFF2A2A2C),
+            primary = Color(0xFFF5F4EE), onPrimary = Color(0xFF1A1918),
+            primaryContainer = Color(0xFF3A3936), onPrimaryContainer = Color(0xFFF5F4EE),
+            secondary = Color(0xFF9DBBF2), onSecondary = Color(0xFF0B1B36),
+            secondaryContainer = Color(0xFF3A3936), onSecondaryContainer = Color(0xFFF5F4EE),
+            background = Color(0xFF262624), onBackground = Color(0xFFF5F4EE),
+            surface = Color(0xFF262624), onSurface = Color(0xFFF5F4EE),
+            surfaceVariant = Color(0xFF30302E), onSurfaceVariant = Color(0xFFA9A79F),
+            surfaceContainerLowest = Color(0xFF1F1E1D), surfaceContainerLow = Color(0xFF2B2A28),
+            surfaceContainer = Color(0xFF30302E), surfaceContainerHigh = Color(0xFF383836), surfaceContainerHighest = Color(0xFF42413E),
+            outline = Color(0xFF6B6963), outlineVariant = Color(0xFF42413E),
+            error = Color(0xFFFF8A80),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF1F6FEB), onPrimary = Color.White,
-            primaryContainer = Color(0xFFD8E6FF), onPrimaryContainer = Color(0xFF001B3E),
-            background = Color(0xFFF7F8FA), surface = Color(0xFFFFFFFF),
+            primary = Color(0xFF141413), onPrimary = Color.White,
+            primaryContainer = Color(0xFFE9E6DE), onPrimaryContainer = Color(0xFF141413),
+            secondary = Color(0xFF2F6BC6), onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE6E3DA), onSecondaryContainer = Color(0xFF141413),
+            background = Color(0xFFF0EEE8), onBackground = Color(0xFF141413),
+            surface = Color(0xFFF0EEE8), onSurface = Color(0xFF141413),
+            surfaceVariant = Color(0xFFE9E6DE), onSurfaceVariant = Color(0xFF6B6963),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAF9F6),
+            surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFFAF9F6), surfaceContainerHighest = Color(0xFFE9E6DE),
+            outline = Color(0xFFB9B6AD), outlineVariant = Color(0xFFDDDAD1),
+            error = Color(0xFFB3261E),
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val shapes = androidx.compose.material3.Shapes(
+        extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+        small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        large = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
+    )
+    MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
 }
 
 class MainActivity : ComponentActivity() {
@@ -102,7 +124,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
         while (true) {
             if (s != null) store.saveBg(s)
             Notifier.check(appCtx, store)
-            kotlinx.coroutines.delay(20_000)
+            kotlinx.coroutines.delay(8_000)
         }
     }
     when {

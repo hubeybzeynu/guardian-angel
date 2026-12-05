@@ -86,8 +86,9 @@ internal fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> 
 @Composable
 internal fun Group(content: @Composable ColumnScope.() -> Unit) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) { Column(content = content) }
 }

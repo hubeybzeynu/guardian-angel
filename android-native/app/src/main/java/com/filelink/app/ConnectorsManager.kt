@@ -495,27 +495,45 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
         }
     }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val tagline = mapOf("free" to "To get started", "pro" to "For everyday work", "extended" to "For full control")
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Get more FileLink", Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text("More rooms, devices, storage and control", Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         PLANS.forEach { p ->
             val mine = p.rank == cur
             val lower = p.rank < cur
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = if (mine) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth().alpha(if (lower) 0.45f else 1f),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = androidx.compose.foundation.BorderStroke(if (mine) 1.5.dp else 1.dp, if (mine) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().alpha(if (lower) 0.5f else 1f),
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(p.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(p.price, fontWeight = FontWeight.SemiBold)
+                Column {
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+                        Text(tagline[p.key] ?: "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(10.dp))
+                        Text(p.price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(if (p.rank == 0) "Free forever" else "Billed monthly", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(10.dp))
+                        when {
+                            mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) { Text("Current plan") }
+                            lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) { Text(if (p.rank == 0) "Get started" else "Included") }
+                            else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                                if (busy == p.key) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Get ${p.name} plan", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (p.rank > 0 && !mine && !lower) Text("Cancel anytime", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    p.lines.forEach { Row { Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(8.dp)); Text(it, style = MaterialTheme.typography.bodyMedium) } }
-                    Spacer(Modifier.height(6.dp))
-                    when {
-                        mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(23.dp)) { Text("Current plan") }
-                        lower -> OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(23.dp)) { Text(if (p.rank == 0) "Get started" else "Included in your plan") }
-                        else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(23.dp)) {
-                            if (busy == p.key) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Buy ${p.name}")
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (p.rank > 0) Text("Everything in ${PLANS[p.rank - 1].name}, plus:", fontWeight = FontWeight.Medium)
+                        p.lines.forEach { line ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(Icons.Filled.Check, null, Modifier.size(20.dp).padding(top = 2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.width(12.dp))
+                                Text(line, style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
                 }

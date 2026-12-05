@@ -65,7 +65,9 @@ object Notifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val b = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(ctx.resources, R.mipmap.ic_launcher))
+            .setColor(0xFF1F6FEB.toInt())
             .setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -185,7 +187,7 @@ class WatchService : android.app.Service() {
                 .createNotificationChannel(NotificationChannel("watch", "Watching for requests", NotificationManager.IMPORTANCE_MIN))
         }
         val n = NotificationCompat.Builder(this, "watch")
-            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle("FileLink is watching for join requests")
             .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).build()
         startForeground(1, n)
@@ -196,7 +198,7 @@ class WatchService : android.app.Service() {
                     while (true) {
                         if (store.getUser() == null) { stopSelf(); break }
                         Notifier.check(applicationContext, store)
-                        kotlinx.coroutines.delay(15_000)
+                        kotlinx.coroutines.delay(5_000)
                     }
                 }
             }

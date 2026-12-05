@@ -452,13 +452,23 @@ fun RoomScreen(
                             Text(tab.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
-                    navigationIcon = { IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Filled.Menu, "Menu") } },
-                    actions = {
-                        FilledTonalButton(onClick = { chooser = true }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.widthIn(max = 180.dp)) {
-                            Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                            Text(target?.name ?: "Select", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    navigationIcon = {
+                        Surface(onClick = { scope.launch { drawer.open() } }, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.padding(start = 12.dp).size(44.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Menu, "Menu") }
                         }
-                        Spacer(Modifier.width(8.dp))
+                    },
+                    actions = {
+                        Surface(onClick = { chooser = true }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.widthIn(max = 190.dp).height(44.dp)) {
+                            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                                Text(target?.name ?: "Select", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
