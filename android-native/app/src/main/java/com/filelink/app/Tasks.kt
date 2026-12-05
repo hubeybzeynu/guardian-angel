@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -98,6 +99,16 @@ private fun groupBrowsers(all: List<Proc>): List<BrowserGroup> {
 
 @Composable
 internal fun IconBox(icon: String?, size: Int = 40) {
+    if (icon != null && icon.startsWith("data:image/svg")) {
+        // The PC sends a coloured-initials tile for apps whose own icon could not be read.
+        val svg = remember(icon) { runCatching { String(Base64.decode(icon.substringAfter("base64,"), Base64.DEFAULT)) }.getOrDefault("") }
+        val col = Regex("fill=\"#([0-9A-Fa-f]{6})\"").find(svg)?.groupValues?.get(1)?.toLong(16)
+        val letters = Regex(">([^<]{1,3})</text>").find(svg)?.groupValues?.get(1) ?: "?"
+        Surface(shape = androidx.compose.foundation.shape.CircleShape, color = androidx.compose.ui.graphics.Color(0xFF000000L or (col ?: 0x888888L)), modifier = Modifier.size(size.dp)) {
+            Box(contentAlignment = Alignment.Center) { Text(letters, color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = (size * 0.38).sp) }
+        }
+        return
+    }
     val bmp: Bitmap? = remember(icon) {
         icon?.let { runCatching { val b = Base64.decode(it.substringAfter("base64,"), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size) }.getOrNull() }
     }
@@ -125,10 +136,18 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
     val showBrowsers = seg == 3
     var end by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var tick by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var sessionNote by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(target.id, tick) {
         loading = procs.isEmpty()
-        try { procs = parseProcs(Api.rpc(session, target.id, "tasklist")); note = null } catch (e: Exception) { note = errText(e) }
+        try {
+            val r = Api.rpc(session, target.id, "tasklist")
+            procs = parseProcs(r); note = null
+            val se = r.optJSONObject("session")
+            sessionNote = if (se != null && se.optBoolean("mismatch"))
+                "Window names are hidden: FileLink runs in Windows session ${se.optInt("agent")}, but the screen in front is session ${se.optInt("active")} (another Windows user). Start FileLink for that user, or switch users." else null
+        } catch (e: Exception) { note = errText(e) }
         loading = false
     }
     LaunchedEffect(target.id) { while (true) { delay(12_000); tick++ } }
@@ -142,6 +161,12 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
             .sortedByDescending { it.ram }
     }
     val windows = remember(procs) { procs.filter { it.title != null }.sortedByDescending { it.ram } }
+    val q = query.trim().lowercase()
+    fun hit(vararg t: String?) = q.isEmpty() || t.any { it?.lowercase()?.contains(q) == true }
+    val fApps = apps.filter { a -> hit(a.label, a.exe) || a.titles.any { hit(it) } }
+    val fBackground = background.filter { hit(it.label, it.exe) }
+    val fWindows = windows.filter { hit(it.title, it.name) }
+    val fBrowsers = browsers.filter { b -> hit(b.label) || b.profiles.any { p -> hit(p.name) || p.tabs.any { hit(it) } } }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,12 +178,20 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
             }
             IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        OutlinedTextField(
+            query, { query = it }, singleLine = true, placeholder = { Text("Search apps, windows, tabs") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        sessionNote?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        if (loading) LoadingRow()
         note?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
 
         if (seg == 1 || seg == 2) {
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (seg == 1) items(background) { a ->
+                if (seg == 1) items(fBackground) { a ->
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -168,7 +201,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
                             if (rank >= 1) TextButton(onClick = { end = a.label to a.pids }) { Text("End task", color = MaterialTheme.colorScheme.error) }
                         }
                     }
-                } else items(windows) { w ->
+                } else items(fWindows) { w ->
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (rank >= 1) { IconBox(w.icon, 34); Spacer(Modifier.width(10.dp)) }
@@ -184,7 +217,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
         } else if (seg == 0) {
             if (rank < 1) Text("Free shows running apps. Buy Pro to see app icons and end tasks.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(apps) { a ->
+                items(fApps) { a ->
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (rank >= 1) { IconBox(a.icon); Spacer(Modifier.width(12.dp)) }
@@ -208,8 +241,8 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (browsers.isEmpty()) item { Text("No browser is running on ${target.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                items(browsers) { b ->
+                if (fBrowsers.isEmpty()) item { Text("No browser is running on ${target.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(fBrowsers) { b ->
                     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -125,7 +126,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(26.dp),
         ) {
-            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            if (busy) ClaudeSpinner(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             else Text(if (creating) "Create account" else "Log in", fontWeight = FontWeight.SemiBold)
         }
         TextButton(onClick = { creating = !creating; error = null }) {
@@ -142,7 +143,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
                 Text("Enter your username (above), the recovery code you saved at sign-up and a new password.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(rCode, { rCode = it.trim() }, singleLine = true, label = { Text("Recovery code") })
                 OutlinedTextField(rPass, { rPass = it }, singleLine = true, label = { Text("New password") }, visualTransformation = PasswordVisualTransformation())
-                if (rBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (rBusy) LoadingRow()
                 rErr?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
@@ -250,7 +251,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
             if (loading && rooms.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
             } else if (rooms.isEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.MeetingRoom, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -283,7 +284,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                if (busyCode == r.code) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                                if (busyCode == r.code) ClaudeSpinner(Modifier.size(22.dp), strokeWidth = 2.dp)
                                 else Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -684,6 +685,27 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
         selected.toList().forEach { p -> Transfers.pcPush(session, target!!, p, dest) }
         selected.clear(); selecting = false; note = "Added to transfers"
     }
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var deep by remember { mutableStateOf<List<Pair<String, Boolean>>>(emptyList()) }
+    var deepNote by remember { mutableStateOf<String?>(null) }
+    var deepBusy by remember { mutableStateOf(false) }
+    val q = query.trim().lowercase()
+    val shownFolders = if (q.isEmpty()) folders else folders.filter { it.name.lowercase().contains(q) }
+    val shownFiles = if (q.isEmpty()) files else files.filter { it.name.lowercase().contains(q) }
+    // On a PC the search also looks inside subfolders (the PC does the walking).
+    LaunchedEffect(q, pcMode, target?.id, path) {
+        deep = emptyList(); deepNote = null
+        if (!pcMode || target == null || q.length < 2) { deepBusy = false; return@LaunchedEffect }
+        delay(450); deepBusy = true
+        try {
+            val r = Api.rpc(session, target.id, "search", mapOf("path" to path, "query" to q), readTimeoutMs = 60_000)
+            val a = r.optJSONArray("matches")
+            deep = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it).let { o -> o.optString("path") to o.optBoolean("dir") } }
+            deepNote = r.optString("note").ifBlank { null }
+        } catch (e: Exception) { deepNote = msg(e) }
+        deepBusy = false
+    }
     LaunchedEffect(path, pcMode, target?.id) { load() }
     BackHandler(enabled = selecting) { selecting = false; selected.clear() }
     BackHandler(enabled = path != "/" && !selecting) { path = path.trimEnd('/').substringBeforeLast('/', "").ifEmpty { "/" } }
@@ -700,26 +722,34 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+            IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(if (searching) Icons.Filled.SearchOff else Icons.Filled.Search, "Search") }
             TextButton(onClick = { selecting = !selecting; if (!selecting) selected.clear() }) { Text(if (selecting) "Done" else "Select") }
             IconButton(onClick = { picker.launch("*/*") }) { Icon(Icons.Filled.Upload, "Send a file") }
             IconButton(onClick = { folderName = ""; newFolder = true }) { Icon(Icons.Filled.Add, "New folder") }
             IconButton(enabled = !loading, onClick = { load() }) {
-                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, "Refresh")
+                if (loading) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, "Refresh")
             }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (searching) OutlinedTextField(
+            query, { query = it }, singleLine = true, shape = RoundedCornerShape(28.dp),
+            placeholder = { Text(if (pcMode) "Search this folder and its subfolders" else "Search this folder") },
+            leadingIcon = { Icon(Icons.Filled.Search, null) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        if (loading) LoadingRow()
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 16.dp)) }
         Box(Modifier.weight(1f)) {
             if (loading && folders.isEmpty() && files.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            } else if (folders.isEmpty() && files.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
+            } else if (shownFolders.isEmpty() && shownFiles.isEmpty() && deep.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (pcMode && target == null) "Choose a computer first" else "Nothing here", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (pcMode && target == null) "Choose a computer first" else if (q.isNotEmpty()) (if (deepBusy) "Searching…" else "No match for \"$query\"") else "Nothing here", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, 24.dp)) {
-                    items(folders) { f ->
+                    items(shownFolders) { f ->
                         ListItem(
                             headlineContent = { Text(f.name, fontWeight = FontWeight.Medium) },
                             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
@@ -731,7 +761,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                             ),
                         )
                     }
-                    items(files) { f ->
+                    items(shownFiles) { f ->
                         val picked = selecting && f.id in selected
                         ListItem(
                             headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -757,6 +787,21 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                 onLongClick = { props = PropItem(f.name, if (pcMode) f.id else path, false, f.size, f.id, f.from, f.created) },
                             ),
                         )
+                    }
+                    if (pcMode && q.length >= 2) {
+                        item { Text(if (deepBusy) "Searching subfolders…" else "In subfolders", Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+                        items(deep) { (pth, isDir) ->
+                            ListItem(
+                                headlineContent = { Text(pth.substringAfterLast('/'), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                supportingContent = { Text(pth.substringBeforeLast('/', "/").ifEmpty { "/" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                leadingContent = { Icon(if (isDir) Icons.Filled.Folder else Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+                                    if (isDir) { query = ""; searching = false; path = pth } else props = PropItem(pth.substringAfterLast('/'), pth, false, 0L, pth)
+                                },
+                            )
+                        }
+                        deepNote?.let { item { Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
                     }
                 }
             }
@@ -799,14 +844,14 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                         note = "Added to transfers"; selected.clear(); selecting = false
                     }) { Icon(Icons.Filled.Download, "Download") }
                     IconButton(enabled = !adding && selected.isNotEmpty(), onClick = {
-                        if (pcMode) sendSelected = true else roomSend = files.filter { it.id in selected }
+                        if (tierRank(user.tierLabel) < 1) error = "Sending files between devices is part of Pro. Open Settings → Plans." else if (pcMode) sendSelected = true else roomSend = files.filter { it.id in selected }
                     }) { Icon(Icons.Filled.Send, "Send to") }
-                    IconButton(enabled = !adding && selected.isNotEmpty(), onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
+                    IconButton(enabled = !adding && selected.isNotEmpty(), onClick = { if (pcMode && tierRank(user.tierLabel) < 2) error = "Deleting files on a PC is part of Extended. Open Settings → Plans." else confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
                     Box {
                         IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
                             DropdownMenuItem(text = { Text("Rename") }, enabled = one != null, leadingIcon = { Icon(Icons.Filled.Edit, null) },
-                                onClick = { more = false; one?.let { renameText = it.name; renameOne = it } })
+                                onClick = { more = false; if (pcMode && tierRank(user.tierLabel) < 2) error = "Renaming files on a PC is part of Extended. Open Settings → Plans." else one?.let { renameText = it.name; renameOne = it } })
                             DropdownMenuItem(text = { Text("Properties") }, enabled = one != null, leadingIcon = { Icon(Icons.Filled.Info, null) },
                                 onClick = { more = false; one?.let { props = PropItem(it.name, if (pcMode) it.id else path, false, it.size, it.id, it.from, it.created) } })
                             if (!pcMode) DropdownMenuItem(text = { Text("Cut") }, enabled = selected.isNotEmpty(), leadingIcon = { Icon(Icons.Filled.ContentCut, null) },
@@ -885,7 +930,7 @@ fun DevicesTab(
             Text("${devices.count { it.online }} online · ${devices.size} total", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
-        if (loading && devices.isEmpty()) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        if (loading && devices.isEmpty()) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
         note?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(devices) { d ->
@@ -1003,6 +1048,8 @@ private fun PropertiesSheet(
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val rank = tierRank(user.tierLabel)
+    fun gate(min: Int, what: String, f: () -> Unit) { if (rank < min) onError("$what is part of ${planName(min)}. Open Settings → Plans.") else f() }
     var sendTo by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -1055,15 +1102,15 @@ private fun PropertiesSheet(
                     modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !busy) { onClick() },
                 )
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (busy) LoadingRow()
             if (pc) {
-                if (!p.folder) action(Icons.Filled.Send, "Send to…") { sendTo = true }
+                if (!p.folder) action(Icons.Filled.Send, if (rank < 1) "Send to… 🔒 Pro" else "Send to…") { gate(1, "Sending files between devices") { sendTo = true } }
                 if (!p.folder) action(Icons.Filled.Download, "Download to phone") {
                     Transfers.downloadPc(ctx, session, target!!, p.path); onChanged("Added to transfers")
                 }
                 if (!p.folder) action(Icons.Filled.CheckCircle, "Select several") { onSelect() }
             } else if (!p.folder) {
-                action(Icons.Filled.Send, "Send to another device…") { sendTo = true }
+                action(Icons.Filled.Send, if (rank < 1) "Send to another device… 🔒 Pro" else "Send to another device…") { gate(1, "Sending files between devices") { sendTo = true } }
                 action(Icons.Filled.Download, "Download") {
                     Transfers.downloadRoom(ctx, session, user, p.id, p.name); onChanged("Added to transfers")
                 }
@@ -1071,8 +1118,8 @@ private fun PropertiesSheet(
             action(Icons.Filled.ContentCopy, "Copy ${if (pc) "path" else "name"}") {
                 clip.setText(androidx.compose.ui.text.AnnotatedString(if (pc) p.path else p.name)); onChanged("Copied")
             }
-            action(Icons.Filled.Edit, "Rename") { renaming = true }
-            action(Icons.Filled.Delete, "Delete", danger = true) { deleting = true }
+            action(Icons.Filled.Edit, if (pc && rank < 2) "Rename 🔒 Extended" else "Rename") { if (pc) gate(2, "Renaming files on a PC") { renaming = true } else renaming = true }
+            action(Icons.Filled.Delete, if (pc && rank < 2) "Delete 🔒 Extended" else "Delete", danger = true) { if (pc) gate(2, "Deleting files on a PC") { deleting = true } else deleting = true }
         }
     }
 
@@ -1124,7 +1171,7 @@ fun BusyDialog(text: String) {
     ) {
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                ClaudeSpinner(Modifier.size(28.dp), strokeWidth = 3.dp)
                 Spacer(Modifier.width(16.dp))
                 Text(text, style = MaterialTheme.typography.bodyLarge)
             }

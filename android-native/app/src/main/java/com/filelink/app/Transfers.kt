@@ -252,7 +252,7 @@ fun TransfersPage(session: RoomSession, user: User, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "Back") }
             Text("Send / Receive", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             IconButton(onClick = { scope.launch { loadInbox() } }) {
-                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, "Refresh")
+                if (loading) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, "Refresh")
             }
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -313,7 +313,7 @@ fun SendToDialog(session: RoomSession, title: String, allowRoom: Boolean, exclud
                 modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onPick(null) },
             )
             when (val l = pcs) {
-                null -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                null -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
                 else -> {
                     if (l.isEmpty()) Text(err ?: "No other PC in this room.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     l.forEach { d ->

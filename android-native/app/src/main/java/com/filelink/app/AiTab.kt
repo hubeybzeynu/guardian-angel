@@ -249,7 +249,7 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (steps.isNotEmpty()) RunCard(steps, live = true)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            ClaudeSpinner(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                             Text(thinking.ifBlank { "Thinking…" }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         }
@@ -347,7 +347,7 @@ private fun RunCard(steps: List<Step>, live: Boolean) {
                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             when (s.status) {
-                                "running" -> CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                "running" -> ClaudeSpinner(Modifier.size(14.dp), strokeWidth = 2.dp)
                                 "error" -> Icon(Icons.Filled.Error, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
                                 else -> Icon(Icons.Filled.CheckCircle, null, Modifier.size(16.dp), tint = Color(0xFF34C759))
                             }
@@ -386,7 +386,7 @@ private fun ChatHistorySheet(session: RoomSession, onClose: () -> Unit, onOpen: 
             Spacer(Modifier.height(8.dp))
             err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             when {
-                chats == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                chats == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
                 chats!!.isEmpty() -> Text("No saved chats yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(chats!!) { c ->

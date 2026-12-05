@@ -22,25 +22,26 @@ import androidx.compose.ui.unit.dp
 
 import kotlinx.coroutines.launch
 
-private enum class Section(val title: String, val sub: String, val icon: ImageVector) {
-    Screen("Screen & mouse", "See the screen, click, slide, draw", Icons.Filled.DesktopWindows),
-    Keyboard("Keyboard", "Type into an app, press keys", Icons.Filled.Keyboard),
-    Power("Power", "Lock, sleep, restart, shut down", Icons.Filled.PowerSettingsNew),
-    Message("Message", "Pop up a note on the PC", Icons.Filled.Chat),
-    Clipboard("Clipboard", "Send text to the PC's clipboard", Icons.Filled.ContentPaste),
-    Audio("Audio", "Listen to the PC, speak through it", Icons.Filled.Mic),
-    Apps("Apps", "Bring an open app to the front", Icons.Filled.Apps),
-    Terminal("Terminal", "Run commands on the PC", Icons.Filled.Terminal),
-    OpenLink("Open file / link", "Open a web address, file or program", Icons.Filled.OpenInBrowser),
-    Display("Display", "Capture the screen or camera", Icons.Filled.MonitorHeart),
-    Info("PC info", "System details of the PC", Icons.Filled.Info),
-    Agent("Agent", "Update, restart or remove FileLink", Icons.Filled.Settings),
-    Audit("Audit", "History of remote actions", Icons.Filled.History),
+private enum class Section(val title: String, val sub: String, val icon: ImageVector, val minRank: Int = 0) {
+    Screen("Screen & mouse", "See the screen, click, slide, draw", Icons.Filled.DesktopWindows, 2),
+    Keyboard("Keyboard", "Type into an app, press keys", Icons.Filled.Keyboard, 2),
+    Power("Power", "Lock, sleep, restart, shut down", Icons.Filled.PowerSettingsNew, 1),
+    Message("Message", "Pop up a note on the PC", Icons.Filled.Chat, 1),
+    Clipboard("Clipboard", "Send text to the PC's clipboard", Icons.Filled.ContentPaste, 0),
+    Audio("Audio", "Listen to the PC, speak through it", Icons.Filled.Mic, 1),
+    Apps("Apps", "Bring an open app to the front", Icons.Filled.Apps, 0),
+    Terminal("Terminal", "Run commands on the PC", Icons.Filled.Terminal, 0),
+    OpenLink("Open file / link", "Open a web address, file or program", Icons.Filled.OpenInBrowser, 1),
+    Display("Display", "Capture the screen or camera", Icons.Filled.MonitorHeart, 1),
+    Info("PC info", "System details of the PC", Icons.Filled.Info, 0),
+    Agent("Agent", "Update, restart or remove FileLink", Icons.Filled.Settings, 1),
+    Audit("Audit", "History of remote actions", Icons.Filled.History, 1),
 }
 
 @Composable
 fun ControlCenter(session: RoomSession, user: User, store: Store, target: DeviceRow?, onChoose: () -> Unit) {
     var section by remember { mutableStateOf<Section?>(null) }
+    val rank = tierRank(user.tierLabel)
     BackHandler(enabled = section != null) { section = null }
 
     AnimatedSwitch(section) { sec ->
@@ -60,8 +61,13 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                             modifier = Modifier.height(142.dp),
                         ) {
                             Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
-                                    Box(contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = MaterialTheme.colorScheme.primary) }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
+                                        Box(contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = MaterialTheme.colorScheme.primary) }
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    if (rank < s.minRank) AssistChip(onClick = { section = s }, label = { Text(planName(s.minRank), style = MaterialTheme.typography.labelSmall) },
+                                        leadingIcon = { Icon(Icons.Filled.Lock, null, Modifier.size(14.dp)) })
                                 }
                                 Column {
                                     Text(s.title, fontWeight = FontWeight.SemiBold)
@@ -82,7 +88,7 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     AssistChip(onClick = onChoose, label = { Text(target?.name ?: "Choose device", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
                 }
                 Box(Modifier.weight(1f)) {
-                    when (sec) {
+                    if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
                         Section.Screen -> ControlTab(session, store, target, PanelMode.Cursor)
                         Section.Keyboard -> ControlTab(session, store, target, PanelMode.Keyboard)
                         Section.Power -> PowerSection(session, target)
@@ -92,7 +98,7 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                         Section.Apps -> AppsSection(session, target)
                         Section.Terminal -> if (target == null) NeedDevice() else TerminalSection(session, target, user)
                         Section.OpenLink -> if (target == null) NeedDevice() else OpenLinkSection(session, target)
-                        Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target)
+                        Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target, rank)
                         Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
                         Section.Agent -> if (target == null) NeedDevice() else AgentSection(session, target)
                         Section.Audit -> AuditSection(session)
@@ -166,7 +172,7 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?) {
         Triple("shutdown", "Shut down", Icons.Filled.PowerSettingsNew),
     )
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) LoadingRow()
         items.forEach { (cmd, label, icon) ->
             FilledTonalButton(
                 onClick = { if (cmd == "restart" || cmd == "shutdown" || cmd == "logout") confirm = Triple(cmd, label, icon) else send(cmd, done = "$label sent to ${target.name}") },
@@ -272,7 +278,7 @@ private fun AppsSection(session: RoomSession, target: DeviceRow?) {
             Text("Open apps on ${target.name}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) LoadingRow()
         note?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             apps.forEach { a ->
@@ -324,19 +330,20 @@ private fun AudioSection(session: RoomSession, target: DeviceRow?) {
                     mp.setDataSource(f.absolutePath); mp.setOnCompletionListener { done.complete(Unit) }; mp.setOnErrorListener { _, _, _ -> done.complete(Unit); true }
                     mp.prepare(); mp.start()
                     try { done.await() } finally { mp.release() }
-                } else { note = r.optString("error").ifBlank { "No sound received" }; listening = false }
+                } else { note = "⚠ " + r.optString("error").ifBlank { "The PC sent no sound. Is a microphone connected and allowed in Windows privacy settings?" }; listening = false }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { note = if (e is ApiException) e.message else "No connection."; listening = false }
+            catch (e: Exception) { note = "⚠ " + (if (e is ApiException) e.message else "No connection."); listening = false }
         }
     }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        note?.let { Text(it, color = if (it.startsWith("⚠")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium) }
         Text("Listen", fontWeight = FontWeight.SemiBold)
         Text("Hear what the microphone of ${target.name} picks up, in short pieces.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), onClick = { note = null; listening = !listening }) {
             Icon(if (listening) Icons.Filled.Stop else Icons.Filled.Hearing, null); Spacer(Modifier.width(8.dp)); Text(if (listening) "Stop listening" else "Listen to PC")
         }
-        if (listening) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (listening) LoadingRow()
         HorizontalDivider()
         Text("Speak on the PC", fontWeight = FontWeight.SemiBold)
         OutlinedTextField(text, { text = it }, label = { Text("What should the PC say?") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
@@ -345,13 +352,15 @@ private fun AudioSection(session: RoomSession, target: DeviceRow?) {
             onClick = {
                 scope.launch {
                     busy = true
-                    note = try { Api.rpc(session, target.id, "speak", mapOf("text" to text.trim())); "Spoken on ${target.name}" }
-                    catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+                    note = try {
+                        val r = Api.rpc(session, target.id, "speak", mapOf("text" to text.trim()))
+                        val er = r.optString("error"); if (er.isNotBlank()) throw ApiException(er, 500)
+                        "Spoken on ${target.name}"
+                    } catch (e: Exception) { "⚠ " + (if (e is ApiException) e.message else "No connection.") }
                     busy = false
                 }
             },
         ) { Icon(Icons.Filled.RecordVoiceOver, null); Spacer(Modifier.width(8.dp)); Text("Speak") }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        if (busy) LoadingRow()
     }
 }

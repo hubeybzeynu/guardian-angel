@@ -26,6 +26,7 @@ suspend fun Api.uploadUri(
             if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
         }
     }
+    if (name == "file") uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { name = it }
     onName(name)
     if (size < 0) size = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
     val init = call(

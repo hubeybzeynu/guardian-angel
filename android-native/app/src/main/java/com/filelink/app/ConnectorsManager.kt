@@ -77,7 +77,7 @@ fun ConnectorsPage(user: User) {
         Text("Connectors give an AI assistant such as Claude, ChatGPT or Cursor access to your rooms. Paste the link into the assistant's connector settings.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        if (data == null && err == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (data == null && err == null) LoadingRow()
         if (data?.optBoolean("needsMigration") == true) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
                 Text("Connectors are not set up on this server yet. The site owner has to finish a database update.", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onErrorContainer)
@@ -245,7 +245,7 @@ fun ConnectorsPage(user: User) {
                 val u = usage
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     when {
-                        u == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        u == null -> LoadingRow()
                         u.has("error") -> Text(u.optString("error"), color = MaterialTheme.colorScheme.error)
                         u.optBoolean("needsMigration") -> Text("Usage tracking is not set up on this server yet.")
                         else -> {
@@ -520,7 +520,7 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                             mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) { Text("Current plan") }
                             lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) { Text(if (p.rank == 0) "Get started" else "Included") }
                             else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
-                                if (busy == p.key) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Get ${p.name} plan", fontWeight = FontWeight.SemiBold)
+                                if (busy == p.key) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Get ${p.name} plan", fontWeight = FontWeight.SemiBold)
                             }
                         }
                         if (p.rank > 0 && !mine && !lower) Text("Cancel anytime", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -131,7 +131,7 @@ fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
                 }
             }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) LoadingRow()
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text("Type a command") }, shape = RoundedCornerShape(16.dp))
             Spacer(Modifier.width(8.dp))
@@ -172,7 +172,7 @@ fun OpenLinkSection(session: RoomSession, target: DeviceRow) {
         Button(onClick = { open(path.trim(), "File") }, enabled = !busy && path.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
             Icon(Icons.Filled.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Open on PC")
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) LoadingRow()
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
 }
@@ -196,6 +196,49 @@ private fun flatten(o: JSONObject, prefix: String = "", out: MutableList<Pair<St
     return out
 }
 
+/** 1536 → "1.5 KB"; 8589934592 → "8 GB". */
+fun fmtBytes(b: Double): String {
+    if (b < 1024) return "${b.toLong()} B"
+    val u = arrayOf("KB", "MB", "GB", "TB", "PB")
+    var v = b / 1024; var i = 0
+    while (v >= 1024 && i < u.lastIndex) { v /= 1024; i++ }
+    val t = if (v >= 100 || v == Math.floor(v)) "%.0f".format(v) else "%.1f".format(v)
+    return "$t ${u[i]}"
+}
+
+/** System details, with memory and disks in MB / GB / TB instead of raw byte counts. */
+private fun pcRows(o: JSONObject): List<Pair<String, String>> {
+    val out = mutableListOf<Pair<String, String>>()
+    fun put(k: String, v: String?) { if (!v.isNullOrBlank()) out.add(k to v) }
+    put("Computer", o.optString("hostname"))
+    put("Operating system", o.optString("os").ifBlank { o.optString("osVersion") })
+    put("Processor", o.optString("cpu"))
+    val total = o.optDouble("ramTotal", 0.0); val used = o.optDouble("ramUsed", 0.0)
+    if (total > 0) put("Memory (RAM)", "${fmtBytes(used)} used of ${fmtBytes(total)} · ${(used / total * 100).toInt()}%")
+    put("Uptime", o.optString("uptime"))
+    o.optJSONArray("drives")?.let { a ->
+        for (i in 0 until a.length()) {
+            val d = a.optJSONObject(i) ?: continue
+            val t = d.optDouble("total", 0.0); val f = d.optDouble("free", 0.0)
+            if (t > 0) put("Storage ${d.optString("letter")}", "${fmtBytes(f)} free of ${fmtBytes(t)} · ${((t - f) / t * 100).toInt()}% used")
+        }
+    }
+    o.optJSONArray("network")?.let { a ->
+        for (i in 0 until a.length()) {
+            val n = a.optJSONObject(i) ?: continue
+            put("Network ${n.optString("name")}", listOf(n.optString("ip"), n.optString("mac")).filter { it.isNotBlank() }.joinToString(" · "))
+        }
+    }
+    val known = setOf("hostname", "os", "osVersion", "cpu", "ramTotal", "ramUsed", "uptime", "drives", "network")
+    val rest = JSONObject()
+    o.keys().forEach { k -> if (k !in known) rest.put(k, o.get(k)) }
+    out.addAll(flatten(rest).map { (k, v) ->
+        val n = v.toDoubleOrNull()
+        if (n != null && n >= 1_000_000 && Regex("(?i)ram|memory|size|space|free|total|used|bytes|disk|storage").containsMatchIn(k)) k to fmtBytes(n) else k to v
+    })
+    return out
+}
+
 @Composable
 fun PcInfoSection(session: RoomSession, target: DeviceRow) {
     var rows by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
@@ -203,14 +246,14 @@ fun PcInfoSection(session: RoomSession, target: DeviceRow) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(target.id, tick) {
         rows = null; err = null
-        try { rows = flatten(Api.rpc(session, target.id, "sysinfo")) } catch (e: Exception) { err = errText(e) }
+        try { rows = pcRows(Api.rpc(session, target.id, "sysinfo")) } catch (e: Exception) { err = errText(e) }
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("About ${target.name}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
-        if (rows == null && err == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (rows == null && err == null) LoadingRow()
         err?.let { Text(it, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(rows ?: emptyList()) { (k, v) ->
@@ -239,7 +282,7 @@ fun ProcessesSection(session: RoomSession, target: DeviceRow) {
             Text("Running apps on ${target.name}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick = { load() }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) LoadingRow()
         note?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(apps) { a ->
@@ -276,25 +319,161 @@ fun ProcessesSection(session: RoomSession, target: DeviceRow) {
 // ───────────────────────── Display (screen + camera) ─────────────────────────
 
 @Composable
-fun DisplaySection(session: RoomSession, target: DeviceRow) {
+fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var camera by remember { mutableStateOf(false) }
     var pic by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var picBytes by remember { mutableStateOf<ByteArray?>(null) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    fun snap() { scope.launch { busy = true; err = null; try { pic = Api.pcPicture(session, target.id, camera) } catch (e: Exception) { err = errText(e) }; busy = false } }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!camera, { camera = false }, label = { Text("Screen") }, leadingIcon = { Icon(Icons.Filled.DesktopWindows, null, Modifier.size(18.dp)) })
-            FilterChip(camera, { camera = true }, label = { Text("Camera") }, leadingIcon = { Icon(Icons.Filled.PhotoCamera, null, Modifier.size(18.dp)) })
+    var note by remember { mutableStateOf<String?>(null) }
+    var recording by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(0L) }
+    var elapsed by remember { mutableStateOf(0) }
+    var saved by remember { mutableStateOf<String?>(null) } // video path on the PC after stopping
+    val canRecord = rank >= 2
+
+    LaunchedEffect(recording) { while (recording) { elapsed = ((System.currentTimeMillis() - started) / 1000).toInt(); kotlinx.coroutines.delay(500) } }
+
+    fun snap() {
+        scope.launch {
+            busy = true; err = null; note = null
+            try {
+                val r = Api.rpc(session, target.id, "screenshot", if (camera) mapOf("source" to "camera") else mapOf("preview" to true))
+                val e = r.optString("error"); if (e.isNotBlank()) throw ApiException(e, 500)
+                val img = r.optString("image").ifBlank { r.optString("data") }.substringAfter("base64,")
+                if (img.isBlank()) throw ApiException("The PC sent no picture", 500)
+                val bytes = Base64.decode(img, Base64.DEFAULT)
+                pic = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw ApiException("The picture could not be read", 500)
+                picBytes = bytes
+            } catch (e: Exception) { err = errText(e) }
+            busy = false
         }
-        Button(onClick = { snap() }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
-            Icon(Icons.Filled.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text(if (camera) "Take a camera picture" else "Capture the screen")
+    }
+    fun startRec() {
+        scope.launch {
+            busy = true; err = null; note = null; saved = null
+            try {
+                val r = Api.control(session, target.id, "recordStart", mapOf("source" to if (camera) "camera" else "screen")).optJSONObject("result")
+                val e = r?.optString("error").orEmpty(); if (e.isNotBlank()) throw ApiException(e, 500)
+                recording = true; started = System.currentTimeMillis(); elapsed = 0
+            } catch (e: Exception) { err = errText(e) }
+            busy = false
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+    fun stopRec() {
+        scope.launch {
+            busy = true; err = null
+            try {
+                val r = Api.control(session, target.id, "recordStop").optJSONObject("result")
+                val e = r?.optString("error").orEmpty(); if (e.isNotBlank()) throw ApiException(e, 500)
+                recording = false
+                saved = r?.optString("relPath")?.ifBlank { null } ?: throw ApiException("The PC did not say where the video is", 500)
+            } catch (e: Exception) { err = errText(e); recording = false }
+            busy = false
+        }
+    }
+    fun saveToGallery() {
+        val bytes = picBytes ?: return
+        scope.launch {
+            note = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val name = "FileLink-${if (camera) "camera" else "screen"}-${System.currentTimeMillis()}.jpg"
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        val v = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name); put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FileLink")
+                        }
+                        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                        ctx.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+                    } else {
+                        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "FileLink").apply { mkdirs() }
+                        java.io.File(dir, name).writeBytes(bytes)
+                    }
+                }
+                "Saved to your gallery (Pictures/FileLink)"
+            } catch (e: Exception) { "Could not save: ${e.message}" }
+        }
+    }
+    fun pictureToCloud() {
+        val bytes = picBytes ?: return
+        val f = java.io.File(ctx.cacheDir, "FileLink-${if (camera) "camera" else "screen"}-${System.currentTimeMillis()}.jpg").also { it.writeBytes(bytes) }
+        Transfers.sendLocal(ctx, session, android.net.Uri.fromFile(f), "/", null)
+        note = "Saving to the cloud — see Send / Receive for progress"
+    }
+
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Viewfinder
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
+            Box(contentAlignment = Alignment.Center) {
+                val p = pic
+                if (p != null) Image(p.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(if (camera) Icons.Filled.PhotoCamera else Icons.Filled.DesktopWindows, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (camera) "Camera of ${target.name}" else "Screen of ${target.name}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (busy) ClaudeSpinner()
+                if (recording) Surface(shape = RoundedCornerShape(20.dp), color = androidx.compose.ui.graphics.Color(0xCC000000), modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color.Red))
+                        Spacer(Modifier.width(8.dp))
+                        Text("REC %d:%02d".format(elapsed / 60, elapsed % 60), color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            SingleChoiceSegmentedButtonRow {
+                SegmentedButton(!camera, { if (!recording) camera = false }, SegmentedButtonDefaults.itemShape(0, 2), icon = { Icon(Icons.Filled.DesktopWindows, null, Modifier.size(18.dp)) }) { Text("Screen") }
+                SegmentedButton(camera, { if (!recording) camera = true }, SegmentedButtonDefaults.itemShape(1, 2), icon = { Icon(Icons.Filled.PhotoCamera, null, Modifier.size(18.dp)) }) { Text("Camera") }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = { snap() }, enabled = !busy && !recording, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp)) {
+                Icon(Icons.Filled.PhotoCamera, null); Spacer(Modifier.width(8.dp)); Text(if (camera) "Shoot" else "Capture")
+            }
+            if (!recording) FilledTonalButton(
+                onClick = { if (canRecord) startRec() else err = "Recording is part of Extended. Open Settings → Plans." },
+                enabled = !busy, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp),
+            ) {
+                Icon(if (canRecord) Icons.Filled.FiberManualRecord else Icons.Filled.Lock, null, tint = if (canRecord) androidx.compose.ui.graphics.Color.Red else LocalContentColor.current)
+                Spacer(Modifier.width(8.dp)); Text(if (canRecord) "Record" else "Record · Extended")
+            } else Button(
+                onClick = { stopRec() }, enabled = !busy, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFB3261E)),
+            ) { Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(8.dp)); Text("Stop") }
+        }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        pic?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.FillWidth) }
-        Text("The PC shows a small notice when its screen or camera is captured.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+
+        if (pic != null && !recording) {
+            Text("This picture", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { saveToGallery() }, shape = RoundedCornerShape(24.dp)) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Download") }
+                OutlinedButton(onClick = { pictureToCloud() }, shape = RoundedCornerShape(24.dp)) { Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(6.dp)); Text("Save to cloud") }
+            }
+        }
+        saved?.let { path ->
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp))
+                        Column { Text("Recording finished", fontWeight = FontWeight.SemiBold); Text(path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { Transfers.pcPush(session, target, path, null); note = "Saving to the cloud — see Send / Receive" }, shape = RoundedCornerShape(24.dp)) {
+                            Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(6.dp)); Text("Save to cloud")
+                        }
+                        OutlinedButton(onClick = { Transfers.downloadPc(ctx, session, target, path); note = "Downloading — see Send / Receive" }, shape = RoundedCornerShape(24.dp)) {
+                            Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Download")
+                        }
+                    }
+                }
+            }
+        }
+        Text("The PC shows a small notice when its screen or camera is used. Recording needs ffmpeg on the PC and stops by itself after 3 minutes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -325,7 +504,7 @@ fun AgentSection(session: RoomSession, target: DeviceRow) {
         OutlinedButton(onClick = { send("flushDns", "DNS cache cleared") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Filled.Dns, null); Spacer(Modifier.width(12.dp)); Text("Clear DNS cache", Modifier.weight(1f))
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) LoadingRow()
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
     confirm?.let { (cmd, title, body) ->
@@ -354,7 +533,7 @@ fun AuditSection(session: RoomSession) {
             Text("What was done in this room", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
             IconButton(onClick = { tick++ }) { Icon(Icons.Filled.Refresh, "Refresh") }
         }
-        if (events == null && err == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (events == null && err == null) LoadingRow()
         err?.let { Text(it, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error) }
         upsell?.let { Text(it, Modifier.padding(20.dp), color = MaterialTheme.colorScheme.primary) }
         if (events?.isEmpty() == true && upsell == null) Text("Nothing recorded yet.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)

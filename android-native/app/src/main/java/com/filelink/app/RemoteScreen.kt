@@ -183,7 +183,7 @@ fun RemoteFullScreen(
                     ) {
                         if (frame != null) Image(frame.asImageBitmap(), "PC screen", Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
                         else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                            if (live) CircularProgressIndicator() else Text("Live view is off", color = Color(0xFF8A8A8A))
+                            if (live) ClaudeSpinner() else Text("Live view is off", color = Color(0xFF8A8A8A))
                         }
                         Canvas(Modifier.matchParentSize()) {
                             if (trail.size > 1) {

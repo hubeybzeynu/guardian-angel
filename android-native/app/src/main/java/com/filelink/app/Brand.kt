@@ -86,3 +86,31 @@ fun SplashScreen(onDone: () -> Unit) {
         }
     }
 }
+
+/** The loading spinner: one warm-orange arc turning on its own, like Claude's. */
+@Composable
+fun ClaudeSpinner(
+    modifier: Modifier = Modifier,
+    strokeWidth: androidx.compose.ui.unit.Dp = 3.dp,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFC15F3C),
+) {
+    val t = rememberInfiniteTransition(label = "spin")
+    val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
+    Canvas(modifier.then(Modifier.size(36.dp))) {
+        val w = strokeWidth.toPx()
+        drawArc(
+            color = color, startAngle = angle, sweepAngle = 100f, useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
+            size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
+    }
+}
+
+/** A loading line: the spinner, centred, where a thin bar used to be. */
+@Composable
+fun LoadingRow() {
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        ClaudeSpinner(Modifier.size(28.dp), strokeWidth = 3.dp)
+    }
+}

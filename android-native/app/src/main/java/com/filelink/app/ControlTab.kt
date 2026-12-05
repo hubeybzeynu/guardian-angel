@@ -232,7 +232,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         if (bmp != null) Image(
                             bitmap = bmp.asImageBitmap(), contentDescription = "PC screen",
                             contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
-                        ) else if (live) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        ) else if (live) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
                         else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                             Text("Live view is off. Touch here to control; turn on Live to see the PC.",
                                 color = if (dark) Color(0xFF8A8A8A) else Color(0xFF8A8A8A),
@@ -365,7 +365,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                             Text("Send the text to", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             IconButton(onClick = { scope.launch { loadApps() } }) { Icon(Icons.Filled.Refresh, "Refresh apps") }
                         }
-                        if (appsLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        if (appsLoading) LoadingRow()
                         AppRow("Whatever window is in front right now", "", pickedPid == null) { pickedPid = null }
                         apps.forEach { a -> AppRow(a.label, a.title, pickedPid == a.pid) { pickedPid = a.pid } }
                         OutlinedTextField(

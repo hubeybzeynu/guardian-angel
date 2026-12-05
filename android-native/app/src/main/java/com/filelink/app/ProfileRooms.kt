@@ -104,7 +104,7 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
                 }
             },
         ) { Text("Change username") }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) LoadingRow()
         note?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
         Text("Plan: ${user.tierLabel.ifBlank { "Free" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
@@ -173,7 +173,7 @@ fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Rename a room and choose who can find and join it. Only the owner can change these.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         note?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
-        if (owned == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (owned == null) LoadingRow()
         if (owned?.isEmpty() == true) Text("You do not own a room yet.")
         owned?.forEach { r ->
             Group {
