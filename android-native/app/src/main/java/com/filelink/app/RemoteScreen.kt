@@ -1,0 +1,315 @@
+package com.filelink.app
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What one finger does on the pad or the zoomed screen. */
+enum class Pen(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Mouse("Mouse", Icons.Filled.Mouse),
+    Highlight("Highlight", Icons.Filled.FormatColorFill),
+    Draw("Draw", Icons.Filled.Draw),
+}
+
+/**
+ * Trackpad-style gesture: one finger moves the pointer by how far it moved (it never jumps to the finger),
+ * a tap clicks where the pointer is, two taps double-click, press-and-hold then slide holds the button down.
+ * Two fingers zoom/pan when [onTransform] is given.
+ */
+private suspend fun PointerInputScope.trackpad(
+    penHold: () -> Boolean,
+    onMove: (Offset) -> Unit,
+    onTap: () -> Unit,
+    onHoldStart: () -> Unit,
+    onHoldEnd: () -> Unit,
+    onTransform: ((Float, Offset) -> Unit)?,
+) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var travelled = 0f
+        var held = false
+        var multi = false
+        if (penHold()) { held = true; onHoldStart() }
+        while (true) {
+            val ev = withTimeoutOrNull(if (held || travelled > 8f || multi) 60_000L else 450L) { awaitPointerEvent() }
+            if (ev == null) { if (!held && travelled <= 8f && !multi) { held = true; onHoldStart() }; continue }
+            val down = ev.changes.filter { it.pressed }
+            if (down.isEmpty()) break
+            if (down.size >= 2 && onTransform != null) {
+                if (held) { held = false; onHoldEnd() }
+                multi = true
+                onTransform(ev.calculateZoom(), ev.calculatePan())
+                ev.changes.forEach { it.consume() }
+                continue
+            }
+            if (multi) { ev.changes.forEach { it.consume() }; continue }
+            val c = down.first()
+            val d = c.position - c.previousPosition
+            travelled += d.getDistance()
+            if (held || travelled > 8f) onMove(d)
+            c.consume()
+        }
+        if (held) onHoldEnd() else if (!multi && travelled <= 8f) onTap()
+    }
+}
+
+@Composable
+fun RemoteFullScreen(
+    frame: Bitmap?, screen: Pair<Int, Int>, live: Boolean, busy: Boolean, note: String?,
+    onLive: (Boolean) -> Unit, onClose: () -> Unit,
+    onClick: (Int, Int, String, Boolean) -> Unit,
+    onPath: (List<Pair<Int, Int>>) -> Unit,
+    onScroll: (Int, Int, Int) -> Unit,
+    onKey: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var cursor by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var box by remember { mutableStateOf(IntSize(1, 1)) }
+    var pen by remember { mutableStateOf(Pen.Mouse) }
+    var menu by remember { mutableStateOf(false) }
+    var trail by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var pendingTap by remember { mutableStateOf<Job?>(null) }
+    var lastTapAt by remember { mutableLongStateOf(0L) }
+    var padSize by remember { mutableStateOf(IntSize(1, 1)) }
+    val penNow by rememberUpdatedState(pen)
+    val sx = screen.first
+    val sy = screen.second
+
+    fun px(o: Offset) = (o.x.coerceIn(0f, 1f) * sx).toInt() to (o.y.coerceIn(0f, 1f) * sy).toInt()
+
+    fun tap() {
+        val now = System.currentTimeMillis()
+        val at = px(cursor)
+        if (now - lastTapAt < 320) {
+            pendingTap?.cancel(); pendingTap = null; lastTapAt = 0
+            onClick(at.first, at.second, "left", true)
+        } else {
+            lastTapAt = now
+            pendingTap = scope.launch { delay(300); onClick(at.first, at.second, "left", false); pendingTap = null }
+        }
+    }
+    fun move(d: Offset, widthPx: Float, heightPx: Float, gain: Float) {
+        cursor = Offset(
+            (cursor.x + d.x * gain / widthPx).coerceIn(0f, 1f),
+            (cursor.y + d.y * gain / heightPx).coerceIn(0f, 1f),
+        )
+        if (trail.isNotEmpty()) trail = trail + cursor
+    }
+    fun holdStart() { trail = listOf(cursor) }
+    fun holdEnd() {
+        val t = trail
+        trail = emptyList()
+        if (t.size >= 2) {
+            val step = t.size / 120 + 1
+            val picked = t.filterIndexed { i, _ -> i % step == 0 || i == t.lastIndex }
+            onPath(picked.map { px(it) })
+        }
+    }
+    fun tryZoom(z: Float, p: Offset) {
+        val ns = (zoom * z).coerceIn(1f, 6f)
+        val f = ns / zoom
+        zoom = ns
+        val mx = box.width * (ns - 1f) / 2f
+        val my = box.height * (ns - 1f) / 2f
+        pan = Offset((pan.x * f + p.x).coerceIn(-mx, mx), (pan.y * f + p.y).coerceIn(-my, my))
+    }
+
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = Color.Black) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.FullscreenExit, "Exit full screen", tint = Color.White) }
+                    Text(if (zoom > 1.01f) "Zoom ${"%.1f".format(zoom)}×" else "Full screen", Modifier.weight(1f), color = Color.White)
+                    if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; pan = Offset.Zero }) { Text("Reset zoom") }
+                    Text("Live", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.width(6.dp))
+                    Switch(checked = live, onCheckedChange = onLive)
+                    Spacer(Modifier.width(8.dp))
+                }
+                // The screen
+                Box(
+                    Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF0B0B0B))
+                        .onSizeChanged { box = it }
+                        .pointerInput(Unit) {
+                            trackpad(
+                                penHold = { penNow != Pen.Mouse },
+                                onMove = { d -> move(d, box.width * zoom, box.height * zoom, 1.0f) },
+                                onTap = { tap() },
+                                onHoldStart = { holdStart() },
+                                onHoldEnd = { holdEnd() },
+                                onTransform = { z, p -> tryZoom(z, p) },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val ratio = if (frame != null) frame.width.toFloat() / frame.height else sx.toFloat() / sy.coerceAtLeast(1)
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(0.4f, 4f))
+                            .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y },
+                    ) {
+                        if (frame != null) Image(frame.asImageBitmap(), "PC screen", Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
+                        else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                            if (live) CircularProgressIndicator() else Text("Live view is off", color = Color(0xFF8A8A8A))
+                        }
+                        Canvas(Modifier.matchParentSize()) {
+                            if (trail.size > 1) {
+                                val path = Path().apply {
+                                    moveTo(trail.first().x * size.width, trail.first().y * size.height)
+                                    trail.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
+                                }
+                                val col = if (pen == Pen.Draw) Color(0xFFFF6B6B) else Color(0x66FFD54F)
+                                drawPath(path, col, style = Stroke(width = (if (pen == Pen.Draw) 5f else 22f) / zoom, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                            }
+                            // Arrow cursor, drawn at a constant size whatever the zoom
+                            val cx = cursor.x * size.width
+                            val cy = cursor.y * size.height
+                            val k = 1f / zoom
+                            val arrow = Path().apply {
+                                moveTo(cx, cy)
+                                lineTo(cx, cy + 34f * k)
+                                lineTo(cx + 9f * k, cy + 26f * k)
+                                lineTo(cx + 16f * k, cy + 40f * k)
+                                lineTo(cx + 22f * k, cy + 37f * k)
+                                lineTo(cx + 15f * k, cy + 24f * k)
+                                lineTo(cx + 26f * k, cy + 24f * k)
+                                close()
+                            }
+                            drawPath(arrow, Color.White)
+                            drawPath(arrow, Color.Black, style = Stroke(width = 2f * k, join = StrokeJoin.Round))
+                        }
+                    }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+                    note?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.align(Alignment.TopCenter).padding(8.dp), style = MaterialTheme.typography.bodySmall) }
+
+                    // Round edit button, bottom right
+                    Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) {
+                        FloatingActionButton(onClick = { menu = !menu }, shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary) {
+                            Icon(if (menu) Icons.Filled.Close else pen.icon, "Edit tools")
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            Pen.values().forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text(if (p == pen) "${p.label} ✓" else p.label) },
+                                    leadingIcon = { Icon(p.icon, null) },
+                                    onClick = { pen = p; menu = false },
+                                )
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Scroll up") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) },
+                                onClick = { val a = px(cursor); onScroll(360, a.first, a.second) })
+                            DropdownMenuItem(text = { Text("Scroll down") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) },
+                                onClick = { val a = px(cursor); onScroll(-360, a.first, a.second) })
+                            DropdownMenuItem(text = { Text("Select all (Ctrl+A)") }, leadingIcon = { Icon(Icons.Filled.SelectAll, null) },
+                                onClick = { menu = false; onKey("ctrl+a") })
+                            DropdownMenuItem(text = { Text("Copy (Ctrl+C)") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                                onClick = { menu = false; onKey("ctrl+c") })
+                            DropdownMenuItem(text = { Text("Paste (Ctrl+V)") }, leadingIcon = { Icon(Icons.Filled.ContentPaste, null) },
+                                onClick = { menu = false; onKey("ctrl+v") })
+                            DropdownMenuItem(text = { Text("Enter") }, leadingIcon = { Icon(Icons.Filled.KeyboardReturn, null) },
+                                onClick = { menu = false; onKey("enter") })
+                            DropdownMenuItem(text = { Text("Esc") }, leadingIcon = { Icon(Icons.Filled.Cancel, null) },
+                                onClick = { menu = false; onKey("esc") })
+                        }
+                    }
+                }
+                // Mouse board: pad on top, scroll strip and buttons underneath
+                Column(Modifier.fillMaxWidth().height(230.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1E))
+                            .onSizeChanged { padSize = it }
+                            .pointerInput(Unit) {
+                                trackpad(
+                                    penHold = { penNow != Pen.Mouse },
+                                    onMove = { d -> move(d, padSize.width / 2.2f, padSize.height / 2.2f, 1.0f) },
+                                    onTap = { tap() },
+                                    onHoldStart = { holdStart() },
+                                    onHoldEnd = { holdEnd() },
+                                    onTransform = null,
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            when (pen) {
+                                Pen.Mouse -> "Slide to move · tap to click · tap twice to double-click · hold and slide to select"
+                                Pen.Highlight -> "Slide to highlight"
+                                Pen.Draw -> "Slide to draw"
+                            },
+                            color = Color(0xFF8E8E93), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color(0xFF2C2C2E))
+                                .pointerInput(Unit) { detectTapGestures { val a = px(cursor); onClick(a.first, a.second, "left", false) } },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("Left", color = Color.White) }
+                        Box(
+                            Modifier.weight(2f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color(0xFF2C2C2E))
+                                .pointerInput(Unit) {
+                                    var acc = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = { acc = 0f },
+                                        onVerticalDrag = { c, dy ->
+                                            c.consume(); acc += dy
+                                            if (kotlin.math.abs(acc) >= 24f) {
+                                                val a = px(cursor)
+                                                // Finger down = page moves down = wheel up (positive).
+                                                onScroll((acc * 4).toInt().coerceIn(-1200, 1200), a.first, a.second)
+                                                acc = 0f
+                                            }
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.SwapVert, null, tint = Color.White)
+                                Spacer(Modifier.width(6.dp)); Text("Scroll", color = Color.White)
+                            }
+                        }
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(Color(0xFF2C2C2E))
+                                .pointerInput(Unit) { detectTapGestures { val a = px(cursor); onClick(a.first, a.second, "right", false) } },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("Right", color = Color.White) }
+                    }
+                }
+            }
+        }
+    }
+}

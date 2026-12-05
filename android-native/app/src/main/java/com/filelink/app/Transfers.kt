@@ -92,6 +92,15 @@ object Transfers {
         }, onDone)
     }
 
+    /** Room file → another PC (the PC pulls it from the room). */
+    fun roomToPc(session: RoomSession, id: String, name: String, device: String, onDone: (Boolean) -> Unit = {}) {
+        start(name, "send", "Room storage → $device", { j ->
+            j.progress = -1f
+            val r = Api.rpc(session, device, "pullFromRoom", mapOf("transferId" to id, "destination" to "/", "fileName" to name), readTimeoutMs = 900_000)
+            if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
+        }, onDone)
+    }
+
     /** Room file → phone Downloads, with progress. */
     fun downloadRoom(ctx: Context, session: RoomSession, user: User, id: String, name: String) {
         val clean = name.replace('/', '_').replace('\\', '_')

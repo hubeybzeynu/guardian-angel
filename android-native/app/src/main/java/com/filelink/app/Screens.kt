@@ -599,6 +599,75 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     var pickedUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     var sendSelected by remember { mutableStateOf(false) }
+    var previewName by remember { mutableStateOf<String?>(null) }
+    var previewBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var previewId by remember { mutableStateOf("") }
+    var cutItems by remember { mutableStateOf<List<FileRow>>(emptyList()) }
+    var cutFrom by remember { mutableStateOf("/") }
+    var renameOne by remember { mutableStateOf<FileRow?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var roomSend by remember { mutableStateOf<List<FileRow>>(emptyList()) }
+    fun openPreview(f: FileRow) {
+        previewName = f.name; previewId = f.id
+        scope.launch {
+            try {
+                val file = Preview.fetch(appCtx, session, user, f.id, f.name)
+                if (Preview.isImage(f.name)) {
+                    val b = Preview.bitmap(file)
+                    if (b != null) { previewBmp = b; return@launch }
+                }
+                previewName = null
+                if (!Preview.open(appCtx, file)) error = "No app on this phone can open ${f.name}. Use the download button."
+            } catch (e: Exception) { previewName = null; error = msg(e) }
+        }
+    }
+    if (previewName != null && previewBmp == null) BusyDialog("Opening ${previewName}…")
+    previewBmp?.let { b ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { previewBmp = null; previewName = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                Box(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.Image(b.asImageBitmap(), previewName, Modifier.fillMaxSize().padding(top = 56.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { previewBmp = null; previewName = null }) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
+                        Text(previewName ?: "", Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = { Transfers.downloadRoom(appCtx, session, user, previewId, previewName ?: "file"); note = "Added to transfers" }) { Icon(Icons.Filled.Download, "Download", tint = Color.White) }
+                    }
+                }
+            }
+        }
+    }
+    if (roomSend.isNotEmpty()) SendToDialog(session, "Send ${roomSend.size} to", allowRoom = false, excludeId = null,
+        onDismiss = { roomSend = emptyList() }) { dest ->
+        val l = roomSend; roomSend = emptyList()
+        if (dest != null) { l.forEach { Transfers.roomToPc(session, it.id, it.name, dest) }; selected.clear(); selecting = false; note = "Added to transfers" }
+    }
+    renameOne?.let { f ->
+        AlertDialog(
+            onDismissRequest = { renameOne = null }, title = { Text("Rename") },
+            text = { OutlinedTextField(renameText, { renameText = it }, singleLine = true, label = { Text("New name") }) },
+            confirmButton = {
+                TextButton(enabled = renameText.isNotBlank() && renameText != f.name, onClick = {
+                    renameOne = null
+                    scope.launch {
+                        try {
+                            if (pcMode) {
+                                val r = Api.rpc(session, target!!.id, "rename", mapOf("path" to f.id, "name" to renameText.trim()))
+                                if (r.optString("error").isNotBlank()) throw ApiException(r.optString("error"), 400)
+                            } else {
+                                val it = JSONObject().put("kind", "file").put("name", f.name).put("id", f.id).put("path", path)
+                                Api.call("rename", mapOf("item" to it, "name" to renameText.trim()), session = session, user = user)
+                            }
+                            note = "Renamed"; selected.clear(); selecting = false; load()
+                        } catch (e: Exception) { error = msg(e) }
+                    }
+                }) { Text("Rename") }
+            },
+            dismissButton = { TextButton(onClick = { renameOne = null }) { Text("Cancel") } },
+        )
+    }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) pickedUris = uris
     }
@@ -670,18 +739,19 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                 if (selecting) Checkbox(picked, { if (it) selected.add(f.id) else selected.remove(f.id) })
                                 else Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             },
-                            trailingContent = { if (!pcMode && !selecting) Icon(Icons.Filled.Download, "Download") },
+                            trailingContent = {
+                                if (!selecting) IconButton(onClick = {
+                                    if (pcMode) Transfers.downloadPc(appCtx, session, target!!, f.id)
+                                    else Transfers.downloadRoom(appCtx, session, user, f.id, f.name)
+                                    note = "Added to transfers"
+                                }) { Icon(Icons.Filled.Download, "Download") }
+                            },
                             colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
                             modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
                                 onClick = {
                                     if (selecting) { if (picked) selected.remove(f.id) else selected.add(f.id) }
                                     else if (pcMode) props = PropItem(f.name, f.id, false, f.size, f.id)
-                                    else scope.launch {
-                                        try {
-                                            val url = Api.downloadUrl(session, f.id, user)
-                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        } catch (e: Exception) { error = msg(e) }
-                                    }
+                                    else openPreview(f)
                                 },
                                 onLongClick = { props = PropItem(f.name, if (pcMode) f.id else path, false, f.size, f.id, f.from, f.created) },
                             ),
@@ -699,14 +769,50 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 onError = { m -> props = null; error = m },
             )
         }
+        if (cutItems.isNotEmpty() && !pcMode) Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${cutItems.size} to move", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                TextButton(onClick = { cutItems = emptyList() }) { Text("Cancel") }
+                Button(enabled = !adding && path != cutFrom, onClick = {
+                    val items = cutItems.map { JSONObject().put("kind", "file").put("name", it.name).put("id", it.id).put("path", cutFrom) }
+                    scope.launch {
+                        adding = true
+                        try { Api.call("cpmv", mapOf("items" to items, "dest" to path, "mode" to "move"), session = session, user = user); note = "Moved"; cutItems = emptyList(); load() }
+                        catch (e: Exception) { error = msg(e) }
+                        adding = false
+                    }
+                }) { Text("Paste here") }
+            }
+        }
         if (selecting) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, tonalElevation = 3.dp) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconButton(onClick = { selected.clear(); selecting = false }) { Icon(Icons.Filled.Close, "Cancel") }
                     Text("${selected.size} selected", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    var more by remember { mutableStateOf(false) }
+                    val one = if (selected.size == 1) files.firstOrNull { it.id in selected } else null
+                    IconButton(enabled = !adding && selected.isNotEmpty(), onClick = {
+                        files.filter { it.id in selected }.forEach { f ->
+                            if (pcMode) Transfers.downloadPc(appCtx, session, target!!, f.id) else Transfers.downloadRoom(appCtx, session, user, f.id, f.name)
+                        }
+                        note = "Added to transfers"; selected.clear(); selecting = false
+                    }) { Icon(Icons.Filled.Download, "Download") }
+                    IconButton(enabled = !adding && selected.isNotEmpty(), onClick = {
+                        if (pcMode) sendSelected = true else roomSend = files.filter { it.id in selected }
+                    }) { Icon(Icons.Filled.Send, "Send to") }
                     IconButton(enabled = !adding && selected.isNotEmpty(), onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
-                    if (pcMode) Button(enabled = !adding && selected.isNotEmpty(), onClick = { sendSelected = true }) {
-                        Icon(Icons.Filled.Send, null); Spacer(Modifier.width(8.dp)); Text("Send to")
+                    Box {
+                        IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                        DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                            DropdownMenuItem(text = { Text("Rename") }, enabled = one != null, leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                onClick = { more = false; one?.let { renameText = it.name; renameOne = it } })
+                            DropdownMenuItem(text = { Text("Properties") }, enabled = one != null, leadingIcon = { Icon(Icons.Filled.Info, null) },
+                                onClick = { more = false; one?.let { props = PropItem(it.name, if (pcMode) it.id else path, false, it.size, it.id, it.from, it.created) } })
+                            if (!pcMode) DropdownMenuItem(text = { Text("Cut") }, enabled = selected.isNotEmpty(), leadingIcon = { Icon(Icons.Filled.ContentCut, null) },
+                                onClick = { more = false; cutItems = files.filter { it.id in selected }; cutFrom = path; selected.clear(); selecting = false; note = "${cutItems.size} cut — open a folder and tap Paste" })
+                            DropdownMenuItem(text = { Text("Select all") }, leadingIcon = { Icon(Icons.Filled.SelectAll, null) },
+                                onClick = { more = false; files.forEach { selected.add(it.id) } })
+                        }
                     }
                 }
             }
@@ -956,6 +1062,7 @@ private fun PropertiesSheet(
                 }
                 if (!p.folder) action(Icons.Filled.CheckCircle, "Select several") { onSelect() }
             } else if (!p.folder) {
+                action(Icons.Filled.Send, "Send to another device…") { sendTo = true }
                 action(Icons.Filled.Download, "Download") {
                     Transfers.downloadRoom(ctx, session, user, p.id, p.name); onChanged("Added to transfers")
                 }
@@ -968,9 +1075,11 @@ private fun PropertiesSheet(
         }
     }
 
-    if (sendTo) SendToDialog(session, "Send ${p.name} to", allowRoom = true, excludeId = target?.id, onDismiss = { sendTo = false }) { dest ->
+    if (sendTo) SendToDialog(session, "Send ${p.name} to", allowRoom = pc, excludeId = if (pc) target?.id else null, onDismiss = { sendTo = false }) { dest ->
         sendTo = false
-        Transfers.pcPush(session, target!!, p.path, dest); onChanged("Added to transfers")
+        if (pc) Transfers.pcPush(session, target!!, p.path, dest)
+        else if (dest != null) Transfers.roomToPc(session, p.id, p.name, dest)
+        onChanged("Added to transfers")
     }
     if (renaming) AlertDialog(
         onDismissRequest = { renaming = false },

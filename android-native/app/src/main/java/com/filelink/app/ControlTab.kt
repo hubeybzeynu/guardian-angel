@@ -76,6 +76,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     var bump by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
+    var full by remember { mutableStateOf(false) }
 
     var mode by remember { mutableStateOf(initialMode) }
     var touch by remember { mutableStateOf(Touch.Click) }
@@ -201,6 +202,17 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         act { Api.control(session, t.id, "keyboardShortcut", mapOf("keys" to keys)) }
     }
 
+    if (full && target != null) RemoteFullScreen(
+        frame = if (live) frame else null, screen = screen, live = live, busy = busy, note = note,
+        onLive = { live = it }, onClose = { full = false },
+        onClick = { x, y, b, d -> click(x to y, b, d) },
+        onPath = { pts ->
+            lastPoint = pts.last()
+            act { Api.control(session, target.id, "cursorPath", mapOf("points" to pts.map { mapOf("x" to it.first, "y" to it.second) })) }
+        },
+        onScroll = { amount, x, y -> scrollBy(amount, x to y) },
+        onKey = { key(it) },
+    )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         if (target == null) {
             Text("Choose a device with the computer button at the top.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -292,6 +304,9 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                             }
                         }
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+                        IconButton(onClick = { full = true }, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                            Icon(Icons.Filled.Fullscreen, "Full screen", tint = Color(0xFF8A8A8A))
+                        }
                     }
                 }
             }
