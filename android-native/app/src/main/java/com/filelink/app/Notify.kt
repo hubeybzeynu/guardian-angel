@@ -1,5 +1,6 @@
 package com.filelink.app
 
+import androidx.compose.foundation.layout.Row
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationChannel
@@ -73,7 +74,8 @@ object Notifier {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true).setContentIntent(box)
             .addAction(0, if (kind == "join") "Approve" else "Allow", act("approve", 1))
-            .addAction(0, if (kind == "join") "Deny" else "Deny", act("deny", 2))
+            .addAction(0, "Deny", act("deny", 2))
+        if (kind == "join") b.addAction(0, "Block", act("block", 3))
         return try { NotificationManagerCompat.from(ctx).notify(n, b.build()); true } catch (_: SecurityException) { false }
     }
 
@@ -102,11 +104,11 @@ object Notifier {
         }
     }
 
-    suspend fun decide(store: Store, kind: String, code: String, id: String, approve: Boolean) {
+    suspend fun decide(store: Store, kind: String, code: String, id: String, approve: Boolean, block: Boolean = false) {
         val user = store.getUser() ?: return
         if (kind == "join") {
             val s = store.bgSessions().firstOrNull { it.code == code } ?: return
-            Api.call(if (approve) "approveDevice" else "denyDevice", mapOf("targetId" to id), session = s, user = user)
+            Api.call(if (approve) "approveDevice" else "denyDevice", mapOf("targetId" to id, "block" to block), session = s, user = user)
         } else {
             Api.call("connectorDecide", mapOf("id" to id, "approve" to approve), user = user)
         }
@@ -133,7 +135,7 @@ class ActionReceiver : BroadcastReceiver() {
         val id = intent.getStringExtra("id") ?: ""
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                Notifier.decide(store, intent.getStringExtra("kind") ?: "join", intent.getStringExtra("code") ?: "", id, intent.action == "approve")
+                Notifier.decide(store, intent.getStringExtra("kind") ?: "join", intent.getStringExtra("code") ?: "", id, intent.action == "approve", intent.action == "block")
             } catch (_: Exception) {
             }
             Notifier.cancel(context, id)
@@ -154,9 +156,9 @@ class ApproveActivity : ComponentActivity() {
         setContent {
             FileLinkTheme(store.theme()) {
                 val scope = rememberCoroutineScope()
-                fun answer(ok: Boolean) {
+                fun answer(ok: Boolean, block: Boolean = false) {
                     scope.launch(Dispatchers.IO) {
-                        try { Notifier.decide(store, kind, code, id, ok) } catch (_: Exception) { }
+                        try { Notifier.decide(store, kind, code, id, ok, block) } catch (_: Exception) { }
                         Notifier.cancel(applicationContext, id)
                         launch(Dispatchers.Main) { finish() }
                     }
@@ -166,7 +168,12 @@ class ApproveActivity : ComponentActivity() {
                     title = { Text(if (kind == "join") "Join request" else "AI asks for your OK") },
                     text = { Text(text) },
                     confirmButton = { TextButton(onClick = { answer(true) }) { Text(if (kind == "join") "Approve" else "Allow") } },
-                    dismissButton = { TextButton(onClick = { answer(false) }) { Text("Deny") } },
+                    dismissButton = {
+                        Row {
+                            TextButton(onClick = { answer(false) }) { Text("Deny") }
+                            if (kind == "join") TextButton(onClick = { answer(false, true) }) { Text("Block", color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+                        }
+                    },
                 )
             }
         }
