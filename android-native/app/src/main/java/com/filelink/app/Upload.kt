@@ -29,6 +29,8 @@ suspend fun Api.uploadUri(
     if (name == "file") uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }?.let { name = it }
     onName(name)
     if (size < 0) size = ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+    // Fast path: the phone sends the bytes straight to storage in ONE streamed request (no per-chunk server round trips).
+    if (size > 0 && directUpload(ctx, session, uri, name, size, folderPath, to, onProgress)) return@withContext
     val init = call(
         "uploadInit",
         mapOf("folderPath" to folderPath, "fileName" to name, "size" to size, "to" to to, "onConflict" to "rename"),
@@ -37,7 +39,7 @@ suspend fun Api.uploadUri(
     val id = init.getString("transferId")
     try {
         if (init.optString("mode") == "direct") error("This upload needs the web uploader")
-        val chunk = minOf(init.optInt("chunkBytes", 786_432), init.optInt("maxChunkBytes", 1_048_576))
+        val chunk = init.optInt("maxChunkBytes", 1_048_576).coerceIn(262_144, 1_048_576)
         var idx = call("uploadStatus", mapOf("transferId" to id), session = session).optInt("nextIndex", 0)
         // Whole-file fingerprint, streamed so memory stays flat.
         val whole = MessageDigest.getInstance("SHA-256")
@@ -73,5 +75,63 @@ suspend fun Api.uploadUri(
     } catch (e: Exception) {
         runCatching { call("uploadCancel", mapOf("transferId" to id), session = session) }
         throw e
+    }
+}
+
+/** One streamed PUT to the storage URL the server hands out. False means "use the chunked path instead" (nothing is left half done). */
+private suspend fun Api.directUpload(
+    ctx: Context, session: RoomSession, uri: Uri, name: String, size: Long, folderPath: String, to: String?, onProgress: (Float) -> Unit,
+): Boolean {
+    val init = try {
+        call("uploadInit", mapOf("folderPath" to folderPath, "fileName" to name, "size" to size, "to" to to, "onConflict" to "rename", "direct" to true), session = session, readTimeoutMs = 60_000)
+    } catch (e: ApiException) {
+        // A real refusal (plan limit, room full) is the answer; only "direct is unavailable" falls back.
+        if (e.status == 402 || e.status == 403) throw e else return false
+    } catch (e: Exception) { return false }
+    val id = init.optString("transferId")
+    val url = init.optString("uploadUrl")
+    if (init.optString("mode") != "direct" || url.isBlank() || id.isBlank()) {
+        if (id.isNotBlank()) runCatching { call("uploadCancel", mapOf("transferId" to id), session = session) }
+        return false
+    }
+    try {
+        val boundary = "----filelink" + System.nanoTime()
+        val head = ("--$boundary\r\nContent-Disposition: form-data; name=\"cacheControl\"\r\n\r\n3600\r\n" +
+            "--$boundary\r\nContent-Disposition: form-data; name=\"\"; filename=\"blob\"\r\nContent-Type: application/octet-stream\r\n\r\n").toByteArray()
+        val tail = "\r\n--$boundary--\r\n".toByteArray()
+        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "PUT"; doOutput = true; connectTimeout = 20_000; readTimeout = 120_000
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            setRequestProperty("x-upsert", "false")
+            init.optString("apikey").takeIf { it.isNotBlank() }?.let { setRequestProperty("apikey", it) }
+            setFixedLengthStreamingMode(head.size + size + tail.size)
+        }
+        val whole = MessageDigest.getInstance("SHA-256")
+        conn.outputStream.use { out ->
+            out.write(head)
+            ctx.contentResolver.openInputStream(uri)!!.use { ins ->
+                val buf = ByteArray(256 * 1024)
+                var sent = 0L
+                var lastReport = 0L
+                while (true) {
+                    val n = ins.read(buf); if (n < 0) break
+                    out.write(buf, 0, n); whole.update(buf, 0, n); sent += n
+                    val now = System.nanoTime()
+                    if (now - lastReport > 150_000_000L) { onProgress((sent.toFloat() / size).coerceIn(0f, 1f)); lastReport = now }
+                }
+            }
+            out.write(tail)
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) error("storage said $code")
+        onProgress(1f)
+        call("uploadDone", mapOf("transferId" to id, "sha256" to hex(whole.digest()), "size" to size, "contentType" to ctx.contentResolver.getType(uri)), session = session, readTimeoutMs = 120_000)
+        return true
+    } catch (e: ApiException) {
+        runCatching { call("uploadCancel", mapOf("transferId" to id), session = session) }
+        throw e
+    } catch (e: Exception) {
+        runCatching { call("uploadCancel", mapOf("transferId" to id), session = session) }
+        return false // slow but safe: the chunked path takes over
     }
 }

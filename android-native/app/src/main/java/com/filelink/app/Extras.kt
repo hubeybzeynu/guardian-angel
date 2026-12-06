@@ -75,17 +75,68 @@ private fun cmdQuote(s: String) = s.replace("\"", "")
 // ───────────────────────── Terminal ─────────────────────────
 
 @Composable
-fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
+fun TerminalSection(
+    session: RoomSession, current: DeviceRow?, user: User,
+    devices: List<DeviceRow> = emptyList(), onTarget: (DeviceRow) -> Unit = {},
+) {
     val rank = tierRank(user.tierLabel)
-    var admin by remember { mutableStateOf(false) }
+    val adminFor = remember { mutableStateMapOf<String, Boolean>() } // admin is remembered for each PC
+    var inRoom by remember { mutableStateOf(true) }                    // the terminal always starts in the room
+    var target by remember { mutableStateOf<DeviceRow?>(null) }
+    val admin = target?.let { adminFor[it.id] } ?: false
     val scope = rememberCoroutineScope()
-    val lines = remember { mutableStateListOf("Commands run on ${target.name}. The PC owner must have started FileLink with --shell.") }
+    val roomName = session.name
+    val lines = remember { mutableStateListOf("FileLink terminal · you are in the room \"$roomName\". Type help for the commands.") }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var shell by remember { mutableStateOf("cmd") }
     val list = rememberLazyListState()
+    val pcs = devices.filter { it.kind != "web" }
+    fun help() {
+        lines.addAll(listOf(
+            "help               show this list",
+            "ls  |  devices     list the PCs in this room",
+            "cd <PC name>       go into a PC (the device chip switches to it)",
+            "cd ..  |  cd room  go back to the room",
+            "admin on | off     admin mode for the PC you are in (remembered for each PC)",
+            "clear              clear the screen",
+            "anything else      runs on the PC you are in",
+        ))
+    }
+    fun enter(d: DeviceRow) {
+        target = d; inRoom = false; onTarget(d)
+        lines.add("-> ${d.name}${if (adminFor[d.id] == true) " (admin)" else ""}")
+    }
+    fun room() { inRoom = true; target = null; lines.add("-> room \"$roomName\"") }
     fun run(cmd: String) {
         if (cmd.isBlank() || busy) return
+        lines.add("${if (inRoom) "room" else target?.name ?: "pc"}${if (admin) "#" else ">"} $cmd")
+        val low = cmd.trim().lowercase()
+        when {
+            low == "help" || low == "?" -> { help(); return }
+            low == "clear" || low == "cls" -> { lines.clear(); return }
+            low == "ls" && inRoom || low == "devices" -> {
+                if (pcs.isEmpty()) lines.add("no devices yet") else pcs.forEach { lines.add("${if (it.online) "●" else "○"} ${it.name}${if (it.id == current?.id) "   (selected)" else ""}") }
+                return
+            }
+            low == "cd .." || low == "cd room" || low == "cd /" -> { room(); return }
+            low.startsWith("cd ") && (inRoom || pcs.any { it.name.equals(cmd.trim().drop(3).trim().trim('"'), true) }) -> {
+                val want = cmd.trim().drop(3).trim().trim('"')
+                val d = pcs.firstOrNull { it.name.equals(want, true) } ?: pcs.firstOrNull { it.name.startsWith(want, true) && want.isNotBlank() }
+                if (d == null) lines.add("error: no PC named \"$want\" in this room. Type ls.") else enter(d)
+                return
+            }
+            low == "admin on" || low == "admin off" -> {
+                val t = target
+                if (t == null) { lines.add("error: go into a PC first (cd <PC name>)") ; return }
+                if (rank < 1) { lines.add("error: admin mode is part of Pro"); return }
+                adminFor[t.id] = low.endsWith("on"); if (low.endsWith("off")) shell = "cmd"
+                lines.add("admin mode ${if (adminFor[t.id] == true) "ON" else "OFF"} for ${t.name}")
+                return
+            }
+        }
+        val t = target
+        if (t == null) { lines.add("error: you are in the room. Use cd <PC name> to go into a PC, or help."); return }
         val esc = cmd.replace("\"", "\\\"")
         val full = if (!admin) cmd else when (shell) {
             "powershell" -> "powershell -NoProfile -Command \"$esc\""
@@ -93,11 +144,10 @@ fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
             "python" -> "python -c \"$esc\""
             else -> cmd
         }
-        lines.add("> $cmd")
         busy = true
         scope.launch {
             try {
-                Api.exec(session, target.id, full) { l -> l.split("\n").forEach { lines.add(it.trimEnd()) } }
+                Api.exec(session, t.id, full) { l -> l.split("\n").forEach { lines.add(it.trimEnd()) } }
             } catch (e: Exception) {
                 lines.add("error: ${errText(e)}")
             }
@@ -108,7 +158,7 @@ fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Admin mode", style = MaterialTheme.typography.labelLarge)
-            Switch(checked = admin, enabled = rank >= 1, onCheckedChange = { admin = it; if (!it) shell = "cmd" })
+            Switch(checked = admin, enabled = rank >= 1 && target != null, onCheckedChange = { on -> target?.let { t -> adminFor[t.id] = on; if (!on) shell = "cmd"; lines.add("admin mode ${if (on) "ON" else "OFF"} for ${t.name}") } })
             if (rank < 1) Text("Pro", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { lines.clear() }) { Text("Clear") }
@@ -119,7 +169,7 @@ fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
             }
         }
         Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("dir", "whoami", "ipconfig", "tasklist", "hostname", "systeminfo").forEach { c ->
+            (if (inRoom) listOf("help", "ls") + pcs.take(4).map { "cd ${it.name}" } else listOf("help", "dir", "whoami", "ipconfig", "tasklist", "hostname", "systeminfo", "cd ..")).forEach { c ->
                 AssistChip(onClick = { run(c) }, label = { Text(c) })
             }
         }
@@ -133,7 +183,7 @@ fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
         }
         if (busy) LoadingRow()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text("Type a command") }, shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text(if (inRoom) "room> help, ls, cd <PC>" else "${target?.name}> command") }, shape = RoundedCornerShape(16.dp))
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick = { run(input.trim()); input = "" }, enabled = !busy && input.isNotBlank()) { Icon(Icons.Filled.PlayArrow, "Run") }
         }
@@ -143,7 +193,7 @@ fun TerminalSection(session: RoomSession, target: DeviceRow, user: User) {
 // ───────────────────────── Open file / link ─────────────────────────
 
 @Composable
-fun OpenLinkSection(session: RoomSession, target: DeviceRow) {
+fun OpenLinkSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> = listOf(target)) {
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var path by remember { mutableStateOf("") }
@@ -153,8 +203,8 @@ fun OpenLinkSection(session: RoomSession, target: DeviceRow) {
         scope.launch {
             busy = true
             note = try {
-                Api.exec(session, target.id, "start \"\" \"${cmdQuote(what)}\"") { }
-                "$label opened on ${target.name}"
+                team.forEach { Api.exec(session, it.id, "start \"\" \"${cmdQuote(what)}\"") { } }
+                "$label opened on ${if (team.size > 1) "${team.size} PCs" else target.name}"
             } catch (e: Exception) { errText(e) }
             busy = false
         }

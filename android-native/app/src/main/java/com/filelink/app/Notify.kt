@@ -72,7 +72,7 @@ object Notifier {
             .setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true).setContentIntent(box)
+            .setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(box)
             .addAction(0, if (kind == "join") "Approve" else "Allow", act("approve", 1))
             .addAction(0, "Deny", act("deny", 2))
         if (kind == "join") b.addAction(0, "Block", act("block", 3))
@@ -90,17 +90,17 @@ object Notifier {
             for (i in 0 until a.length()) {
                 val o = a.getJSONObject(i)
                 val id = o.optString("id")
-                if (id.isBlank() || store.wasNotified("join:$id")) continue
+                if (id.isBlank() || !store.claimNotify("join:$id")) continue
                 val what = listOfNotNull(o.optString("name").ifBlank { null }, o.optString("platform").ifBlank { null }).joinToString(" · ")
-                if (post(ctx, "join", s.code, id, "Join request · ${s.name}", "$what wants to join ${s.name}")) store.markNotified("join:$id")
+                if (!post(ctx, "join", s.code, id, "Join request · ${s.name}", "$what wants to join ${s.name}")) store.unclaimNotify("join:$id")
             }
         }
         val ap = runCatching { Api.call("connectorApprovals", user = user, readTimeoutMs = 20_000).optJSONArray("approvals") }.getOrNull()
         if (ap != null) for (i in 0 until ap.length()) {
             val o = ap.getJSONObject(i)
             val id = o.optString("id")
-            if (id.isBlank() || store.wasNotified("conn:$id")) continue
-            if (post(ctx, "conn", "", id, "AI asks for your OK", "${o.optString("connector")} wants to run ${o.optString("tool")}")) store.markNotified("conn:$id")
+            if (id.isBlank() || !store.claimNotify("conn:$id")) continue
+            if (!post(ctx, "conn", "", id, "AI asks for your OK", "${o.optString("connector")} wants to run ${o.optString("tool")}")) store.unclaimNotify("conn:$id")
         }
     }
 
@@ -181,7 +181,7 @@ class ApproveActivity : ComponentActivity() {
 }
 
 
-/** Keeps the app checking for requests every 15 seconds even when it is in the background. */
+/** The only poller: checks for requests every 15 seconds, also in the background, and notifies each request once. */
 class WatchService : android.app.Service() {
     private var scope: CoroutineScope? = null
 
@@ -195,7 +195,8 @@ class WatchService : android.app.Service() {
         }
         val n = NotificationCompat.Builder(this, "watch")
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("FileLink is watching for join requests")
+            .setContentTitle("FileLink is connected")
+            .setContentText("Watching for join requests")
             .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).build()
         startForeground(1, n)
         if (scope == null) {
@@ -205,7 +206,7 @@ class WatchService : android.app.Service() {
                     while (true) {
                         if (store.getUser() == null) { stopSelf(); break }
                         Notifier.check(applicationContext, store)
-                        kotlinx.coroutines.delay(5_000)
+                        kotlinx.coroutines.delay(15_000)
                     }
                 }
             }

@@ -212,6 +212,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         },
         onScroll = { amount, x, y -> scrollBy(amount, x to y) },
         onKey = { key(it) },
+        onType = { text -> act { Api.control(session, target.id, "keyboardType", mapOf("text" to text, "enter" to false)) } },
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         if (target == null) {

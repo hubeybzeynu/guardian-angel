@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items as listItems
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,8 +41,10 @@ private enum class Section(val title: String, val sub: String, val icon: ImageVe
 }
 
 @Composable
-fun ControlCenter(session: RoomSession, user: User, store: Store, target: DeviceRow?, onChoose: () -> Unit) {
+fun ControlCenter(session: RoomSession, user: User, store: Store, target: DeviceRow?, onChoose: () -> Unit, devices: List<DeviceRow> = emptyList(), onTarget: (DeviceRow) -> Unit = {}) {
     var section by remember { mutableStateOf<Section?>(null) }
+    var extra by remember { mutableStateOf(setOf<String>()) }
+    val team = listOfNotNull(target) + devices.filter { it.id in extra && it.id != target?.id }
     val rank = tierRank(user.tierLabel)
     BackHandler(enabled = section != null) { section = null }
 
@@ -91,13 +95,13 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
                         Section.Screen -> ControlTab(session, store, target, PanelMode.Cursor)
                         Section.Keyboard -> ControlTab(session, store, target, PanelMode.Keyboard)
-                        Section.Power -> PowerSection(session, target, rank)
-                        Section.Message -> MessageSection(session, target)
+                        Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, target, rank, team) } }
+                        Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, target, team) } }
                         Section.Clipboard -> ClipboardSection(session, target)
                         Section.Audio -> AudioSection(session, target)
                         Section.Apps -> AppsSection(session, target)
-                        Section.Terminal -> if (target == null) NeedDevice() else TerminalSection(session, target, user)
-                        Section.OpenLink -> if (target == null) NeedDevice() else OpenLinkSection(session, target)
+                        Section.Terminal -> TerminalSection(session, target, user, devices, onTarget)
+                        Section.OpenLink -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { OpenLinkSection(session, target, team) } }
                         Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target, rank)
                         Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
                         Section.Agent -> if (target == null) NeedDevice() else AgentSection(session, target)
@@ -145,6 +149,21 @@ fun DeviceBar(target: DeviceRow?, onChoose: () -> Unit) {
     }
 }
 
+/** Pick more PCs to run the same action on at once (the device chosen at the top is always included). */
+@Composable
+fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<String>, onChange: (Set<String>) -> Unit) {
+    val more = devices.filter { it.online && it.id != target?.id }
+    if (target == null || more.isEmpty()) return
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
+        Text("Also run on", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listItems(more) { d ->
+                FilterChip(selected = d.id in picked, onClick = { onChange(if (d.id in picked) picked - d.id else picked + d.id) }, label = { Text(pcTitleOf(d).let { if (userOf(d) != null) "${pcTitleOf(d)} · ${userOf(d)}" else it }, maxLines = 1) })
+            }
+        }
+    }
+}
+
 @Composable
 private fun NeedDevice() {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -153,16 +172,22 @@ private fun NeedDevice() {
 }
 
 @Composable
-private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int) {
+private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, team: List<DeviceRow>) {
     if (target == null) { NeedDevice(); return }
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, ImageVector>?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var fuse by remember { mutableStateOf<Pair<String, Long>?>(null) } // label and the moment the PC acts
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(fuse) { while (fuse != null) { nowMs = System.currentTimeMillis(); if (nowMs > fuse!!.second) fuse = null; delay(250) } }
+    val names = if (team.size > 1) "${team.size} PCs" else target.name
     fun send(cmd: String, extra: Map<String, Any?> = emptyMap(), done: String) {
         scope.launch {
             busy = true
-            note = try { Api.control(session, target.id, cmd, extra); done } catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+            var failed: String? = null
+            team.forEach { d -> try { Api.control(session, d.id, cmd, extra) } catch (e: Exception) { failed = (if (e is ApiException) e.message else "No connection.") ?: "Failed" } }
+            note = failed ?: done
             busy = false
         }
     }
@@ -175,35 +200,45 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int) {
         if (busy) LoadingRow()
         items.forEach { (cmd, label, icon) ->
             FilledTonalButton(
-                onClick = { if (cmd == "restart" || cmd == "shutdown" || cmd == "logout") confirm = Triple(cmd, label, icon) else send(cmd, done = "$label sent to ${target.name}") },
+                onClick = { if (cmd == "restart" || cmd == "shutdown" || cmd == "logout") confirm = Triple(cmd, label, icon) else send(cmd, done = "$label sent to $names") },
                 enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
             ) { Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, Modifier.weight(1f)); }
         }
-        OutlinedButton(onClick = { send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
+        OutlinedButton(onClick = { fuse = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
         }
-        if (rank >= 2) SchedulePowerCard(session, target) { note = it }
+        if (rank >= 2) SchedulePowerCard(session, target, team) { note = it }
         else Text("Scheduling a shut down or restart is part of Extended.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
     confirm?.let { (cmd, label, _) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text("$label ${target.name}?") },
-            text = { Text(if (cmd == "logout") "The person using it will be signed out." else "It starts in 30 seconds. You can cancel before then.") },
+            title = { Text("$label $names?") },
+            text = { Text(if (cmd == "logout") "The person using it will be signed out." else "It starts in 5 seconds, and a Cancel button stays on screen until then.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null
-                    send(cmd, if (cmd == "logout") emptyMap() else mapOf("seconds" to 30), "$label started on ${target.name}")
+                    send(cmd, if (cmd == "logout") emptyMap() else mapOf("seconds" to 5), "$label started on $names")
+                    if (cmd != "logout") fuse = "$label $names" to System.currentTimeMillis() + 5_000
                 }) { Text(label) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
+    fuse?.let { (what, at) ->
+        AlertDialog(
+            onDismissRequest = { },
+            icon = { Icon(Icons.Filled.PowerSettingsNew, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("$what in ${((at - nowMs) / 1000 + 1).coerceAtLeast(1)}") },
+            text = { Text("The command was sent. Cancel now to stop it.") },
+            confirmButton = { TextButton(onClick = { fuse = null; send("cancelShutdown", done = "Cancelled") }) { Text("Cancel shutdown") } },
+        )
+    }
 }
 
 @Composable
-private fun MessageSection(session: RoomSession, target: DeviceRow?) {
+private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<DeviceRow>) {
     if (target == null) { NeedDevice(); return }
     val scope = rememberCoroutineScope()
     var title by remember { mutableStateOf("") }
@@ -225,12 +260,12 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?) {
                 scope.launch {
                     busy = true
                     note = try {
-                        Api.control(session, target.id, "alert", mapOf("title" to title.ifBlank { "Message" }, "content" to body, "kind" to kind)); "Shown on ${target.name}"
+                        team.forEach { Api.control(session, it.id, "alert", mapOf("title" to title.ifBlank { "Message" }, "content" to body, "kind" to kind)) }; "Shown on ${if (team.size > 1) "${team.size} PCs" else target.name}"
                     } catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
                     busy = false
                 }
             },
-        ) { Icon(Icons.Filled.Send, null); Spacer(Modifier.width(8.dp)); Text("Show on ${target.name}") }
+        ) { Icon(Icons.Filled.Send, null); Spacer(Modifier.width(8.dp)); Text("Show on ${if (team.size > 1) "${team.size} PCs" else target.name}") }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
 }

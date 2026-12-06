@@ -93,8 +93,11 @@ fun RemoteFullScreen(
     onPath: (List<Pair<Int, Int>>) -> Unit,
     onScroll: (Int, Int, Int) -> Unit,
     onKey: (String) -> Unit,
+    onType: (String) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    var typing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
     var cursor by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
@@ -242,6 +245,8 @@ fun RemoteFullScreen(
                                 )
                             }
                             HorizontalDivider()
+                            DropdownMenuItem(text = { Text(if (typing) "Keyboard ✓ (back to mouse)" else "Keyboard") }, leadingIcon = { Icon(Icons.Filled.Keyboard, null) },
+                                onClick = { menu = false; typing = !typing })
                             DropdownMenuItem(text = { Text("Scroll up") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) },
                                 onClick = { val a = px(cursor); onScroll(360, a.first, a.second) })
                             DropdownMenuItem(text = { Text("Scroll down") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) },
@@ -261,6 +266,21 @@ fun RemoteFullScreen(
                 }
                 // Mouse board: pad on top, scroll strip and buttons underneath
                 Column(Modifier.fillMaxWidth().height(230.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  if (typing) {
+                    // Type mode: the mouse board becomes a text box with a round send button on the right
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            typed, { typed = it }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                            placeholder = { Text("Type here, then press send", color = Color(0xFF8E8E93)) },
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFF2982F3), unfocusedBorderColor = Color(0xFF3A3A3C)),
+                            shape = RoundedCornerShape(18.dp),
+                        )
+                        FloatingActionButton(
+                            onClick = { if (typed.isNotEmpty()) { onType(typed); typed = "" } },
+                            shape = CircleShape, containerColor = Color(0xFF2982F3), contentColor = Color.White,
+                        ) { Icon(Icons.Filled.Send, "Send") }
+                    }
+                  } else {
                     Box(
                         Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1C1E))
                             .onSizeChanged { padSize = it }
@@ -321,6 +341,7 @@ fun RemoteFullScreen(
                             contentAlignment = Alignment.Center,
                         ) { Text("Right", color = Color.White) }
                     }
+                  }
                 }
             }
         }

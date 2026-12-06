@@ -64,6 +64,20 @@ fun FileLinkTheme(mode: String = "system", content: @Composable () -> Unit) {
 }
 
 class MainActivity : ComponentActivity() {
+    /** Asks once for everything the app can use: notifications, microphone, camera and the phone's files and media. */
+    private fun askPermissions() {
+        val want = mutableListOf(android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            want += listOf(android.Manifest.permission.POST_NOTIFICATIONS, android.Manifest.permission.READ_MEDIA_IMAGES,
+                android.Manifest.permission.READ_MEDIA_VIDEO, android.Manifest.permission.READ_MEDIA_AUDIO)
+        } else {
+            want += android.Manifest.permission.READ_EXTERNAL_STORAGE
+            if (android.os.Build.VERSION.SDK_INT <= 28) want += android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        }
+        val missing = want.filter { androidx.core.content.ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 7)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -71,9 +85,7 @@ class MainActivity : ComponentActivity() {
         Api.store = store
         Notifier.ensureChannel(this)
         Notifier.schedule(this)
-        if (android.os.Build.VERSION.SDK_INT >= 33 && !Notifier.canPost(this)) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
-        }
+        askPermissions()
         setContent {
             var mode by remember { mutableStateOf(store.theme()) }
             var splash by rememberSaveable { mutableStateOf(true) }
@@ -122,11 +134,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
     LaunchedEffect(u?.userId, s?.code) {
         if (u == null) { WatchService.stop(appCtx); return@LaunchedEffect }
         WatchService.start(appCtx)
-        while (true) {
-            if (s != null) store.saveBg(s)
-            Notifier.check(appCtx, store)
-            kotlinx.coroutines.delay(8_000)
-        }
+        if (s != null) store.saveBg(s) // the background service does the checking; one poller only
     }
     when {
         u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); user = nu })

@@ -61,7 +61,7 @@ fun countdown(ms: Long): String {
 /** Schedule a shut down or restart at a clock time (today, or tomorrow if that time has passed). */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun SchedulePowerCard(session: RoomSession, target: DeviceRow, onNote: (String) -> Unit) {
+fun SchedulePowerCard(session: RoomSession, target: DeviceRow, team: List<DeviceRow>, onNote: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<PowerSched>>(emptyList()) }
     var pickAction by remember { mutableStateOf<String?>(null) }
@@ -99,7 +99,7 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, onNote: (String) 
         val st = rememberTimePickerState(c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE), is24Hour = true)
         AlertDialog(
             onDismissRequest = { pickAction = null },
-            title = { Text("${if (action == "restart") "Restart" else "Shut down"} ${target.name} at") },
+            title = { Text("${if (action == "restart") "Restart" else "Shut down"} ${if (team.size > 1) "${team.size} PCs" else target.name} at") },
             text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state = st) } },
             confirmButton = {
                 TextButton(onClick = {
@@ -111,8 +111,10 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, onNote: (String) 
                     scope.launch {
                         try {
                             val secs = ((fire - System.currentTimeMillis()) / 1000).coerceAtLeast(1)
-                            Api.control(session, target.id, action, mapOf("seconds" to secs))
-                            Api.call("schedulePower", mapOf("target" to target.id, "powerAction" to action, "fireAt" to isoUtc(fire)), session = session)
+                            team.forEach { d ->
+                                Api.control(session, d.id, action, mapOf("seconds" to secs))
+                                Api.call("schedulePower", mapOf("target" to d.id, "powerAction" to action, "fireAt" to isoUtc(fire)), session = session)
+                            }
                             onNote("${if (action == "restart") "Restart" else "Shut down"} set for ${clock(fire)}")
                         } catch (e: Exception) {
                             onNote(if (e is ApiException) e.message ?: "Could not schedule" else "No connection.")

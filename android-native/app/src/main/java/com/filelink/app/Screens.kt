@@ -495,7 +495,7 @@ fun RoomScreen(
                     Tab.Files -> FilesTab(session, user, store, target)
                     Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
                     Tab.Ai -> AiTab(session, user, target) { chooser = true }
-                    Tab.Control -> LoadGate(user, onUser, "control") { ControlCenter(session, user, store, target, onChoose = { chooser = true }) }
+                    Tab.Control -> LoadGate(user, onUser, "control") { ControlCenter(session, user, store, target, onChoose = { chooser = true }, devices = others, onTarget = { d -> targetId = d.id; store.putString("target:${session.code}", d.id) }) }
                 }
             }
         }

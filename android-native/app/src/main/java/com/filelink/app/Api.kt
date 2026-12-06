@@ -120,6 +120,12 @@ class Store(ctx: Context) {
     }
 
     fun wasNotified(id: String) = p.getBoolean("notified:$id", false)
+    /** True only for the first caller for this id, so two pollers can never both notify the same request. */
+    @Synchronized fun claimNotify(id: String): Boolean {
+        if (p.getBoolean("notified:$id", false)) return false
+        p.edit().putBoolean("notified:$id", true).commit(); return true
+    }
+    fun unclaimNotify(id: String) { p.edit().remove("notified:$id").apply() }
     fun markNotified(id: String) { p.edit().putBoolean("notified:$id", true).apply() }
 
     fun forgetSession(code: String) {
@@ -248,9 +254,8 @@ object Api {
 
     /** Joins a room as this phone. Returns the session, or throws when the owner has to approve first. */
     suspend fun join(code: String, user: User?, deviceKey: String): RoomSession {
-        val model = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
-            .filter { !it.isNullOrBlank() }.joinToString(" ").replaceFirstChar { it.uppercase() }
-        val name = model.ifBlank { "Android phone" }.take(23)
+        // This phone is named after the signed-in account (the nickname, else the username), never the phone model.
+        val name = (user?.nickname?.takeIf { it.isNotBlank() } ?: user?.username?.takeIf { it.isNotBlank() } ?: "Android phone").take(23)
         val fields = mutableMapOf<String, Any?>(
             "code" to code, "deviceName" to name, "platform" to "Android",
             "clientKind" to "web", "deviceKey" to deviceKey, "takeover" to true,
