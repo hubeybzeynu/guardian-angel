@@ -1,1 +1,1 @@
-{"versionCode":113,"versionName":"2.8.0","sha256":"ff9047fa4e8b9fd836918e9944912764c85ca29652a34c8c517fb241f9139abb","notes":"Search in files and tasks, plan locks, new loading spinner, Display hub with recording and cloud save, PC info in GB/TB, session checks for sound and typing."}
+{"versionCode":114,"versionName":"2.8.1","sha256":"85bbd43cbb61d1ed8bfca3f302b0ddd571722b389353eb6af7a63a884917003e","notes":"Select device now groups the users of one PC under its name with an arrow. Several Windows users of one PC can be connected at the same time."}
