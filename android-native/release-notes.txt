@@ -1,1 +1,1 @@
-Bigger blue FileLink notification icon with the logo, like Telegram. Shut down, restart and schedules now show loading, then a clear failure with the reason (for example the PC is offline). Plus the terminal in remote control, three Open file/link choices and the power schedule clock, banner and circle.
+Locked sections now list what they include and have an Upgrade button that opens Plans. The Schedule card shows the same for Extended. Plus the bigger blue notification icon and offline failure reasons.

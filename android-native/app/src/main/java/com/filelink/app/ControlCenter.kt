@@ -237,7 +237,15 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
             Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
         }
         if (rank >= 2) SchedulePowerCard(session, target, team) { note = it }
-        else Text("Scheduling a shut down or restart is part of Extended.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Schedule is part of Extended", fontWeight = FontWeight.SemiBold) }
+                listOf("Pick a time to shut down or restart, 12 or 24 hour", "See the time remaining and cancel before it happens", "Schedule two or more PCs together", "A countdown banner shows on any screen when the time comes").forEach { f ->
+                    Row { Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(f, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                UpgradeButton("Upgrade to Extended")
+            }
+        }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
     sending?.let { what ->

@@ -511,6 +511,7 @@ fun RoomScreen(
     }
 
     TransfersDialog()
+    LaunchedEffect(Upgrade.request) { if (Upgrade.request) { Upgrade.request = false; overlay = "settings:plans" } }
     overlay?.let { o ->
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (o == "transfers") {
