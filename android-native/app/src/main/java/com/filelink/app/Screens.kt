@@ -431,6 +431,7 @@ fun RoomScreen(
                 }
                 Item(Icons.Filled.Devices, "Devices") { overlay = "devices"; loadDevices() }
                 Item(Icons.Filled.SwapVert, "Send / Receive") { overlay = "transfers" }
+                Item(Icons.Filled.Download, "Downloads") { overlay = "downloads" }
                 Item(Icons.Filled.MeetingRoom, "Rooms") { onExit() }
                 Item(Icons.Filled.Link, "Connectors") { overlay = "settings:connectors" }
                 Item(Icons.Filled.WorkspacePremium, "Plans") { overlay = "settings:plans" }
@@ -463,6 +464,14 @@ fun RoomScreen(
                         }
                     },
                     actions = {
+                        val liveN = Transfers.jobs.count { it.live }
+                        Surface(onClick = { Transfers.dialog = true }, shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(44.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                BadgedBox(badge = { if (liveN > 0) Badge { Text("$liveN") } }) { Icon(Icons.Filled.Download, "Transfers") }
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
                         Surface(onClick = { chooser = true }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer,
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.widthIn(max = 190.dp).height(44.dp)) {
@@ -501,11 +510,15 @@ fun RoomScreen(
         }
     }
 
+    TransfersDialog()
     overlay?.let { o ->
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             if (o == "transfers") {
                 BackHandler { overlay = null }
                 TransfersPage(session, user) { overlay = null }
+            } else if (o == "downloads") {
+                BackHandler { overlay = null }
+                DownloadsPage { overlay = null }
             } else if (o == "devices") {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -699,6 +712,8 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) pickedUris = uris
     }
+    var showPicker by remember { mutableStateOf(false) }
+    if (showPicker) FileLinkPicker(onDismiss = { showPicker = false }, onPicked = { showPicker = false; pickedUris = it })
     if (pickedUris.isNotEmpty()) SendToDialog(session, "Send ${pickedUris.size} file${if (pickedUris.size == 1) "" else "s"} to", allowRoom = true, excludeId = null,
         onDismiss = { pickedUris = emptyList() }) { dest ->
         val list = pickedUris; pickedUris = emptyList()
@@ -750,7 +765,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
             )
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(if (searching) Icons.Filled.SearchOff else Icons.Filled.Search, "Search") }
             TextButton(onClick = { selecting = !selecting; if (!selecting) selected.clear() }) { Text(if (selecting) "Done" else "Select") }
-            IconButton(onClick = { picker.launch("*/*") }) { Icon(Icons.Filled.Upload, "Send a file") }
+            IconButton(onClick = { showPicker = true }) { Icon(Icons.Filled.Upload, "Send a file") }
             IconButton(onClick = { folderName = ""; newFolder = true }) { Icon(Icons.Filled.Add, "New folder") }
             IconButton(enabled = !loading, onClick = { load() }) {
                 if (loading) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Filled.Refresh, "Refresh")

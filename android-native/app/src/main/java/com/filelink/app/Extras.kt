@@ -74,69 +74,215 @@ private fun cmdQuote(s: String) = s.replace("\"", "")
 
 // ───────────────────────── Terminal ─────────────────────────
 
+private fun normPath(base: String, arg: String): String {
+    val a = arg.trim().trim('"')
+    if (a.isEmpty() || a == ".") return base
+    if (Regex("^[a-zA-Z]:[\\\\/].*").matches(a) || a.startsWith("\\\\") || a.startsWith("/")) return a
+    if (a == "..") {
+        val s = base.trimEnd('/', '\\')
+        val k = maxOf(s.lastIndexOf('/'), s.lastIndexOf('\\'))
+        return if (k <= 0) (if (base.length >= 2 && base[1] == ':') base.take(3) else "/") else s.substring(0, k).let { if (it.length == 2 && it[1] == ':') "$it\\" else it }
+    }
+    val sep = if (base.contains('\\')) "\\" else "/"
+    return (if (base.endsWith("/") || base.endsWith("\\")) base else base + sep) + a
+}
+
 @Composable
 fun TerminalSection(
-    session: RoomSession, current: DeviceRow?, user: User,
-    devices: List<DeviceRow> = emptyList(), onTarget: (DeviceRow) -> Unit = {},
+    session0: RoomSession, current: DeviceRow?, user: User,
+    devices0: List<DeviceRow> = emptyList(), onTarget: (DeviceRow) -> Unit = {}, store: Store? = null,
 ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val rank = tierRank(user.tierLabel)
-    val adminFor = remember { mutableStateMapOf<String, Boolean>() } // admin is remembered for each PC
-    var inRoom by remember { mutableStateOf(true) }                    // the terminal always starts in the room
+    var session by remember { mutableStateOf(session0) }
+    var devices by remember { mutableStateOf(devices0) }
+    var rooms by remember { mutableStateOf<List<RoomRow>>(emptyList()) }
+    val adminFor = remember { mutableStateMapOf<String, Boolean>() }
+    var inRoom by remember { mutableStateOf(true) }
     var target by remember { mutableStateOf<DeviceRow?>(null) }
+    var cwd by remember { mutableStateOf("/") }          // room folder
+    var rpath by remember { mutableStateOf("") }         // folder on the PC
     val admin = target?.let { adminFor[it.id] } ?: false
     val scope = rememberCoroutineScope()
     val roomName = session.name
-    val lines = remember { mutableStateListOf("FileLink terminal · you are in the room \"$roomName\". Type help for the commands.") }
+    val lines = remember { mutableStateListOf("FileLink terminal · room \"${session0.name}\". Type help for the commands.") }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var shell by remember { mutableStateOf("cmd") }
+    var sendTo by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val pcs = devices.filter { it.kind != "web" }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
+        uris.forEach { Transfers.sendLocal(ctx, session, it, cwd, sendTo) }
+        if (uris.isNotEmpty()) lines.add("sending ${uris.size} file(s)${sendTo?.let { " to $it" } ?: " to the room"}…")
+    }
+    LaunchedEffect(session.code) {
+        runCatching { rooms = Api.myRooms(user) }
+        if (session.code != session0.code) runCatching { devices = Api.devicesFrom(Api.devices(session)) }
+    }
     fun help() {
         lines.addAll(listOf(
-            "help               show this list",
-            "ls  |  devices     list the PCs in this room",
-            "cd <PC name>       go into a PC (the device chip switches to it)",
-            "cd ..  |  cd room  go back to the room",
-            "admin on | off     admin mode for the PC you are in (remembered for each PC)",
-            "clear              clear the screen",
-            "anything else      runs on the PC you are in",
+            "Room",
+            "  ls | dir              list folders and files here",
+            "  cd <folder>           enter a folder (cd .., cd /)",
+            "  pwd                   where you are",
+            "  mkdir <name>          create a folder",
+            "  send [--to <device>]  pick a file and send it (to the room or one PC)",
+            "  get <file>            download a file to this phone",
+            "  devices               who is online / offline",
+            "  tasks                 everything sent and received",
+            "  exec <device> <cmd>   run a command on another PC",
+            "PC (live, nothing stored in the cloud)",
+            "  cd @<device>          open that PC (also: cd <PC name>)",
+            "  ls | cd | pwd         browse its shared folder",
+            "  search <text>         find files on that PC",
+            "  get <file>            stream a file from that PC to this phone",
+            "  admin on | off        admin shell for that PC (other commands run natively)",
+            "  cd @ | cd ..          back to the room",
+            "  clear",
         ))
     }
+    suspend fun pcRoot(d: DeviceRow): String = runCatching { Api.rpc(session, d.id, "info").optString("root") }.getOrDefault("")
     fun enter(d: DeviceRow) {
-        target = d; inRoom = false; onTarget(d)
+        target = d; inRoom = false; onTarget(d); rpath = ""
         lines.add("-> ${d.name}${if (adminFor[d.id] == true) " (admin)" else ""}")
+        scope.launch { rpath = pcRoot(d); if (rpath.isNotBlank()) lines.add("   ${rpath}") }
     }
-    fun room() { inRoom = true; target = null; lines.add("-> room \"$roomName\"") }
-    fun run(cmd: String) {
+    fun room() { inRoom = true; target = null; lines.add("-> room \"${session.name}\"") }
+    fun fileSize(n: Long) = fmtSize(n)
+    fun run(cmd0: String) {
+        val cmd = cmd0.trim()
         if (cmd.isBlank() || busy) return
-        lines.add("${if (inRoom) "room" else target?.name ?: "pc"}${if (admin) "#" else ">"} $cmd")
-        val low = cmd.trim().lowercase()
+        lines.add("${if (inRoom) "room:$cwd" else (target?.name ?: "pc") + ":" + rpath}${if (admin) "#" else ">"} $cmd")
+        val low = cmd.lowercase()
+        val word = low.substringBefore(' ')
+        val arg = cmd.drop(word.length).trim().trim('"')
+        // ---- always ----
         when {
             low == "help" || low == "?" -> { help(); return }
             low == "clear" || low == "cls" -> { lines.clear(); return }
-            low == "ls" && inRoom || low == "devices" -> {
-                if (pcs.isEmpty()) lines.add("no devices yet") else pcs.forEach { lines.add("${if (it.online) "●" else "○"} ${it.name}${if (it.id == current?.id) "   (selected)" else ""}") }
+            low == "devices" -> {
+                if (pcs.isEmpty()) lines.add("no devices yet") else pcs.forEach { lines.add("${if (it.online) "● online " else "○ offline"}  ${it.name}${if (it.id == current?.id) "   (selected)" else ""}") }
                 return
             }
-            low == "cd .." || low == "cd room" || low == "cd /" -> { room(); return }
-            low.startsWith("cd ") && (inRoom || pcs.any { it.name.equals(cmd.trim().drop(3).trim().trim('"'), true) }) -> {
-                val want = cmd.trim().drop(3).trim().trim('"')
-                val d = pcs.firstOrNull { it.name.equals(want, true) } ?: pcs.firstOrNull { it.name.startsWith(want, true) && want.isNotBlank() }
-                if (d == null) lines.add("error: no PC named \"$want\" in this room. Type ls.") else enter(d)
+            low == "cd @" || low == "cd .." && !inRoom && !admin || low == "cd room" || low == "exit" && !admin -> { room(); return }
+            low == "exit" && admin -> { target?.let { adminFor[it.id] = false }; shell = "cmd"; lines.add("admin mode OFF"); return }
+            word == "cd" && arg.startsWith("@") || (word == "cd" && inRoom && pcs.any { it.name.equals(arg, true) }) -> {
+                val want = arg.removePrefix("@").trim().trim('"')
+                val d = pcs.firstOrNull { it.name.equals(want, true) } ?: pcs.firstOrNull { want.isNotBlank() && it.name.startsWith(want, true) }
+                if (d == null) lines.add("error: no PC named \"$want\" in this room. Type devices.") else {
+                    if (rank >= 1 && adminFor[d.id] == null) adminFor[d.id] = false
+                    enter(d)
+                }
                 return
             }
-            low == "admin on" || low == "admin off" -> {
+            low == "admin on" || low == "admin off" || low == "admin" -> {
                 val t = target
-                if (t == null) { lines.add("error: go into a PC first (cd <PC name>)") ; return }
+                if (t == null) { lines.add("error: go into a PC first (cd @<PC name>)"); return }
                 if (rank < 1) { lines.add("error: admin mode is part of Pro"); return }
-                adminFor[t.id] = low.endsWith("on"); if (low.endsWith("off")) shell = "cmd"
-                lines.add("admin mode ${if (adminFor[t.id] == true) "ON" else "OFF"} for ${t.name}")
+                adminFor[t.id] = low != "admin off"; if (low == "admin off") shell = "cmd"
+                lines.add(if (adminFor[t.id] == true) "[Success] Admin mode activated on ${t.name}. Type exit to leave." else "admin mode OFF for ${t.name}")
                 return
             }
         }
-        val t = target
-        if (t == null) { lines.add("error: you are in the room. Use cd <PC name> to go into a PC, or help."); return }
+        // ---- room commands ----
+        if (inRoom) {
+            busy = true
+            scope.launch {
+                try {
+                    when (word) {
+                        "pwd" -> lines.add(cwd)
+                        "ls", "dir" -> {
+                            val r = Api.ls(session, cwd, user)
+                            val (fo, fi) = Api.filesFrom(r)
+                            if (fo.isEmpty() && fi.isEmpty()) lines.add("(empty)")
+                            fo.forEach { lines.add("${it.name}/") }
+                            fi.forEach { lines.add("${it.name}   ${fileSize(it.size)}  from ${it.from}") }
+                        }
+                        "cd" -> {
+                            val next = normPath(cwd, arg).ifBlank { "/" }
+                            val r = Api.call("cd", mapOf("path" to next), session = session)
+                            cwd = r.optString("path", next).ifBlank { "/" }
+                        }
+                        "mkdir" -> {
+                            if (arg.isBlank()) lines.add("Usage: mkdir <name>") else {
+                                Api.call("mkdir", mapOf("path" to cwd, "name" to arg), session = session); lines.add("created $arg/")
+                            }
+                        }
+                        "send" -> {
+                            val i = low.indexOf("--to")
+                            sendTo = if (i >= 0) cmd.substring(i + 4).trim().trim('"').ifBlank { null } else null
+                            picker.launch("*/*"); lines.add("choose a file in the picker…")
+                        }
+                        "get" -> {
+                            if (arg.isBlank()) lines.add("Usage: get <file name>") else {
+                                val (_, fi) = Api.filesFrom(Api.ls(session, cwd, user))
+                                val m = fi.firstOrNull { it.name.equals(arg, true) } ?: fi.firstOrNull { it.name.startsWith(arg, true) }
+                                if (m == null) lines.add("error: no file named \"$arg\" in $cwd") else {
+                                    Transfers.downloadRoom(ctx, session, user, m.id, m.name); lines.add("downloading ${m.name} to this phone (see the Download button)")
+                                }
+                            }
+                        }
+                        "tasks" -> {
+                            val r = Api.call("tasks", session = session)
+                            fun dump(title: String, k: String, who: String) {
+                                lines.add(title); val a = r.optJSONArray(k) ?: JSONArray()
+                                if (a.length() == 0) lines.add("  nothing yet")
+                                for (x in 0 until minOf(a.length(), 15)) { val o = a.getJSONObject(x); lines.add("  ${o.optString("file_name")} ${if (who == "to") "→ " + o.optString("to_name").ifBlank { "everyone" } else "from " + o.optString("from_name")}  [${o.optString("status")}]") }
+                            }
+                            dump("Sent", "sent", "to"); dump("Received", "received", "from")
+                        }
+                        "exec" -> {
+                            val rest = arg
+                            val d = pcs.filter { rest.startsWith(it.name + " ", true) }.maxByOrNull { it.name.length }
+                            if (d == null) lines.add("Usage: exec <device> <command>   (devices lists them)") else {
+                                Api.exec(session, d.id, rest.drop(d.name.length).trim()) { l -> l.split("\n").forEach { lines.add(it.trimEnd()) } }
+                            }
+                        }
+                        else -> lines.add("error: unknown room command \"$word\". Type help, or cd @<PC> to run commands on a PC.")
+                    }
+                } catch (e: Exception) { lines.add("error: ${errText(e)}") }
+                busy = false
+            }
+            return
+        }
+        // ---- inside a PC ----
+        val t = target ?: return
+        val browse = !admin && word in setOf("ls", "dir", "cd", "pwd", "search", "get")
+        val getInAdmin = admin && word == "get"
+        if (browse || getInAdmin) {
+            busy = true
+            scope.launch {
+                try {
+                    when (word) {
+                        "pwd" -> lines.add("@${t.name}:$rpath")
+                        "ls", "dir" -> {
+                            val r = Api.rpc(session, t.id, "list", mapOf("path" to rpath))
+                            val fo = r.optJSONArray("folders") ?: JSONArray(); val fi = r.optJSONArray("files") ?: JSONArray()
+                            if (fo.length() == 0 && fi.length() == 0) lines.add("(empty)")
+                            for (x in 0 until fo.length()) lines.add("${fo.getJSONObject(x).optString("name")}/")
+                            for (x in 0 until fi.length()) fi.getJSONObject(x).let { lines.add("${it.optString("name")}   ${fileSize(it.optLong("size"))}") }
+                        }
+                        "cd" -> { val next = normPath(rpath, arg); Api.rpc(session, t.id, "list", mapOf("path" to next)); rpath = next }
+                        "search" -> {
+                            if (arg.isBlank()) lines.add("Usage: search <text>") else {
+                                val m = Api.rpc(session, t.id, "search", mapOf("path" to rpath, "query" to arg)).optJSONArray("matches") ?: JSONArray()
+                                if (m.length() == 0) lines.add("no matches")
+                                for (x in 0 until minOf(m.length(), 60)) m.getJSONObject(x).let { lines.add(it.optString("path") + if (it.optBoolean("dir")) "/" else "") }
+                            }
+                        }
+                        "get" -> {
+                            if (arg.isBlank()) lines.add("Usage: get <file name>") else {
+                                val full = if (arg.startsWith("/") || Regex("^[a-zA-Z]:.*").matches(arg)) arg else normPath(rpath, arg)
+                                Transfers.downloadPc(ctx, session, t, full); lines.add("pulling $full from ${t.name} to this phone…")
+                            }
+                        }
+                    }
+                } catch (e: Exception) { lines.add("error: ${errText(e)}") }
+                busy = false
+            }
+            return
+        }
         val esc = cmd.replace("\"", "\\\"")
         val full = if (!admin) cmd else when (shell) {
             "powershell" -> "powershell -NoProfile -Command \"$esc\""
@@ -146,16 +292,32 @@ fun TerminalSection(
         }
         busy = true
         scope.launch {
-            try {
-                Api.exec(session, t.id, full) { l -> l.split("\n").forEach { lines.add(it.trimEnd()) } }
-            } catch (e: Exception) {
-                lines.add("error: ${errText(e)}")
-            }
+            try { Api.exec(session, t.id, full) { l -> l.split("\n").forEach { lines.add(it.trimEnd()) } } }
+            catch (e: Exception) { lines.add("error: ${errText(e)}") }
             busy = false
         }
     }
     LaunchedEffect(lines.size) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size - 1) }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
+        if (rooms.size > 1) {
+            Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.MeetingRoom, null, Modifier.size(18.dp))
+                rooms.forEach { r ->
+                    FilterChip(r.code == session.code, onClick = {
+                        if (r.code == session.code || busy) return@FilterChip
+                        busy = true
+                        scope.launch {
+                            try {
+                                val s = if (r.code == session0.code) session0 else Api.enterRoom(r.code, user, store ?: Api.store!!)
+                                session = s; devices = Api.devicesFrom(Api.devices(s)); cwd = "/"; target = null; inRoom = true
+                                lines.add("-> room \"${s.name}\"")
+                            } catch (e: Exception) { lines.add("error: ${errText(e)}") }
+                            busy = false
+                        }
+                    }, label = { Text(r.name, maxLines = 1) })
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Admin mode", style = MaterialTheme.typography.labelLarge)
             Switch(checked = admin, enabled = rank >= 1 && target != null, onCheckedChange = { on -> target?.let { t -> adminFor[t.id] = on; if (!on) shell = "cmd"; lines.add("admin mode ${if (on) "ON" else "OFF"} for ${t.name}") } })
@@ -169,7 +331,7 @@ fun TerminalSection(
             }
         }
         Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (if (inRoom) listOf("help", "ls") + pcs.take(4).map { "cd ${it.name}" } else listOf("help", "dir", "whoami", "ipconfig", "tasklist", "hostname", "systeminfo", "cd ..")).forEach { c ->
+            (if (inRoom) listOf("help", "ls", "pwd", "send", "tasks", "devices") + pcs.take(4).map { "cd @${it.name}" } else if (admin) listOf("help", "dir", "whoami", "ipconfig", "tasklist", "hostname", "systeminfo", "exit") else listOf("help", "ls", "pwd", "admin", "cd ..")).forEach { c ->
                 AssistChip(onClick = { run(c) }, label = { Text(c) })
             }
         }
@@ -177,13 +339,13 @@ fun TerminalSection(
             LazyColumn(state = list, contentPadding = PaddingValues(12.dp)) {
                 items(lines) { l ->
                     Text(l, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                        color = if (l.startsWith(">")) MaterialTheme.colorScheme.primary else if (l.startsWith("error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                        color = if (l.startsWith("error")) MaterialTheme.colorScheme.error else if (l.startsWith("[Success]") || l.startsWith("->")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
         if (busy) LoadingRow()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text(if (inRoom) "room> help, ls, cd <PC>" else "${target?.name}> command") }, shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text(if (inRoom) "room> help, ls, get, send, cd @<PC>" else "${target?.name}> command") }, shape = RoundedCornerShape(16.dp))
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick = { run(input.trim()); input = "" }, enabled = !busy && input.isNotBlank()) { Icon(Icons.Filled.PlayArrow, "Run") }
         }
@@ -194,11 +356,13 @@ fun TerminalSection(
 
 @Composable
 fun OpenLinkSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> = listOf(target)) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf("") }
     var path by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     fun open(what: String, label: String) {
         scope.launch {
             busy = true
@@ -209,6 +373,26 @@ fun OpenLinkSection(session: RoomSession, target: DeviceRow, team: List<DeviceRo
             busy = false
         }
     }
+    fun openFromPhone(uri: android.net.Uri) {
+        scope.launch {
+            busy = true
+            val names = team.joinToString { it.name }
+            note = try {
+                team.forEach { d ->
+                    var p = ""
+                    val job = Transfers.start(uri.lastPathSegment?.substringAfterLast('/') ?: "file", "send", d.name, { j ->
+                        p = Api.pushFileToPc(ctx, session, d, uri) { done, of -> j.update(done, of) }
+                    })
+                    job.coJob?.join()
+                    if (job.status != "done") throw ApiException(job.note.ifBlank { "Could not send the file to ${d.name}" }, 500)
+                    Api.exec(session, d.id, "start \"\" \"${cmdQuote(p)}\"") { }
+                }
+                "Sent from this phone and opened on $names"
+            } catch (e: Exception) { errText(e) }
+            busy = false
+        }
+    }
+    if (picking) FileLinkPicker(onDismiss = { picking = false }, onPicked = { uris -> picking = false; uris.firstOrNull()?.let { openFromPhone(it) } })
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Open a web address in the PC's browser", fontWeight = FontWeight.SemiBold)
         OutlinedTextField(url, { url = it.trim() }, singleLine = true, label = { Text("https://…") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
@@ -216,6 +400,12 @@ fun OpenLinkSection(session: RoomSession, target: DeviceRow, team: List<DeviceRo
             onClick = { open(if (url.startsWith("http")) url else "https://$url", "Link") },
             enabled = !busy && url.length > 3, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
         ) { Icon(Icons.Filled.Link, null); Spacer(Modifier.width(8.dp)); Text("Open link") }
+        Spacer(Modifier.height(8.dp))
+        Text("Open a file from this phone", fontWeight = FontWeight.SemiBold)
+        Text("The file is sent to ${if (team.size > 1) "${team.size} PCs" else target.name} first, then opened there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { picking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+            Icon(Icons.Filled.PhoneAndroid, null); Spacer(Modifier.width(8.dp)); Text("Choose a file from this phone")
+        }
         Spacer(Modifier.height(8.dp))
         Text("Open a file, folder or program on the PC", fontWeight = FontWeight.SemiBold)
         OutlinedTextField(path, { path = it }, singleLine = true, label = { Text("C:\\Users\\Me\\Documents\\report.pdf") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))

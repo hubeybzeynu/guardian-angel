@@ -121,6 +121,21 @@ class Store(ctx: Context) {
 
     fun wasNotified(id: String) = p.getBoolean("notified:$id", false)
     /** True only for the first caller for this id, so two pollers can never both notify the same request. */
+    /** Downloaded-files history (newest first), kept on the phone. */
+    @Synchronized fun addDownload(name: String, size: Long, uri: String, mime: String) {
+        val arr = downloads()
+        val o = JSONObject().put("name", name).put("size", size).put("uri", uri).put("mime", mime).put("at", System.currentTimeMillis())
+        val out = org.json.JSONArray().put(o)
+        for (i in 0 until minOf(arr.length(), 299)) out.put(arr.getJSONObject(i))
+        p.edit().putString("downloads", out.toString()).apply()
+    }
+    fun downloads(): org.json.JSONArray = runCatching { org.json.JSONArray(p.getString("downloads", "[]")) }.getOrDefault(org.json.JSONArray())
+    @Synchronized fun removeDownload(at: Long) {
+        val arr = downloads(); val out = org.json.JSONArray()
+        for (i in 0 until arr.length()) if (arr.getJSONObject(i).optLong("at") != at) out.put(arr.getJSONObject(i))
+        p.edit().putString("downloads", out.toString()).apply()
+    }
+
     @Synchronized fun claimNotify(id: String): Boolean {
         if (p.getBoolean("notified:$id", false)) return false
         p.edit().putBoolean("notified:$id", true).commit(); return true

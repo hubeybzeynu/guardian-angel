@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
@@ -126,9 +128,34 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
     var user by remember { mutableStateOf(store.getUser()) }
     var session by remember { mutableStateOf<RoomSession?>(null) }
 
+    var askLogout by remember { mutableStateOf(false) }
+    var loggingOut by remember { mutableStateOf(false) }
     val u = user
     val s = session
     UpdatePrompt()
+    if (askLogout) AlertDialog(
+        onDismissRequest = { askLogout = false },
+        title = { Text("Log out?") },
+        text = { Text("Do you want to log out of FileLink on this phone?") },
+        confirmButton = {
+            TextButton(onClick = {
+                askLogout = false; loggingOut = true
+                scope.launch {
+                    kotlinx.coroutines.delay(700)
+                    leave(session); store.clearBg(); store.setUser(null); session = null; user = null
+                    loggingOut = false
+                }
+            }) { Text("Log out") }
+        },
+        dismissButton = { TextButton(onClick = { askLogout = false }) { Text("Cancel") } },
+    )
+    if (loggingOut) androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
+        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(Modifier.padding(24.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text("Logging out…")
+            }
+        }
+    }
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     // While the app is open, look for join requests every 20 seconds.
     LaunchedEffect(u?.userId, s?.code) {
@@ -141,22 +168,12 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
         s == null -> RoomsScreen(
             user = u, store = store,
             onEnter = { session = it; MainActivity.live = it; store.saveBg(it) },
-            onLogout = {
-                store.clearBg()
-                store.setUser(null)
-                user = null
-            },
+            onLogout = { askLogout = true },
             onTheme = onTheme,
             onUser = { nu -> store.setUser(nu); user = nu },
         )
         else -> {
-            RoomScreen(session = s, user = u, store = store, onTheme = onTheme, onUser = { nu -> store.setUser(nu); user = nu }, onExit = { leave(s); session = null }, onLogout = {
-                leave(s)
-                store.clearBg()
-                store.setUser(null)
-                session = null
-                user = null
-            })
+            RoomScreen(session = s, user = u, store = store, onTheme = onTheme, onUser = { nu -> store.setUser(nu); user = nu }, onExit = { leave(s); session = null }, onLogout = { askLogout = true })
         }
     }
 }

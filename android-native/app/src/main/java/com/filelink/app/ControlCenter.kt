@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -100,7 +101,7 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                         Section.Clipboard -> ClipboardSection(session, target)
                         Section.Audio -> AudioSection(session, target)
                         Section.Apps -> AppsSection(session, target)
-                        Section.Terminal -> TerminalSection(session, target, user, devices, onTarget)
+                        Section.Terminal -> TerminalSection(session, target, user, devices, onTarget, store)
                         Section.OpenLink -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { OpenLinkSection(session, target, team) } }
                         Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target, rank)
                         Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
@@ -152,16 +153,42 @@ fun DeviceBar(target: DeviceRow?, onChoose: () -> Unit) {
 /** Pick more PCs to run the same action on at once (the device chosen at the top is always included). */
 @Composable
 fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<String>, onChange: (Set<String>) -> Unit) {
-    val more = devices.filter { it.online && it.id != target?.id }
+    val more = devices.filter { it.online && it.kind != "web" && it.id != target?.id }
     if (target == null || more.isEmpty()) return
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) {
-        Text("Also run on", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listItems(more) { d ->
-                FilterChip(selected = d.id in picked, onClick = { onChange(if (d.id in picked) picked - d.id else picked + d.id) }, label = { Text(pcTitleOf(d).let { if (userOf(d) != null) "${pcTitleOf(d)} · ${userOf(d)}" else it }, maxLines = 1) })
-            }
+    var open by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(picked) }
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { draft = picked; open = true }) {
+            Icon(Icons.Filled.Devices, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+            Text(if (picked.isEmpty()) "Select devices" else "${picked.size + 1} devices selected")
         }
     }
+    if (open) AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Select devices") },
+        text = {
+            Column {
+                Text("Pick two or more. The action runs on every device you tick.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(true, null, enabled = false); Spacer(Modifier.width(8.dp)); Text("${pcTitleOf(target)} (current)")
+                        }
+                    }
+                    listItems(more) { d ->
+                        val on = d.id in draft
+                        Row(Modifier.fillMaxWidth().clickable { draft = if (on) draft - d.id else draft + d.id }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(on, { draft = if (on) draft - d.id else draft + d.id }); Spacer(Modifier.width(8.dp))
+                            Text(pcTitleOf(d).let { if (userOf(d) != null) "$it · ${userOf(d)}" else it }, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onChange(draft); open = false }) { Text("Select${if (draft.isNotEmpty()) " (${draft.size + 1})" else ""}") } },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -237,6 +264,23 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
     }
 }
 
+private fun psQ(v: String, max: Int) = v.take(max).replace("'", "''")
+
+/** PowerShell command that shows an always-on-top message box (OK, or Yes/No) and prints RESULT:Yes / RESULT:No. */
+private fun msgBoxCommand(title: String, content: String, kind: String, question: Boolean, yesCommand: String): String {
+    val icon = when (kind) { "error" -> 0x10; "warning" -> 0x30; else -> 0x40 }
+    val flags = icon or (if (question) 4 else 0) or 0x10000 or 0x40000
+    val script = """
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class FLMsg { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int MessageBoxW(IntPtr h, string text, string caption, uint type); }'
+${'$'}r = [FLMsg]::MessageBoxW([IntPtr]::Zero, '${psQ(content, 2000)}', '${psQ(title, 120)}', $flags)
+${'$'}ans = if (${'$'}r -eq 6) { 'Yes' } elseif (${'$'}r -eq 7) { 'No' } else { 'OK' }
+${if (question && yesCommand.isNotBlank()) "if (${'$'}ans -eq 'Yes') { Invoke-Expression '${psQ(yesCommand.trim(), 4000)}' }" else ""}
+Write-Output ('RESULT:' + ${'$'}ans)
+"""
+    val b64 = android.util.Base64.encodeToString(script.toByteArray(Charsets.UTF_16LE), android.util.Base64.NO_WRAP)
+    return "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $b64"
+}
+
 @Composable
 private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<DeviceRow>) {
     if (target == null) { NeedDevice(); return }
@@ -244,28 +288,60 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("info") }
+    var question by remember { mutableStateOf(false) }
+    var yesCmd by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
+    var answers by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
+    val who = if (team.size > 1) "${team.size} PCs" else target.name
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!question, { question = false }, label = { Text("Alert (OK)") })
+            FilterChip(question, { question = true }, label = { Text("Question (Yes / No)") })
+        }
         OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        OutlinedTextField(body, { body = it }, label = { Text("Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(body, { body = it }, label = { Text(if (question) "Question" else "Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("info" to "Info", "warning" to "Warning", "error" to "Error").forEach { (k, l) ->
                 FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
             }
         }
+        if (question) OutlinedTextField(yesCmd, { yesCmd = it }, label = { Text("If Yes, run this command (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
         Button(
             enabled = !busy && body.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
             onClick = {
                 scope.launch {
-                    busy = true
-                    note = try {
-                        team.forEach { Api.control(session, it.id, "alert", mapOf("title" to title.ifBlank { "Message" }, "content" to body, "kind" to kind)) }; "Shown on ${if (team.size > 1) "${team.size} PCs" else target.name}"
-                    } catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+                    busy = true; answers = emptyList(); note = null
+                    val t = title.ifBlank { if (question) "Confirmation" else "Message" }
+                    try {
+                        if (question) {
+                            note = "Waiting for the answer on $who…"
+                            val out = mutableListOf<String>()
+                            team.forEach { d ->
+                                val buf = StringBuilder()
+                                Api.exec(session, d.id, msgBoxCommand(t, body, kind, true, yesCmd)) { buf.append(it).append('\n') }
+                                val m = Regex("RESULT:(\\w+)").find(buf.toString())
+                                out.add("${d.name}: ${m?.groupValues?.get(1) ?: "no answer"}")
+                            }
+                            answers = out; note = null
+                        } else {
+                            team.forEach { d ->
+                                try { Api.control(session, d.id, "alert", mapOf("title" to t, "content" to body, "kind" to kind)) }
+                                catch (e: Exception) {
+                                    // The background agent could not show it (other Windows session): show it the direct way.
+                                    if (e is ApiException && e.status == 503) throw e
+                                    Api.exec(session, d.id, msgBoxCommand(t, body, kind, false, "")) { }
+                                }
+                            }
+                            note = "Shown on $who"
+                        }
+                    } catch (e: Exception) { note = errText(e) }
                     busy = false
                 }
             },
-        ) { Icon(Icons.Filled.Send, null); Spacer(Modifier.width(8.dp)); Text("Show on ${if (team.size > 1) "${team.size} PCs" else target.name}") }
+        ) { Icon(if (question) Icons.Filled.HelpOutline else Icons.Filled.Send, null); Spacer(Modifier.width(8.dp)); Text(if (question) "Ask $who" else "Show on $who") }
+        if (busy) LoadingRow()
+        answers.forEach { Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium) }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
 }
@@ -291,6 +367,36 @@ private fun ClipboardSection(session: RoomSession, target: DeviceRow?) {
                 }
             },
         ) { Icon(Icons.Filled.ContentPaste, null); Spacer(Modifier.width(8.dp)); Text("Send to clipboard") }
+        HorizontalDivider()
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        var history by remember { mutableStateOf<List<Pair<Long, String>>?>(null) }
+        fun toPhone(s: String) {
+            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("FileLink", s))
+            note = "Copied to this phone"
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Clipboard history of ${target.name}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            TextButton(enabled = !busy, onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        val a = Api.rpc(session, target.id, "clipboardHistory").optJSONArray("entries") ?: org.json.JSONArray()
+                        history = (0 until a.length()).map { a.getJSONObject(it).let { o -> o.optLong("ts") to o.optString("text") } }
+                        note = null
+                    } catch (e: Exception) { note = if (e is ApiException) e.message else "No connection." }
+                    busy = false
+                }
+            }) { Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Pull") }
+        }
+        if (history?.isEmpty() == true) Text("The PC has not copied anything yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        history?.forEach { (ts, s) ->
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { toPhone(s) }) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(s, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ts)) + " · tap to copy to this phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
 }
