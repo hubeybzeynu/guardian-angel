@@ -1,1 +1,1 @@
-Agent: Check for updates shows a checking animation, then Up to date or Update available with an Update button. Devices: Select all and delete with a confirm showing the count. Plus multi-device select fix, auto update, circle tools in full-screen mouse.
+Audio: Call the PC (talk and listen together, mute, speaker, timer), talk with your own voice, and a Record switch for Listen, Talk and Call that saves WAV files to Downloads. Agent: Check for updates animation. Devices: select all and delete with count.
