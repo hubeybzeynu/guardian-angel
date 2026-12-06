@@ -1,1 +1,1 @@
-Search in files and tasks, plan locks, new loading spinner, Display hub with recording and cloud save, PC info in GB/TB, session checks for sound and typing.
+Select device now groups the users of one PC under its name with an arrow. Several Windows users of one PC can be connected at the same time.

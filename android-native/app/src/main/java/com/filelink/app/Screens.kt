@@ -529,15 +529,40 @@ fun RoomScreen(
                 Text("Only PCs can be controlled. Phones and browsers are not listed.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
                 if (others.isEmpty()) Text("No PC in this room yet. Install FileLink on a PC and join with the room code.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                others.forEach { d ->
-                    ListItem(
-                        headlineContent = { Text(d.name, fontWeight = FontWeight.Medium) },
-                        supportingContent = { Text(if (d.online) "Online" else "Offline") },
-                        leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (d.online) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
-                        trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
-                    )
+                groupPcs(others).forEach { e ->
+                    when (e) {
+                        is PcEntry.Single -> {
+                            val d = e.device
+                            ListItem(
+                                headlineContent = { Text(d.name, fontWeight = FontWeight.Medium) },
+                                supportingContent = { Text(if (d.online) "Online" else "Offline") },
+                                leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (d.online) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
+                            )
+                        }
+                        is PcEntry.Group -> {
+                            var open by remember(e.pc) { mutableStateOf(e.members.any { it.first.id == target?.id }) }
+                            ListItem(
+                                headlineContent = { Text(e.title, fontWeight = FontWeight.Medium) },
+                                supportingContent = { Text("${e.members.size} users · ${e.members.count { it.first.online }} connected") },
+                                leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (e.members.any { it.first.online }) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                trailingContent = { Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, "Users") },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { open = !open },
+                            )
+                            if (open) e.members.forEach { (d, user) ->
+                                ListItem(
+                                    headlineContent = { Text(user) },
+                                    supportingContent = { Text(if (d.online) "Online" else "Offline") },
+                                    trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    modifier = Modifier.padding(start = 28.dp).clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

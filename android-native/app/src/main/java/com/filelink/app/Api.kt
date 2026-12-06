@@ -39,6 +39,7 @@ data class DeviceRow(
     val online: Boolean,
     val kind: String,
     val version: String,
+    val osInfo: String = "",
 )
 
 data class FolderRow(val name: String, val path: String)
@@ -297,7 +298,7 @@ object Api {
             val d = a.getJSONObject(it)
             DeviceRow(
                 d.getString("id"), clean(d, "name").ifBlank { "Device" }, clean(d, "platform"),
-                d.optBoolean("online"), clean(d, "clientKind"), clean(d, "agentVersion"),
+                d.optBoolean("online"), clean(d, "clientKind"), clean(d, "agentVersion"), clean(d, "osInfo"),
             )
         }
     }
