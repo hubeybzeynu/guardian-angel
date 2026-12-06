@@ -1,1 +1,1 @@
-{"versionCode":115,"versionName":"2.8.2","sha256":"38f2f0a84d2278e27be7602f4bd19425b4a339142d44d6a14530295453b30ad3","notes":"Blue loading spinners and a splash screen like the website, full-size app logo, sections load from the database when opened, schedule shut down or restart at a time with a countdown box on every screen, and Highlight draws a blue selection box."}
+{"versionCode":116,"versionName":"2.8.3","sha256":"dc70d22970d69770d636e771a63209328f1752d6bed19726d67226fb848a2a35","notes":"The app icon is back to the original logo. Everything else from 2.8.2 stays."}
