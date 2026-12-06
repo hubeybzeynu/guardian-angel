@@ -194,7 +194,7 @@ fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<Strin
 }
 
 @Composable
-private fun NeedDevice() {
+internal fun NeedDevice() {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Text("Choose a device first (the computer button at the top).", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
