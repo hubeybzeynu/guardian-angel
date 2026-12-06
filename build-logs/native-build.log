@@ -9,48 +9,48 @@ Daemon will be stopped at the end of the build
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:mergeReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
+> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:javaPreCompileRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:mergeReleaseNativeLibs
 > Task :app:processReleaseManifestForPackage
-> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseNativeLibs
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
 > Task :app:extractReleaseNativeSymbolTables
+> Task :app:checkReleaseDuplicateClasses
 > Task :app:processReleaseResources
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeReleaseStartupProfile
-> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
+> Task :app:mergeReleaseArtProfile
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:collectReleaseDependencies
+> Task :app:optimizeReleaseResources
 > Task :app:sdkReleaseDependencyData
 > Task :app:writeReleaseAppMetadata
-> Task :app:optimizeReleaseResources
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:mergeExtDexRelease
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ConnectorsManager.kt:353:71 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:32:64 'val Icons.Filled.Chat: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Chat.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:89:82 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:223:50 'val Icons.Filled.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Logout.
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:336:45 'val Icons.Filled.HelpOutline: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.HelpOutline.
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:336:75 'val Icons.Filled.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send.
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:432:43 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:225:50 'val Icons.Filled.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Logout.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:360:45 'val Icons.Filled.HelpOutline: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.HelpOutline.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:360:75 'val Icons.Filled.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/ControlCenter.kt:456:43 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Extras.kt:419:84 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Picker.kt:69:51 'class Thumbnails : Any, BaseColumns' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Picker.kt:69:62 'static fun getThumbnail(p0: ContentResolver!, p1: Long, p2: Int, p3: BitmapFactory.Options!): Bitmap!' is deprecated. Deprecated in Java.
@@ -97,7 +97,7 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796571880698.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796572335578.json
 
-BUILD SUCCESSFUL in 1m 54s
+BUILD SUCCESSFUL in 2m 5s
 47 actionable tasks: 47 executed
