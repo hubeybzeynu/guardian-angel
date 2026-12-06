@@ -202,6 +202,18 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         act { Api.control(session, t.id, "keyboardShortcut", mapOf("keys" to keys)) }
     }
 
+    var openLinkSheet by remember { mutableStateOf(false) }
+    if (openLinkSheet && target != null) androidx.compose.ui.window.Dialog(onDismissRequest = { openLinkSheet = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 560.dp)) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Open file / link", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    IconButton(onClick = { openLinkSheet = false }) { Icon(Icons.Filled.Close, "Close") }
+                }
+                OpenLinkSection(session, target, listOf(target))
+            }
+        }
+    }
     if (full && target != null) RemoteFullScreen(
         frame = if (live) frame else null, screen = screen, live = live, busy = busy, note = note,
         onLive = { live = it }, onClose = { full = false },
@@ -213,6 +225,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         onScroll = { amount, x, y -> scrollBy(amount, x to y) },
         onKey = { key(it) },
         onType = { text -> act { Api.control(session, target.id, "keyboardType", mapOf("text" to text, "enter" to false)) } },
+        onOpenLink = { openLinkSheet = true },
         pcName = target.name,
         onExec = { cmd, line -> Api.exec(session, target.id, cmd, line) },
     )

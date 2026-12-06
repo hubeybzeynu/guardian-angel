@@ -147,6 +147,16 @@ fun SettingsScreen(
                         Row3(Icons.Filled.Power, "Connectors", "Links for AI assistants") { page = "connectors" }
                     }
                     Group {
+                        var autoUp by remember { mutableStateOf(Updater.auto()) }
+                        ListItem(
+                            headlineContent = { Text("Update automatically") },
+                            supportingContent = { Text("Download new versions and open the installer") },
+                            leadingContent = { Icon(Icons.Filled.SystemUpdate, null) },
+                            trailingContent = { Switch(autoUp, { autoUp = it; Updater.setAuto(it) }) },
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        )
+                    }
+                    Group {
                         Row3(Icons.Filled.DarkMode, "Appearance", when (store.theme()) { "dark" -> "Dark"; "light" -> "Light"; else -> "Follow the phone" }) { page = "appearance" }
                     }
                     Group {

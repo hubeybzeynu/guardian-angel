@@ -1,1 +1,1 @@
-Locked sections now list what they include and have an Upgrade button that opens Plans. The Schedule card shows the same for Extended. Plus the bigger blue notification icon and offline failure reasons.
+Select more devices works in Power, Message and Open file/link (offline ones shown), and the header shows the number of devices. Auto update: new versions download and open the installer by themselves (switch in Settings). Full-screen mouse: tools open as a list of circles, Open file / link is inside, and it works in landscape.

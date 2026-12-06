@@ -6,6 +6,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,6 +99,7 @@ fun RemoteFullScreen(
     onType: (String) -> Unit = {},
     pcName: String = "PC",
     onExec: suspend (String, (String) -> Unit) -> String = { _, _ -> "" },
+    onOpenLink: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var typing by remember { mutableStateOf(false) }
@@ -203,9 +206,11 @@ fun RemoteFullScreen(
                     Switch(checked = live, onCheckedChange = onLive)
                     Spacer(Modifier.width(8.dp))
                 }
+                val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                @Composable fun ScreenPart(screenMod: Modifier) {
                 // The screen
                 Box(
-                    Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF0B0B0B))
+                    screenMod.clip(RoundedCornerShape(12.dp)).background(Color(0xFF0B0B0B))
                         .onSizeChanged { box = it }
                         .pointerInput(Unit) {
                             trackpad(
@@ -270,38 +275,37 @@ fun RemoteFullScreen(
                         FloatingActionButton(onClick = { menu = !menu }, shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary) {
                             Icon(if (menu) Icons.Filled.Close else pen.icon, "Edit tools")
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            Pen.values().forEach { p ->
-                                DropdownMenuItem(
-                                    text = { Text(if (p == pen) "${p.label} ✓" else p.label) },
-                                    leadingIcon = { Icon(p.icon, null) },
-                                    onClick = { pen = p; menu = false },
-                                )
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(text = { Text(if (typing) "Keyboard ✓ (back to mouse)" else "Keyboard") }, leadingIcon = { Icon(Icons.Filled.Keyboard, null) },
-                                onClick = { menu = false; typing = !typing; term = false })
-                            DropdownMenuItem(text = { Text(if (term) "Terminal ✓ (back to mouse)" else "Terminal (admin)") }, leadingIcon = { Icon(Icons.Filled.Terminal, null) },
-                                onClick = { menu = false; term = !term; typing = false })
-                            DropdownMenuItem(text = { Text("Scroll up") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) },
-                                onClick = { val a = px(cursor); onScroll(360, a.first, a.second) })
-                            DropdownMenuItem(text = { Text("Scroll down") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) },
-                                onClick = { val a = px(cursor); onScroll(-360, a.first, a.second) })
-                            DropdownMenuItem(text = { Text("Select all (Ctrl+A)") }, leadingIcon = { Icon(Icons.Filled.SelectAll, null) },
-                                onClick = { menu = false; onKey("ctrl+a") })
-                            DropdownMenuItem(text = { Text("Copy (Ctrl+C)") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
-                                onClick = { menu = false; onKey("ctrl+c") })
-                            DropdownMenuItem(text = { Text("Paste (Ctrl+V)") }, leadingIcon = { Icon(Icons.Filled.ContentPaste, null) },
-                                onClick = { menu = false; onKey("ctrl+v") })
-                            DropdownMenuItem(text = { Text("Enter") }, leadingIcon = { Icon(Icons.Filled.KeyboardReturn, null) },
-                                onClick = { menu = false; onKey("enter") })
-                            DropdownMenuItem(text = { Text("Esc") }, leadingIcon = { Icon(Icons.Filled.Cancel, null) },
-                                onClick = { menu = false; onKey("esc") })
-                        }
                     }
+                    if (menu) {
+                        Column(
+                            Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 86.dp).heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            @Composable fun Dot(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean = false, act: () -> Unit) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Surface(shape = RoundedCornerShape(50), color = Color(0xCC1C1C1E)) { Text(label, Modifier.padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                                    Surface(onClick = act, shape = CircleShape, color = if (on) Color(0xFF2982F3) else Color(0xFF2C2C2E), modifier = Modifier.size(46.dp)) {
+                                        Box(contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White) }
+                                    }
+                                }
+                            }
+                            Pen.values().forEach { p -> Dot(p.icon, p.label, p == pen) { pen = p; menu = false } }
+                            Dot(Icons.Filled.Keyboard, "Keyboard", typing) { menu = false; typing = !typing; term = false }
+                            Dot(Icons.Filled.Terminal, "Terminal (admin)", term) { menu = false; term = !term; typing = false }
+                            Dot(Icons.Filled.OpenInBrowser, "Open file / link") { menu = false; onOpenLink() }
+                            Dot(Icons.Filled.KeyboardArrowUp, "Scroll up") { val a = px(cursor); onScroll(360, a.first, a.second) }
+                            Dot(Icons.Filled.KeyboardArrowDown, "Scroll down") { val a = px(cursor); onScroll(-360, a.first, a.second) }
+                            Dot(Icons.Filled.SelectAll, "Select all") { menu = false; onKey("ctrl+a") }
+                            Dot(Icons.Filled.ContentCopy, "Copy") { menu = false; onKey("ctrl+c") }
+                            Dot(Icons.Filled.ContentPaste, "Paste") { menu = false; onKey("ctrl+v") }
+                            Dot(Icons.Filled.KeyboardReturn, "Enter") { menu = false; onKey("enter") }
+                            Dot(Icons.Filled.Cancel, "Esc") { menu = false; onKey("esc") }
+                        }
                 }
+                }
+                @Composable fun BoardPart(boardMod: Modifier) {
                 // Mouse board: pad on top, scroll strip and buttons underneath
-                Column(Modifier.fillMaxWidth().height(if (term) 300.dp else 230.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(boardMod.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                   if (term) {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C0C0E))) {
@@ -403,6 +407,14 @@ fun RemoteFullScreen(
                         ) { Text("Right", color = Color.White) }
                     }
                   }
+                }
+                }
+                if (landscape) Row(Modifier.fillMaxSize()) {
+                    ScreenPart(Modifier.weight(1f).fillMaxHeight())
+                    BoardPart(Modifier.width(300.dp).fillMaxHeight())
+                } else {
+                    ScreenPart(Modifier.weight(1f).fillMaxWidth())
+                    BoardPart(Modifier.fillMaxWidth().height(if (term) 300.dp else 230.dp))
                 }
             }
         }

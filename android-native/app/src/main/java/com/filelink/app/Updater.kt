@@ -40,6 +40,9 @@ object Updater {
         i == "com.android.vending"
     }.getOrDefault(false)
 
+    fun auto(): Boolean = Api.store?.getString("autoUpdate") != "0"
+    fun setAuto(on: Boolean) { Api.store?.putString("autoUpdate", if (on) "1" else "0") }
+
     suspend fun check(ctx: Context): Info? = withContext(Dispatchers.IO) {
         val c = URL("$BASE/version.json?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
         try {
@@ -112,7 +115,22 @@ fun UpdatePrompt(force: Int = 0) {
     var progress by remember { mutableStateOf<Float?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var dismissed by remember { mutableStateOf(false) }
-    LaunchedEffect(force) { if (!Updater.fromPlay(ctx)) info = Updater.check(ctx) }
+    var autoOn by remember { mutableStateOf(Updater.auto()) }
+    LaunchedEffect(force) {
+        if (Updater.fromPlay(ctx)) return@LaunchedEffect
+        val found = Updater.check(ctx) ?: return@LaunchedEffect
+        info = found
+        if (Updater.auto()) {
+            // Auto update: download quietly, then open the installer; Android only asks you to tap Install.
+            try {
+                progress = 0f
+                val f = Updater.download(ctx, found) { progress = it }
+                progress = null
+                if (Updater.sameKey(ctx, f)) { Updater.install(ctx, f)?.let { message = it }; if (message == null) dismissed = true }
+                else message = "This build is signed with a different key, so Android cannot update in place. Uninstall FileLink once, then install it; later updates will keep your data."
+            } catch (e: Exception) { progress = null; message = e.message ?: "Update failed" }
+        }
+    }
     val i = info
     if (i != null && !dismissed) AlertDialog(
         onDismissRequest = { if (progress == null) dismissed = true },
@@ -121,6 +139,9 @@ fun UpdatePrompt(force: Int = 0) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("FileLink ${i.name} is ready. It installs over this version, so your rooms, devices and sign-in stay.")
                 if (i.notes.isNotBlank()) Text(i.notes, style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Switch(autoOn, { autoOn = it; Updater.setAuto(it) }); Spacer(Modifier.width(10.dp)); Text("Update automatically", style = MaterialTheme.typography.bodyMedium)
+                }
                 progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }

@@ -90,7 +90,7 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(10.dp))
                     Text(sec.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    AssistChip(onClick = onChoose, label = { Text(target?.name ?: "Choose device", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
+                    AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Choose device", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
                 }
                 Box(Modifier.weight(1f)) {
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
@@ -153,14 +153,14 @@ fun DeviceBar(target: DeviceRow?, onChoose: () -> Unit) {
 /** Pick more PCs to run the same action on at once (the device chosen at the top is always included). */
 @Composable
 fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<String>, onChange: (Set<String>) -> Unit) {
-    val more = devices.filter { it.online && it.kind != "web" && it.id != target?.id }
-    if (target == null || more.isEmpty()) return
+    val more = devices.filter { it.kind != "web" && it.id != target?.id }.sortedByDescending { it.online }
+    if (target == null) return
     var open by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(picked) }
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { draft = picked; open = true }) {
             Icon(Icons.Filled.Devices, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-            Text(if (picked.isEmpty()) "Select devices" else "${picked.size + 1} devices selected")
+            Text(if (picked.isEmpty()) "Select more devices" else "${picked.size + 1} devices selected")
         }
     }
     if (open) AlertDialog(
@@ -176,11 +176,13 @@ fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<Strin
                             Checkbox(true, null, enabled = false); Spacer(Modifier.width(8.dp)); Text("${pcTitleOf(target)} (current)")
                         }
                     }
+                    if (more.isEmpty()) item { Text("No other devices in this room yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     listItems(more) { d ->
                         val on = d.id in draft
-                        Row(Modifier.fillMaxWidth().clickable { draft = if (on) draft - d.id else draft + d.id }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(on, { draft = if (on) draft - d.id else draft + d.id }); Spacer(Modifier.width(8.dp))
-                            Text(pcTitleOf(d).let { if (userOf(d) != null) "$it · ${userOf(d)}" else it }, maxLines = 1)
+                        Row(Modifier.fillMaxWidth().clickable(enabled = d.online) { draft = if (on) draft - d.id else draft + d.id }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(on, { draft = if (on) draft - d.id else draft + d.id }, enabled = d.online); Spacer(Modifier.width(8.dp))
+                            Text(pcTitleOf(d).let { if (userOf(d) != null) "$it · ${userOf(d)}" else it } + if (d.online) "" else "  (offline)", maxLines = 1,
+                                color = if (d.online) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
