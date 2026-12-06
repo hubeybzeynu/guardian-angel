@@ -54,45 +54,49 @@ fun FileLinkLogo(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Opening screen: the logo grows in, the name fades up, then the app continues. */
+/** Opening screen, like the website's: the logo with a soft pulsing glow, the name, and a pinging dot beside "PC TO PC TRANSFER". */
 @Composable
 fun SplashScreen(onDone: () -> Unit) {
-    val scale = remember { Animatable(0.6f) }
+    val scale = remember { Animatable(0.7f) }
     val fade = remember { Animatable(0f) }
-    val text = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 180f))
-    }
-    LaunchedEffect(Unit) { fade.animateTo(1f, tween(350)) }
-    LaunchedEffect(Unit) {
-        delay(300); text.animateTo(1f, tween(450))
-        delay(650); onDone()
-    }
-    Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            FileLinkLogo(112.dp, Modifier.scale(scale.value).alpha(fade.value))
-            Spacer(Modifier.height(22.dp))
-            Text(
-                "FILELINK", modifier = Modifier.alpha(text.value),
-                color = Color(0xFF2982F3), fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 8.sp,
-            )
+    LaunchedEffect(Unit) { scale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 200f)) }
+    LaunchedEffect(Unit) { fade.animateTo(1f, tween(400)) }
+    LaunchedEffect(Unit) { delay(2400); onDone() }
+    val inf = rememberInfiniteTransition(label = "splash")
+    val glow by inf.animateFloat(0.25f, 0.6f, infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
+    val ping by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "ping")
+    val blue = Color(0xFF2982F3)
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(fade.value)) {
+            Box(contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(180.dp)) {
+                    drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = glow), Color.Transparent)))
+                }
+                FileLinkLogo(96.dp, Modifier.scale(scale.value))
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("FileLink", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold, fontSize = 26.sp)
             Spacer(Modifier.height(8.dp))
-            Text(
-                "Your files and PCs, in one private room",
-                modifier = Modifier.alpha(text.value),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(blue.copy(alpha = 0.6f * (1f - ping)), radius = size.minDimension / 2 * (0.5f + ping * 0.5f))
+                        drawCircle(blue, radius = size.minDimension * 0.18f)
+                    }
+                }
+                Spacer(Modifier.width(7.dp))
+                Text("PC TO PC TRANSFER", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 2.sp)
+            }
         }
     }
 }
 
-/** The loading spinner: one warm-orange arc turning on its own, like Claude's. */
+/** The loading spinner: one blue arc turning on its own, the same blue as the website. */
 @Composable
 fun ClaudeSpinner(
     modifier: Modifier = Modifier,
     strokeWidth: androidx.compose.ui.unit.Dp = 3.dp,
-    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFFC15F3C),
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF2982F3),
 ) {
     val t = rememberInfiniteTransition(label = "spin")
     val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
@@ -113,4 +117,25 @@ fun LoadingRow() {
     Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
         ClaudeSpinner(Modifier.size(28.dp), strokeWidth = 3.dp)
     }
+}
+
+/**
+ * Opens a section the way the website does: a blue spinner while the account is read from the database again
+ * (so the plan and name are current), then the section. Shows the section anyway if the phone is offline.
+ */
+@Composable
+fun LoadGate(user: User, onUser: (User) -> Unit, key: Any?, content: @Composable () -> Unit) {
+    var ready by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        val started = System.currentTimeMillis()
+        runCatching {
+            val j = Api.call("userMe", user = user, readTimeoutMs = 12_000)
+            val tier = j.optString("tierLabel", "")
+            if (tier.isNotBlank() && tier != user.tierLabel) onUser(user.copy(tierLabel = tier))
+        }
+        val left = 350 - (System.currentTimeMillis() - started)
+        if (left > 0) delay(left)
+        ready = true
+    }
+    if (ready) content() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
 }

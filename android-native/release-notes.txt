@@ -1,1 +1,1 @@
-Select device now groups the users of one PC under its name with an arrow. Several Windows users of one PC can be connected at the same time.
+Blue loading spinners and a splash screen like the website, full-size app logo, sections load from the database when opened, schedule shut down or restart at a time with a countdown box on every screen, and Highlight draws a blue selection box.

@@ -91,7 +91,7 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
                         Section.Screen -> ControlTab(session, store, target, PanelMode.Cursor)
                         Section.Keyboard -> ControlTab(session, store, target, PanelMode.Keyboard)
-                        Section.Power -> PowerSection(session, target)
+                        Section.Power -> PowerSection(session, target, rank)
                         Section.Message -> MessageSection(session, target)
                         Section.Clipboard -> ClipboardSection(session, target)
                         Section.Audio -> AudioSection(session, target)
@@ -153,7 +153,7 @@ private fun NeedDevice() {
 }
 
 @Composable
-private fun PowerSection(session: RoomSession, target: DeviceRow?) {
+private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int) {
     if (target == null) { NeedDevice(); return }
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
@@ -182,6 +182,8 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?) {
         OutlinedButton(onClick = { send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
         }
+        if (rank >= 2) SchedulePowerCard(session, target) { note = it }
+        else Text("Scheduling a shut down or restart is part of Extended.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
     confirm?.let { (cmd, label, _) ->

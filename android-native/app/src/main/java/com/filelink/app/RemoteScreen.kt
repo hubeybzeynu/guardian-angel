@@ -134,9 +134,15 @@ fun RemoteFullScreen(
         val t = trail
         trail = emptyList()
         if (t.size >= 2) {
-            val step = t.size / 120 + 1
-            val picked = t.filterIndexed { i, _ -> i % step == 0 || i == t.lastIndex }
-            onPath(picked.map { px(it) })
+            if (penNow == Pen.Highlight) {
+                // A selection box: drag from the corner where the finger went down to the corner where it was lifted.
+                val a = t.first(); val b = t.last()
+                onPath((0..10).map { i -> px(Offset(a.x + (b.x - a.x) * i / 10f, a.y + (b.y - a.y) * i / 10f)) })
+            } else {
+                val step = t.size / 120 + 1
+                val picked = t.filterIndexed { i, _ -> i % step == 0 || i == t.lastIndex }
+                onPath(picked.map { px(it) })
+            }
         }
     }
     fun tryZoom(z: Float, p: Offset) {
@@ -186,7 +192,14 @@ fun RemoteFullScreen(
                             if (live) ClaudeSpinner() else Text("Live view is off", color = Color(0xFF8A8A8A))
                         }
                         Canvas(Modifier.matchParentSize()) {
-                            if (trail.size > 1) {
+                            if (trail.size > 1 && pen == Pen.Highlight) {
+                                // Blue selection box that widens as the finger moves
+                                val a = trail.first(); val b = trail.last()
+                                val tl = Offset(minOf(a.x, b.x) * size.width, minOf(a.y, b.y) * size.height)
+                                val sz = androidx.compose.ui.geometry.Size(kotlin.math.abs(b.x - a.x) * size.width, kotlin.math.abs(b.y - a.y) * size.height)
+                                drawRect(Color(0x332982F3), tl, sz)
+                                drawRect(Color(0xFF2982F3), tl, sz, style = Stroke(width = 2f / zoom))
+                            } else if (trail.size > 1) {
                                 val path = Path().apply {
                                     moveTo(trail.first().x * size.width, trail.first().y * size.height)
                                     trail.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }

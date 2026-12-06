@@ -159,10 +159,10 @@ fun SettingsScreen(
                         Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
                     }
                 }
-                "profile" -> ProfilePage(user, onUser, onLogout)
-                "plans" -> PlansPage(user, onUser)
-                "rooms" -> RoomsManagePage(user, rooms, onRoomsChanged)
-                "connectors" -> ConnectorsPage(user)
+                "profile" -> LoadGate(user, onUser, "profile") { ProfilePage(user, onUser, onLogout) }
+                "plans" -> LoadGate(user, onUser, "plans") { PlansPage(user, onUser) }
+                "rooms" -> LoadGate(user, onUser, "rooms") { RoomsManagePage(user, rooms, onRoomsChanged) }
+                "connectors" -> LoadGate(user, onUser, "connectors") { ConnectorsPage(user) }
                 "appearance" -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var cur by remember { mutableStateOf(store.theme()) }
                     listOf("system" to "Follow the phone", "dark" to "Dark", "light" to "Light").forEach { (k, label) ->

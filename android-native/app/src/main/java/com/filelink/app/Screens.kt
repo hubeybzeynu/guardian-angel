@@ -126,7 +126,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(26.dp),
         ) {
-            if (busy) ClaudeSpinner(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            if (busy) ClaudeSpinner(Modifier.size(22.dp), strokeWidth = 2.5.dp)
             else Text(if (creating) "Create account" else "Log in", fontWeight = FontWeight.SemiBold)
         }
         TextButton(onClick = { creating = !creating; error = null }) {
@@ -385,6 +385,7 @@ fun RoomScreen(
     var chooser by remember { mutableStateOf(false) }
     var overlay by remember { mutableStateOf<String?>(null) } // "devices" or "settings[:page]"
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    PowerWatch(session)
 
     fun loadDevices() {
         scope.launch {
@@ -494,7 +495,7 @@ fun RoomScreen(
                     Tab.Files -> FilesTab(session, user, store, target)
                     Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
                     Tab.Ai -> AiTab(session, user, target) { chooser = true }
-                    Tab.Control -> ControlCenter(session, user, store, target, onChoose = { chooser = true })
+                    Tab.Control -> LoadGate(user, onUser, "control") { ControlCenter(session, user, store, target, onChoose = { chooser = true }) }
                 }
             }
         }
