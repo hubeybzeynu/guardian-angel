@@ -966,11 +966,23 @@ fun DevicesTab(
     var delete by remember { mutableStateOf<DeviceRow?>(null) }
     var newName by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    val picked = remember { mutableStateListOf<String>() }
+    var confirmBulk by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    val removable = devices.filter { it.id != session.deviceId }
     Column(Modifier.fillMaxSize()) {
         OfflineBanner(offline)
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${devices.count { it.online }} online · ${devices.size} total", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh") }
+            Text(if (selecting) "${picked.size} selected" else "${devices.count { it.online }} online · ${devices.size} total", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (selecting) {
+                TextButton(onClick = { if (picked.size == removable.size) picked.clear() else { picked.clear(); picked.addAll(removable.map { it.id }) } }) { Text(if (picked.size == removable.size && removable.isNotEmpty()) "Clear" else "Select all") }
+                TextButton(enabled = picked.isNotEmpty(), onClick = { confirmBulk = true }) { Text("Delete (${picked.size})", color = if (picked.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }
+                IconButton(onClick = { selecting = false; picked.clear() }) { Icon(Icons.Filled.Close, "Done selecting") }
+            } else {
+                TextButton(onClick = { selecting = true }) { Text("Select") }
+                IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "Refresh") }
+            }
         }
         if (loading && devices.isEmpty()) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
         note?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
@@ -978,11 +990,12 @@ fun DevicesTab(
             items(devices) { d ->
                 val mine = d.id == session.deviceId
                 Card(
-                    onClick = { if (!mine && d.kind != "web") onPick(d) },
+                    onClick = { if (selecting) { if (!mine) { if (d.id in picked) picked.remove(d.id) else picked.add(d.id) } } else if (!mine && d.kind != "web") onPick(d) },
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (selecting) Checkbox(d.id in picked, { if (it) picked.add(d.id) else picked.remove(d.id) }, enabled = !mine)
                         Icon(if (d.kind == "web") Icons.Filled.PhoneAndroid else Icons.Filled.Computer, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
@@ -1025,6 +1038,29 @@ fun DevicesTab(
             dismissButton = { TextButton(onClick = { rename = null }) { Text("Cancel") } },
         )
     }
+    if (confirmBulk) {
+        val n = picked.size
+        AlertDialog(
+            onDismissRequest = { confirmBulk = false },
+            title = { Text("Delete $n device${if (n == 1) "" else "s"}?") },
+            text = { Text("Are you sure you want to remove $n device${if (n == 1) "" else "s"} from this room? A PC can join again with the room code.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmBulk = false; removing = true
+                    val ids = picked.toList()
+                    scope.launch {
+                        var ok = 0; var bad: String? = null
+                        ids.forEach { id -> try { Api.deleteDevice(session, id); ok++ } catch (e: Exception) { bad = msg(e) } }
+                        removing = false; picked.clear(); selecting = false; onRefresh()
+                        note = "$ok device${if (ok == 1) "" else "s"} removed" + (bad?.let { ". $it" } ?: "")
+                    }
+                }) { Text("Delete $n", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmBulk = false }) { Text("Cancel") } },
+        )
+    }
+    if (removing) AlertDialog(onDismissRequest = {}, confirmButton = {}, title = { Text("Removing…") },
+        text = { Row(verticalAlignment = Alignment.CenterVertically) { ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text("Please wait") } })
     delete?.let { d ->
         AlertDialog(
             onDismissRequest = { delete = null },
