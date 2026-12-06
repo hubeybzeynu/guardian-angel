@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -747,19 +749,89 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
 
 // ───────────────────────── Agent ─────────────────────────
 
+private suspend fun latestAgentVersion(): String? = withContext(Dispatchers.IO) {
+    for (base in listOf("https://filelinkhub1.vercel.app", "https://filelinkpro1.lovable.app")) {
+        try {
+            val c = java.net.URL("$base/cli/manifest.json?t=${System.currentTimeMillis()}").openConnection() as java.net.HttpURLConnection
+            c.connectTimeout = 8000; c.readTimeout = 8000
+            if (c.responseCode == 200) return@withContext JSONObject(c.inputStream.bufferedReader().readText()).optString("version").ifBlank { null }
+        } catch (_: Exception) { }
+    }
+    null
+}
+
+private fun versionBehind(have: String, latest: String): Boolean {
+    fun p(v: String) = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(v)?.groupValues?.drop(1)?.map { it.toInt() } ?: listOf(0, 0, 0)
+    val a = p(have); val b = p(latest)
+    for (k in 0..2) if (a[k] != b[k]) return a[k] < b[k]
+    return false
+}
+
 @Composable
 fun AgentSection(session: RoomSession, target: DeviceRow) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, String>?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // Update check: null = not started, "checking" with a step text, then "latest" or "available", then "updating".
+    var phase by remember { mutableStateOf<String?>(null) }
+    var step by remember { mutableStateOf("") }
+    var latest by remember { mutableStateOf<String?>(null) }
     fun send(cmd: String, ok: String) {
         scope.launch { busy = true; note = try { Api.control(session, target.id, cmd); ok } catch (e: Exception) { errText(e) }; busy = false }
     }
+    fun check() {
+        scope.launch {
+            phase = "checking"; note = null
+            step = "Checking the version on ${target.name}…"; delay(1100)
+            step = "Looking for a new update…"
+            val l = latestAgentVersion(); delay(900)
+            latest = l
+            phase = when {
+                l == null -> { note = "Could not reach the update server. Try again."; null }
+                target.version.isBlank() -> "available"
+                versionBehind(target.version, l) -> "available"
+                else -> "latest"
+            }
+        }
+    }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("FileLink on ${target.name}" + if (target.version.isNotBlank()) " · v${target.version}" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilledTonalButton(onClick = { send("updateAgent", "Update requested. It restarts when it is done.") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
-            Icon(Icons.Filled.SystemUpdate, null); Spacer(Modifier.width(12.dp)); Text("Update FileLink", Modifier.weight(1f))
+        when (phase) {
+            "checking" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ClaudeSpinner(Modifier.size(32.dp)); Spacer(Modifier.width(16.dp)); Text(step, fontWeight = FontWeight.Medium)
+                }
+            }
+            "latest" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp))
+                    Column { Text("Up to date", fontWeight = FontWeight.SemiBold); Text("v${target.version} is the latest version.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            "available" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp))
+                        Column { Text("Update available", fontWeight = FontWeight.SemiBold); Text("${if (target.version.isBlank()) "Current version unknown" else "v${target.version}"} → v$latest", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    Button(onClick = {
+                        phase = "updating"
+                        scope.launch {
+                            note = try { Api.control(session, target.id, "updateAgent"); "Updating to v$latest. FileLink restarts on ${target.name} when it is done." } catch (e: Exception) { errText(e) }
+                            delay(1500); phase = null
+                        }
+                    }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Update to v$latest") }
+                }
+            }
+            "updating" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ClaudeSpinner(Modifier.size(32.dp)); Spacer(Modifier.width(16.dp)); Text("Sending the update to ${target.name}…", fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        FilledTonalButton(onClick = { check() }, enabled = !busy && phase != "checking" && phase != "updating", modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+            Icon(Icons.Filled.SystemUpdate, null); Spacer(Modifier.width(12.dp)); Text("Check for updates", Modifier.weight(1f))
         }
         FilledTonalButton(onClick = { send("restartAgent", "Restarting FileLink on ${target.name}") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(12.dp)); Text("Restart FileLink", Modifier.weight(1f))
