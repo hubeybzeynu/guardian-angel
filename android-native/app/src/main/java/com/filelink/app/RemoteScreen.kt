@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,9 +95,42 @@ fun RemoteFullScreen(
     onScroll: (Int, Int, Int) -> Unit,
     onKey: (String) -> Unit,
     onType: (String) -> Unit = {},
+    pcName: String = "PC",
+    onExec: suspend (String, (String) -> Unit) -> String = { _, _ -> "" },
 ) {
     val scope = rememberCoroutineScope()
     var typing by remember { mutableStateOf(false) }
+    var term by remember { mutableStateOf(false) }          // terminal mode: admin shell on this PC
+    var termIn by remember { mutableStateOf("") }
+    var termBusy by remember { mutableStateOf(false) }
+    var termCwd by remember { mutableStateOf("") }
+    val termLines = remember { mutableStateListOf("Admin terminal on $pcName. Type a command and press send.") }
+    val termList = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(termLines.size) { if (termLines.isNotEmpty()) termList.animateScrollToItem(termLines.size - 1) }
+    fun runTerm(raw: String) {
+        val c = raw.trim(); if (c.isEmpty() || termBusy) return
+        termLines.add("${if (termCwd.isBlank()) pcName else termCwd}# $c")
+        if (c.lowercase() == "clear" || c.lowercase() == "cls") { termLines.clear(); return }
+        termBusy = true
+        scope.launch {
+            val pre = if (termCwd.isBlank()) "" else "cd /d \"$termCwd\" 2>nul && "
+            val isCd = c.lowercase().startsWith("cd ") || c.lowercase() == "cd" || Regex("^[a-zA-Z]:$").matches(c)
+            val full = if (isCd) "$pre$c && cd" else "$pre$c"
+            val got = mutableListOf<String>()
+            try {
+                onExec(full) { l -> l.split("\n").forEach { s -> got.add(s.trimEnd()); if (!isCd) termLines.add(s.trimEnd()) } }
+                if (isCd) {
+                    val last = got.lastOrNull { it.isNotBlank() }
+                    if (last != null && Regex("^[a-zA-Z]:\\\\.*").containsMatchIn(last)) termCwd = last else got.forEach { termLines.add(it) }
+                } else if (termCwd.isBlank()) {
+                    // learn the starting folder once
+                    val acc = mutableListOf<String>(); onExec("cd") { l -> acc.add(l.trim()) }
+                    acc.lastOrNull { it.isNotBlank() }?.let { termCwd = it }
+                }
+            } catch (e: Exception) { termLines.add("error: " + (e.message ?: "failed")) }
+            termBusy = false
+        }
+    }
     var typed by remember { mutableStateOf("") }
     var cursor by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -246,7 +280,9 @@ fun RemoteFullScreen(
                             }
                             HorizontalDivider()
                             DropdownMenuItem(text = { Text(if (typing) "Keyboard ✓ (back to mouse)" else "Keyboard") }, leadingIcon = { Icon(Icons.Filled.Keyboard, null) },
-                                onClick = { menu = false; typing = !typing })
+                                onClick = { menu = false; typing = !typing; term = false })
+                            DropdownMenuItem(text = { Text(if (term) "Terminal ✓ (back to mouse)" else "Terminal (admin)") }, leadingIcon = { Icon(Icons.Filled.Terminal, null) },
+                                onClick = { menu = false; term = !term; typing = false })
                             DropdownMenuItem(text = { Text("Scroll up") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowUp, null) },
                                 onClick = { val a = px(cursor); onScroll(360, a.first, a.second) })
                             DropdownMenuItem(text = { Text("Scroll down") }, leadingIcon = { Icon(Icons.Filled.KeyboardArrowDown, null) },
@@ -265,8 +301,33 @@ fun RemoteFullScreen(
                     }
                 }
                 // Mouse board: pad on top, scroll strip and buttons underneath
-                Column(Modifier.fillMaxWidth().height(230.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                  if (typing) {
+                Column(Modifier.fillMaxWidth().height(if (term) 300.dp else 230.dp).padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  if (term) {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C0C0E))) {
+                            androidx.compose.foundation.lazy.LazyColumn(state = termList, contentPadding = PaddingValues(10.dp)) {
+                                items(termLines.size) { i ->
+                                    val l = termLines[i]
+                                    Text(l, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp,
+                                        color = if (l.endsWith("# ") || l.contains("# ")) Color(0xFF7CC4FF) else if (l.startsWith("error")) Color(0xFFFF8A80) else Color(0xFFE5E5E7))
+                                }
+                            }
+                            if (termBusy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                termIn, { termIn = it }, modifier = Modifier.weight(1f), singleLine = true,
+                                placeholder = { Text("command (admin)", color = Color(0xFF8E8E93)) },
+                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFF2982F3), unfocusedBorderColor = Color(0xFF3A3A3C)),
+                                shape = RoundedCornerShape(18.dp),
+                            )
+                            FloatingActionButton(
+                                onClick = { runTerm(termIn); termIn = "" },
+                                shape = CircleShape, containerColor = Color(0xFF2982F3), contentColor = Color.White,
+                            ) { Icon(Icons.Filled.Send, "Run") }
+                        }
+                    }
+                  } else if (typing) {
                     // Type mode: the mouse board becomes a text box with a round send button on the right
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(

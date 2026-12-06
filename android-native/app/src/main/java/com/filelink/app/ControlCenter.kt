@@ -231,7 +231,7 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
                 enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
             ) { Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, Modifier.weight(1f)); }
         }
-        OutlinedButton(onClick = { fuse = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
+        OutlinedButton(onClick = { PowerUi.banner = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
         }
         if (rank >= 2) SchedulePowerCard(session, target, team) { note = it }
@@ -247,19 +247,13 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
                 TextButton(onClick = {
                     confirm = null
                     send(cmd, if (cmd == "logout") emptyMap() else mapOf("seconds" to 5), "$label started on $names")
-                    if (cmd != "logout") fuse = "$label $names" to System.currentTimeMillis() + 5_000
+                    if (cmd != "logout") {
+                        val s0 = System.currentTimeMillis()
+                        PowerUi.banner = PowerBannerState(cmd, team.size, names, s0, s0 + 5_000, onCancel = { scope.launch { team.forEach { runCatching { Api.control(session, it.id, "cancelShutdown") } } } })
+                    }
                 }) { Text(label) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
-        )
-    }
-    fuse?.let { (what, at) ->
-        AlertDialog(
-            onDismissRequest = { },
-            icon = { Icon(Icons.Filled.PowerSettingsNew, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("$what in ${((at - nowMs) / 1000 + 1).coerceAtLeast(1)}") },
-            text = { Text("The command was sent. Cancel now to stop it.") },
-            confirmButton = { TextButton(onClick = { fuse = null; send("cancelShutdown", done = "Cancelled") }) { Text("Cancel shutdown") } },
         )
     }
 }

@@ -393,24 +393,52 @@ fun OpenLinkSection(session: RoomSession, target: DeviceRow, team: List<DeviceRo
         }
     }
     if (picking) FileLinkPicker(onDismiss = { picking = false }, onPicked = { uris -> picking = false; uris.firstOrNull()?.let { openFromPhone(it) } })
+    var mode by remember { mutableStateOf<String?>(null) } // null shows the three choices
+    val who = if (team.size > 1) "${team.size} PCs" else target.name
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Open a web address in the PC's browser", fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(url, { url = it.trim() }, singleLine = true, label = { Text("https://…") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        Button(
-            onClick = { open(if (url.startsWith("http")) url else "https://$url", "Link") },
-            enabled = !busy && url.length > 3, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
-        ) { Icon(Icons.Filled.Link, null); Spacer(Modifier.width(8.dp)); Text("Open link") }
-        Spacer(Modifier.height(8.dp))
-        Text("Open a file from this phone", fontWeight = FontWeight.SemiBold)
-        Text("The file is sent to ${if (team.size > 1) "${team.size} PCs" else target.name} first, then opened there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = { picking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
-            Icon(Icons.Filled.PhoneAndroid, null); Spacer(Modifier.width(8.dp)); Text("Choose a file from this phone")
+        if (mode == null) {
+            Text("What do you want to open on $who?", fontWeight = FontWeight.SemiBold)
+            listOf(
+                Triple("phone", Icons.Filled.PhoneAndroid, "Upload from this phone" to "Pick a photo, video or file. It is sent to the PC, then opened there."),
+                Triple("path", Icons.Filled.FolderOpen, "Type a path" to "A file, folder or program already on the PC."),
+                Triple("link", Icons.Filled.Link, "Open a link" to "A web address, opened in the PC's browser."),
+            ).forEach { (k, icon, tx) ->
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { mode = k; note = null }) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tx.first, fontWeight = FontWeight.Medium)
+                            Text(tx.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Filled.ChevronRight, null)
+                    }
+                }
+            }
+        } else {
+            TextButton(onClick = { mode = null; note = null }) { Icon(Icons.Filled.ArrowBack, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Other options") }
         }
-        Spacer(Modifier.height(8.dp))
-        Text("Open a file, folder or program on the PC", fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(path, { path = it }, singleLine = true, label = { Text("C:\\Users\\Me\\Documents\\report.pdf") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        Button(onClick = { open(path.trim(), "File") }, enabled = !busy && path.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
-            Icon(Icons.Filled.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Open on PC")
+        if (mode == "link") {
+            Text("Open a web address in the PC's browser", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(url, { url = it.trim() }, singleLine = true, label = { Text("https://…") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+            Button(
+                onClick = { open(if (url.startsWith("http")) url else "https://$url", "Link") },
+                enabled = !busy && url.length > 3, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
+            ) { Icon(Icons.Filled.Link, null); Spacer(Modifier.width(8.dp)); Text("Open link") }
+        }
+        if (mode == "phone") {
+            Text("Open a file from this phone", fontWeight = FontWeight.SemiBold)
+            Text("The file is sent to $who first, then opened there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(onClick = { picking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+                Icon(Icons.Filled.PhoneAndroid, null); Spacer(Modifier.width(8.dp)); Text("Choose a file from this phone")
+            }
+        }
+        if (mode == "path") {
+            Text("Open a file, folder or program on the PC", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(path, { path = it }, singleLine = true, label = { Text("C:\\Users\\Me\\Documents\\report.pdf") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+            Button(onClick = { open(path.trim(), "File") }, enabled = !busy && path.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+                Icon(Icons.Filled.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Open on PC")
+            }
         }
         if (busy) LoadingRow()
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
