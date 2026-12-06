@@ -301,6 +301,7 @@ fun RemoteFullScreen(
                             Dot(Icons.Filled.KeyboardReturn, "Enter") { menu = false; onKey("enter") }
                             Dot(Icons.Filled.Cancel, "Esc") { menu = false; onKey("esc") }
                         }
+                    }
                 }
                 }
                 @Composable fun BoardPart(boardMod: Modifier) {
