@@ -195,6 +195,8 @@ class WatchService : android.app.Service() {
         }
         val n = NotificationCompat.Builder(this, "watch")
             .setSmallIcon(R.drawable.ic_stat)
+            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher))
+            .setColor(0xFF1F6FEB.toInt())
             .setContentTitle("FileLink is connected")
             .setContentText("Watching for join requests")
             .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).build()

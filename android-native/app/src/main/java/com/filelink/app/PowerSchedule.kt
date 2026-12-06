@@ -204,10 +204,14 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, team: List<Device
                             try {
                                 val secs = ((fire - System.currentTimeMillis()) / 1000).coerceAtLeast(1)
                                 val made1 = mutableListOf<PowerSched>()
+                                val bad = mutableListOf<String>()
                                 team.forEach { d ->
-                                    Api.control(session, d.id, action, mapOf("seconds" to secs))
-                                    Api.call("schedulePower", mapOf("target" to d.id, "powerAction" to action, "fireAt" to isoUtc(fire)), session = session)
+                                    try {
+                                        Api.control(session, d.id, action, mapOf("seconds" to secs))
+                                        Api.call("schedulePower", mapOf("target" to d.id, "powerAction" to action, "fireAt" to isoUtc(fire)), session = session)
+                                    } catch (e: Exception) { bad.add("${d.name}: ${if (e is ApiException) e.message ?: "failed" else "no connection"}") }
                                 }
+                                if (bad.size == team.size) throw ApiException(bad.joinToString("\n"), 503)
                                 refresh()
                                 made = PowerGroup(action, fire, list.filter { s -> team.any { it.id == s.deviceId } && kotlin.math.abs(s.fireAtMs - fire) < 60_000 && s.action == action }.ifEmpty { team.map { PowerSched("", it.id, it.name, action, fire) } })
                                 phase = "done"

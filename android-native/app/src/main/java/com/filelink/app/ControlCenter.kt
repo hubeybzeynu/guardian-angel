@@ -205,6 +205,8 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
     var note by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, ImageVector>?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf<String?>(null) }
+    var failMsg by remember { mutableStateOf<String?>(null) }
     var fuse by remember { mutableStateOf<Pair<String, Long>?>(null) } // label and the moment the PC acts
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(fuse) { while (fuse != null) { nowMs = System.currentTimeMillis(); if (nowMs > fuse!!.second) fuse = null; delay(250) } }
@@ -238,6 +240,18 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
         else Text("Scheduling a shut down or restart is part of Extended.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
+    sending?.let { what ->
+        AlertDialog(onDismissRequest = {}, title = { Text("Sending…") }, confirmButton = {},
+            text = { Row(verticalAlignment = Alignment.CenterVertically) { ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text(what) } })
+    }
+    failMsg?.let { m ->
+        AlertDialog(
+            onDismissRequest = { failMsg = null },
+            icon = { Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Failed") }, text = { Text(m) },
+            confirmButton = { TextButton(onClick = { failMsg = null }) { Text("OK") } },
+        )
+    }
     confirm?.let { (cmd, label, _) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
@@ -246,10 +260,20 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null
-                    send(cmd, if (cmd == "logout") emptyMap() else mapOf("seconds" to 5), "$label started on $names")
-                    if (cmd != "logout") {
-                        val s0 = System.currentTimeMillis()
-                        PowerUi.banner = PowerBannerState(cmd, team.size, names, s0, s0 + 5_000, onCancel = { scope.launch { team.forEach { runCatching { Api.control(session, it.id, "cancelShutdown") } } } })
+                    if (cmd == "logout") send(cmd, emptyMap(), "$label started on $names")
+                    else scope.launch {
+                        sending = "$label $names"
+                        val ok = mutableListOf<DeviceRow>(); val bad = mutableListOf<String>()
+                        team.forEach { d ->
+                            try { Api.control(session, d.id, cmd, mapOf("seconds" to 5)); ok.add(d) }
+                            catch (e: Exception) { bad.add("${d.name}: ${if (e is ApiException) e.message ?: "failed" else "no connection"}") }
+                        }
+                        sending = null
+                        if (bad.isNotEmpty()) failMsg = bad.joinToString("\n")
+                        if (ok.isNotEmpty()) {
+                            val s0 = System.currentTimeMillis()
+                            PowerUi.banner = PowerBannerState(cmd, ok.size, if (ok.size > 1) "${ok.size} PCs" else ok.first().name, s0, s0 + 5_000, onCancel = { scope.launch { ok.forEach { runCatching { Api.control(session, it.id, "cancelShutdown") } } } })
+                        }
                     }
                 }) { Text(label) }
             },
