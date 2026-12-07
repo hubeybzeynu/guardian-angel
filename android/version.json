@@ -1,1 +1,1 @@
-{"versionCode":129,"versionName":"2.9.6","sha256":"f8c20c9b947477b0a679f4daf0383ef33246c4c101dcd5adf409c8a4de7b3fe2","notes":"Same app, now signed with the permanent key so future updates install in place."}
+{"versionCode":130,"versionName":"2.9.7","sha256":"7e2bf2d77cd2d9bc8cad049fa4c1c00e12bb3874aa0c4bab161c46b1c31a2c18","notes":"File explorer no longer opens archives, installers and other hard-to-open types, or files over 50 MB. Use Download for those."}
