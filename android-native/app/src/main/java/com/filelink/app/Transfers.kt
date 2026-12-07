@@ -66,6 +66,7 @@ class TransferJob(val name: String, val kind: String /* send | receive */, val d
 object Transfers {
     val jobs = mutableStateListOf<TransferJob>()
     var minimized by mutableStateOf(false)
+    var appCtx: Context? = null
     var hidden by mutableStateOf(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val gate = Semaphore(2)
@@ -73,6 +74,7 @@ object Transfers {
     fun start(name: String, kind: String, dest: String, block: suspend (TransferJob) -> Unit, onDone: (Boolean) -> Unit = {}): TransferJob {
         val j = TransferJob(name, kind, dest)
         jobs.add(j); hidden = false
+        appCtx?.let { TransferService.start(it) }
         j.coJob = scope.launch {
             gate.withPermit {
                 j.status = "active"

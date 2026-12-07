@@ -198,6 +198,18 @@ fun RemoteFullScreen(
     }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        // A Dialog window keeps its old size after a rotation; force it back to the whole screen.
+        val dlgView = androidx.compose.ui.platform.LocalView.current
+        val orientNow = androidx.compose.ui.platform.LocalConfiguration.current.orientation
+        val sizeNow = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp to it.screenHeightDp }
+        SideEffect {
+            (dlgView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
+                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+                w.setGravity(android.view.Gravity.FILL)
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+            }
+        }
+        key(orientNow, sizeNow) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -312,7 +324,7 @@ fun RemoteFullScreen(
                             o.x.coerceIn(half, maxOf(half, box.width - half)),
                             o.y.coerceIn(half, maxOf(half, box.height - half)),
                         )
-                        val base = if (launcher.isUnspecified) Offset(box.width - lPx, box.height - lPx) else launcher
+                        val base = if ((launcher == Offset.Unspecified)) Offset(box.width - lPx, box.height - lPx) else launcher
                         val lc = clampC(base, lPx / 2)
                         val rc = clampC(lc, rPx)
                         val centre = if (menu) rc else lc
@@ -377,7 +389,7 @@ fun RemoteFullScreen(
                                 .pointerInput(Unit) { detectTapGestures { menu = !menu; more = false } }
                                 .pointerInput(Unit) {
                                     detectDragGestures { ch, d ->
-                                        if (!menu) { ch.consume(); launcher = clampC(clampC(if (launcher.isUnspecified) Offset(box.width - lPx, box.height - lPx) else launcher, lPx / 2) + d, lPx / 2) }
+                                        if (!menu) { ch.consume(); launcher = clampC(clampC(if ((launcher == Offset.Unspecified)) Offset(box.width - lPx, box.height - lPx) else launcher, lPx / 2) + d, lPx / 2) }
                                     }
                                 },
                             contentAlignment = Alignment.Center,
@@ -526,6 +538,7 @@ fun RemoteFullScreen(
                     }
                 }
             }
+        }
         }
     }
 }

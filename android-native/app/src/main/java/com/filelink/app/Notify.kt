@@ -223,3 +223,64 @@ class WatchService : android.app.Service() {
         fun stop(ctx: Context) { ctx.stopService(Intent(ctx, WatchService::class.java)) }
     }
 }
+
+
+/** Foreground only while something is sending or receiving: one notification with progress, size and speed. */
+class TransferService : android.app.Service() {
+    private var job: kotlinx.coroutines.Job? = null
+    override fun onBind(intent: Intent?) = null
+
+    private fun channel() {
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel("transfers", "File transfers", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+    }
+
+    private fun base(title: String, text: String) = NotificationCompat.Builder(this, "transfers")
+        .setSmallIcon(R.drawable.ic_stat)
+        .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher))
+        .setColor(0xFF1F6FEB.toInt())
+        .setContentTitle(title).setContentText(text)
+        .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+
+    private fun progress(live: List<TransferJob>): android.app.Notification {
+        val one = live.size == 1
+        val bytes = live.sumOf { it.bytes }; val total = live.sumOf { it.total }; val speed = live.sumOf { it.speed }
+        val pct = if (total > 0) (bytes * 100 / total).toInt().coerceIn(0, 100) else 0
+        val title = if (one) "${if (live[0].kind == "send") "Sending" else "Downloading"} ${live[0].name}" else "${live.size} transfers running"
+        val size = if (total > 0) "${fmtSize(bytes)} / ${fmtSize(total)}" else fmtSize(bytes)
+        val text = (if (total > 0) "$pct% · " else "") + size + (if (speed > 0) " · ${fmtSize(speed)}/s" else "")
+        return base(title, text).setProgress(100, pct, total <= 0).setOngoing(true).setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_LOW).build()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        channel()
+        startForeground(7, progress(Transfers.jobs.filter { it.live }.ifEmpty { listOf(TransferJob("file", "receive", "")) }))
+        if (job == null) {
+            val seen = Transfers.jobs.filter { !it.live }.map { it.id }.toMutableSet()
+            val nm = NotificationManagerCompat.from(this)
+            job = CoroutineScope(Dispatchers.Main).launch {
+                while (true) {
+                    Transfers.jobs.filter { !it.live && seen.add(it.id) }.forEach { j ->
+                        if (j.status == "done" && Notifier.canPost(this@TransferService)) {
+                            runCatching { nm.notify(j.id.hashCode(), base(if (j.kind == "send") "Sent ${j.name}" else "Downloaded ${j.name}", fmtSize(if (j.total > 0) j.total else j.bytes)).setAutoCancel(true).build()) }
+                        } else if (j.status == "failed" && !j.note.contains("ancel", true) && Notifier.canPost(this@TransferService)) {
+                            runCatching { nm.notify(j.id.hashCode(), base("${j.name} failed", j.note).setAutoCancel(true).build()) }
+                        }
+                    }
+                    val live = Transfers.jobs.filter { it.live }
+                    if (live.isEmpty()) break
+                    if (Notifier.canPost(this@TransferService)) runCatching { nm.notify(7, progress(live)) }
+                    kotlinx.coroutines.delay(1000)
+                }
+                stopForeground(true); stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() { job?.cancel(); job = null; super.onDestroy() }
+
+    companion object {
+        fun start(ctx: Context) { try { ContextCompat.startForegroundService(ctx, Intent(ctx, TransferService::class.java)) } catch (_: Exception) { } }
+    }
+}

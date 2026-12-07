@@ -160,9 +160,11 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     // While the app is open, look for join requests every 20 seconds.
     LaunchedEffect(u?.userId, s?.code) {
-        if (u == null) { WatchService.stop(appCtx); return@LaunchedEffect }
-        WatchService.start(appCtx)
-        if (s != null) store.saveBg(s) // the background service does the checking; one poller only
+        WatchService.stop(appCtx) // no permanent notification any more
+        Transfers.appCtx = appCtx
+        if (u == null) return@LaunchedEffect
+        if (s != null) store.saveBg(s)
+        while (true) { runCatching { Notifier.check(appCtx, store) }; kotlinx.coroutines.delay(20_000) }
     }
     when {
         u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); user = nu })

@@ -44,6 +44,7 @@
             android:launchMode="singleInstance"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".WatchService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".TransferService" android:exported="false" android:foregroundServiceType="dataSync" />
         <receiver android:name=".ActionReceiver" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"

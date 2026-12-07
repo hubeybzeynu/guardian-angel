@@ -1,1 +1,1 @@
-Remote control: draggable launcher with a radial menu when straight, side tool column when sideways, Tools menu for terminal, open file/link, scroll, copy, paste and keys.
+Radial menu for remote control, rotation fix for full screen, no permanent notification, and a progress notification with speed and size for transfers.
