@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -141,6 +142,8 @@ fun RemoteFullScreen(
     var box by remember { mutableStateOf(IntSize(1, 1)) }
     var pen by remember { mutableStateOf(Pen.Mouse) }
     var menu by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
+    var launcher by remember { mutableStateOf(Offset.Unspecified) }
     var trail by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var pendingTap by remember { mutableStateOf<Job?>(null) }
     var lastTapAt by remember { mutableLongStateOf(0L) }
@@ -207,6 +210,36 @@ fun RemoteFullScreen(
                     Spacer(Modifier.width(8.dp))
                 }
                 val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                data class Tool(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val on: Boolean, val keep: Boolean, val act: () -> Unit)
+                val tools = buildList {
+                    Pen.values().forEach { p -> add(Tool(p.icon, p.label, p == pen, false) { pen = p }) }
+                    add(Tool(Icons.Filled.Keyboard, "Keyboard", typing, false) { typing = !typing; term = false })
+                    add(Tool(Icons.Filled.Terminal, "Terminal (admin)", term, false) { term = !term; typing = false })
+                    add(Tool(Icons.Filled.OpenInBrowser, "Open file / link", false, false) { onOpenLink() })
+                    add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true) { val a = px(cursor); onScroll(360, a.first, a.second) })
+                    add(Tool(Icons.Filled.KeyboardArrowDown, "Scroll down", false, true) { val a = px(cursor); onScroll(-360, a.first, a.second) })
+                    add(Tool(Icons.Filled.SelectAll, "Select all", false, false) { onKey("ctrl+a") })
+                    add(Tool(Icons.Filled.ContentCopy, "Copy", false, false) { onKey("ctrl+c") })
+                    add(Tool(Icons.Filled.ContentPaste, "Paste", false, false) { onKey("ctrl+v") })
+                    add(Tool(Icons.Filled.KeyboardReturn, "Enter", false, false) { onKey("enter") })
+                    add(Tool(Icons.Filled.Cancel, "Esc", false, false) { onKey("esc") })
+                }
+                val moreTools = tools.drop(4)
+                @Composable fun MoreMenu(open: Boolean, onClose: () -> Unit, items: List<Tool>) {
+                    DropdownMenu(expanded = open, onDismissRequest = onClose) {
+                        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Tools menu", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "Close", Modifier.size(18.dp)) }
+                        }
+                        items.forEach { tl ->
+                            DropdownMenuItem(
+                                text = { Text(if (tl.on) tl.label + " ✓" else tl.label) },
+                                leadingIcon = { Icon(tl.icon, null) },
+                                onClick = { if (!tl.keep) onClose(); tl.act() },
+                            )
+                        }
+                    }
+                }
                 @Composable fun ScreenPart(screenMod: Modifier) {
                 // The screen
                 Box(
@@ -270,58 +303,88 @@ fun RemoteFullScreen(
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
                     note?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.align(Alignment.TopCenter).padding(8.dp), style = MaterialTheme.typography.bodySmall) }
 
-                    // Round edit button, bottom right
-                    data class Tool(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val on: Boolean, val keep: Boolean, val act: () -> Unit)
-                    val tools = buildList {
-                        Pen.values().forEach { p -> add(Tool(p.icon, p.label, p == pen, false) { pen = p }) }
-                        add(Tool(Icons.Filled.Keyboard, "Keyboard", typing, false) { typing = !typing; term = false })
-                        add(Tool(Icons.Filled.Terminal, "Terminal (admin)", term, false) { term = !term; typing = false })
-                        add(Tool(Icons.Filled.OpenInBrowser, "Open file / link", false, false) { onOpenLink() })
-                        add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true) { val a = px(cursor); onScroll(360, a.first, a.second) })
-                        add(Tool(Icons.Filled.KeyboardArrowDown, "Scroll down", false, true) { val a = px(cursor); onScroll(-360, a.first, a.second) })
-                        add(Tool(Icons.Filled.SelectAll, "Select all", false, false) { onKey("ctrl+a") })
-                        add(Tool(Icons.Filled.ContentCopy, "Copy", false, false) { onKey("ctrl+c") })
-                        add(Tool(Icons.Filled.ContentPaste, "Paste", false, false) { onKey("ctrl+v") })
-                        add(Tool(Icons.Filled.KeyboardReturn, "Enter", false, false) { onKey("enter") })
-                        add(Tool(Icons.Filled.Cancel, "Esc", false, false) { onKey("esc") })
-                    }
-                    Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) {
-                        FloatingActionButton(onClick = { menu = !menu }, shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary) {
-                            Icon(if (menu) Icons.Filled.Close else pen.icon, "Edit tools")
-                        }
-                        // Phone held straight: the usual list menu.
-                        DropdownMenu(expanded = menu && !landscape, onDismissRequest = { menu = false }) {
-                            tools.forEach { tl ->
-                                DropdownMenuItem(
-                                    text = { Text(if (tl.on) tl.label + " ✓" else tl.label) },
-                                    leadingIcon = { Icon(tl.icon, null) },
-                                    onClick = { if (!tl.keep) menu = false; tl.act() },
-                                )
-                            }
-                        }
-                    }
-                    // Phone turned sideways: a compact fan of white round buttons around the edit button.
-                    if (menu && landscape) {
-                        Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp).size(56.dp)) {
-                            val rings = tools.chunked(5)
-                            rings.forEachIndexed { ri, ring ->
-                                val r = 88f + ri * 50f
-                                ring.forEachIndexed { k, tl ->
-                                    val deg = if (ring.size == 1) 225.0 else 180.0 + 90.0 * k / (ring.size - 1)
-                                    val rad = Math.toRadians(deg)
-                                    Surface(
-                                        onClick = { if (!tl.keep) menu = false; tl.act() },
-                                        shape = CircleShape,
-                                        color = if (tl.on) Color(0xFF2982F3) else Color(0xFFF5F5F7),
-                                        shadowElevation = 4.dp,
-                                        modifier = Modifier.size(38.dp).align(Alignment.Center).offset(x = (r * Math.cos(rad)).dp, y = (r * Math.sin(rad)).dp),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(tl.icon, tl.label, tint = if (tl.on) Color.White else Color(0xFF1C1C1E), modifier = Modifier.size(20.dp))
+                    // Portrait: draggable launcher button + compact radial menu (landscape uses the side tool column).
+                    if (!landscape) {
+                        val dens = androidx.compose.ui.platform.LocalDensity.current
+                        val lPx = with(dens) { 56.dp.toPx() }
+                        val rPx = with(dens) { 100.dp.toPx() }
+                        fun clampC(o: Offset, half: Float) = Offset(
+                            o.x.coerceIn(half, maxOf(half, box.width - half)),
+                            o.y.coerceIn(half, maxOf(half, box.height - half)),
+                        )
+                        val base = if (launcher.isUnspecified) Offset(box.width - lPx, box.height - lPx) else launcher
+                        val lc = clampC(base, lPx / 2)
+                        val rc = clampC(lc, rPx)
+                        val centre = if (menu) rc else lc
+                        val wedges = listOf("Mouse", "Highlight", "Keyboard", "More", "Draw")
+                        // Radial ring
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = menu,
+                            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f),
+                            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f),
+                            modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((rc.x - rPx).toInt(), (rc.y - rPx).toInt()) },
+                        ) {
+                            Box(
+                                Modifier.size(200.dp).pointerInput(Unit) {
+                                    detectTapGestures { pos ->
+                                        val dx = pos.x - size.width / 2f; val dy = pos.y - size.height / 2f
+                                        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                                        if (dist < size.width * 0.18f) { menu = false; return@detectTapGestures }
+                                        if (dist > size.width / 2f) return@detectTapGestures
+                                        val ang = Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble())
+                                        val idx = ((((ang + 90 + 36) % 360) + 360) % 360 / 72).toInt().coerceIn(0, 4)
+                                        when (wedges[idx]) {
+                                            "More" -> { menu = false; more = true }
+                                            else -> { menu = false; tools.firstOrNull { it.label == wedges[idx] }?.act?.invoke() }
                                         }
+                                    }
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val activeCol = MaterialTheme.colorScheme.primary
+                                Canvas(Modifier.matchParentSize()) {
+                                    val ring = 60.dp.toPx(); val mid = 66.dp.toPx()
+                                    wedges.forEachIndexed { i, w ->
+                                        val on = tools.firstOrNull { it.label == w }?.on == true
+                                        drawArc(
+                                            color = if (on) activeCol else Color(0xFF26262B),
+                                            startAngle = -90f - 36f + 72f * i + 2f, sweepAngle = 68f, useCenter = false,
+                                            topLeft = Offset(size.width / 2 - mid, size.height / 2 - mid),
+                                            size = androidx.compose.ui.geometry.Size(mid * 2, mid * 2),
+                                            style = Stroke(width = ring),
+                                        )
+                                    }
+                                }
+                                wedges.forEachIndexed { i, w ->
+                                    val rad = Math.toRadians(-90.0 + 72.0 * i)
+                                    val t = tools.firstOrNull { it.label == w }
+                                    Column(
+                                        Modifier.offset(x = (66 * kotlin.math.cos(rad)).dp, y = (66 * kotlin.math.sin(rad)).dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Icon(if (w == "More") Icons.Filled.MoreHoriz else t?.icon ?: Icons.Filled.Mouse, w, tint = Color.White, modifier = Modifier.size(22.dp))
+                                        Text(w, color = Color.White, fontSize = 10.sp)
                                     }
                                 }
                             }
+                        }
+                        // Launcher / centre button: tap to open or close, drag to move while closed
+                        Box(
+                            Modifier.offset { androidx.compose.ui.unit.IntOffset((centre.x - lPx / 2).toInt(), (centre.y - lPx / 2).toInt()) }
+                                .size(56.dp).clip(CircleShape)
+                                .background(if (menu) Color(0xFF1B1B20) else Color(0xCC101521))
+                                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                .pointerInput(Unit) { detectTapGestures { menu = !menu; more = false } }
+                                .pointerInput(Unit) {
+                                    detectDragGestures { ch, d ->
+                                        if (!menu) { ch.consume(); launcher = clampC(clampC(if (launcher.isUnspecified) Offset(box.width - lPx, box.height - lPx) else launcher, lPx / 2) + d, lPx / 2) }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(if (menu) Icons.Filled.Close else Icons.Filled.GridView, if (menu) "Close menu" else "Open menu", tint = Color.White) }
+                        // "More" list, opens next to the launcher
+                        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(lc.x.toInt(), lc.y.toInt()) }) {
+                            MoreMenu(more, { more = false }, moreTools)
                         }
                     }
                 }
@@ -432,12 +495,35 @@ fun RemoteFullScreen(
                   }
                 }
                 }
-                if (landscape) Row(Modifier.fillMaxSize()) {
-                    ScreenPart(Modifier.weight(1f).fillMaxHeight())
-                    BoardPart(Modifier.width(300.dp).fillMaxHeight())
-                } else {
-                    ScreenPart(Modifier.weight(1f).fillMaxWidth())
-                    BoardPart(Modifier.fillMaxWidth().height(if (term) 300.dp else 230.dp))
+                @Composable fun ToolColumn(m: Modifier) {
+                    Column(m.padding(top = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        @Composable fun Btn(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, click: () -> Unit) {
+                            Row(
+                                Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp))
+                                    .background(if (on) MaterialTheme.colorScheme.primary else Color(0xFF1C1C1E))
+                                    .pointerInput(Unit) { detectTapGestures { click() } }.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(label, color = Color.White, fontSize = 12.sp, maxLines = 1) }
+                        }
+                        Box(Modifier.fillMaxWidth().weight(1f)) {
+                            Btn(Icons.Filled.Build, "Tools", more) { more = !more }
+                            MoreMenu(more, { more = false }, moreTools)
+                        }
+                        listOf("Mouse", "Highlight", "Draw", "Keyboard").forEach { w ->
+                            val t = tools.first { it.label == w }
+                            Box(Modifier.fillMaxWidth().weight(1f)) { Btn(t.icon, w, t.on) { t.act() } }
+                        }
+                    }
+                }
+                androidx.compose.animation.Crossfade(targetState = landscape, animationSpec = androidx.compose.animation.core.tween(250), label = "orientation") { land ->
+                    if (land) Row(Modifier.fillMaxSize()) {
+                        ScreenPart(Modifier.weight(1f).fillMaxHeight())
+                        BoardPart(Modifier.width(250.dp).fillMaxHeight())
+                        ToolColumn(Modifier.width(110.dp).fillMaxHeight())
+                    } else Column(Modifier.fillMaxSize()) {
+                        ScreenPart(Modifier.weight(1f).fillMaxWidth())
+                        BoardPart(Modifier.fillMaxWidth().height(if (term) 300.dp else 230.dp))
+                    }
                 }
             }
         }

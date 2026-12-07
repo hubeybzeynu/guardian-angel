@@ -1,1 +1,1 @@
-File explorer no longer opens archives, installers and other hard-to-open types, or files over 50 MB. Use Download for those.
+Remote control: draggable launcher with a radial menu when straight, side tool column when sideways, Tools menu for terminal, open file/link, scroll, copy, paste and keys.
