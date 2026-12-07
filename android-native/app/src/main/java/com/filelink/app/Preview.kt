@@ -16,6 +16,18 @@ import java.net.URL
 object Preview {
     private val imageExt = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp")
 
+    const val MAX_OPEN_BYTES = 50L * 1024 * 1024
+    private val noOpenExt = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "iso", "img", "dmg",
+        "exe", "msi", "bat", "cmd", "com", "scr", "dll", "sys", "jar", "apk", "apks", "xapk", "aab", "vbs", "ps1", "sh", "lnk", "reg", "bin", "cab")
+
+    /** Why a file should not be opened in a viewer, or null when it is fine. */
+    fun blockReason(name: String, size: Long): String? {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext in noOpenExt) return "$name (.$ext) can't be opened here. Use the download button."
+        if (size > MAX_OPEN_BYTES) return "$name is ${fmtSize(size)}. Files over 50 MB can't be opened here. Use the download button."
+        return null
+    }
+
     fun isImage(name: String) = name.substringAfterLast('.', "").lowercase() in imageExt
 
     suspend fun fetch(ctx: Context, session: RoomSession, user: User, id: String, name: String): File = withContext(Dispatchers.IO) {

@@ -1,1 +1,1 @@
-Same app, now signed with the permanent key so future updates install in place.
+File explorer no longer opens archives, installers and other hard-to-open types, or files over 50 MB. Use Download for those.

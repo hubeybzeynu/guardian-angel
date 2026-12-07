@@ -650,6 +650,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     var renameText by remember { mutableStateOf("") }
     var roomSend by remember { mutableStateOf<List<FileRow>>(emptyList()) }
     fun openPreview(f: FileRow) {
+        Preview.blockReason(f.name, f.size)?.let { error = it; return }
         previewName = f.name; previewId = f.id
         scope.launch {
             try {
