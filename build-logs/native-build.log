@@ -18,14 +18,14 @@ Daemon will be stopped at the end of the build
 > Task :app:javaPreCompileRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:mergeReleaseNativeLibs
 > Task :app:processReleaseManifestForPackage
-> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseNativeLibs
 
 > Task :app:stripReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
 > Task :app:extractReleaseNativeSymbolTables
+> Task :app:checkReleaseDuplicateClasses
 > Task :app:processReleaseResources
 > Task :app:desugarReleaseFileDependencies
 > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
@@ -38,8 +38,8 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:collectReleaseDependencies
-> Task :app:sdkReleaseDependencyData
 > Task :app:optimizeReleaseResources
+> Task :app:sdkReleaseDependencyData
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:mergeExtDexRelease
@@ -66,9 +66,9 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Picker.kt:70:55 'static fun getThumbnail(p0: ContentResolver!, p1: Long, p2: Int, p3: BitmapFactory.Options!): Bitmap!' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Picker.kt:70:111 'class Thumbnails : Any, BaseColumns' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Picker.kt:70:122 'static field MINI_KIND: Int' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/RemoteScreen.kt:301:46 'val Icons.Filled.KeyboardReturn: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardReturn.
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/RemoteScreen.kt:332:51 'val Icons.Filled.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send.
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/RemoteScreen.kt:347:47 'val Icons.Filled.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/RemoteScreen.kt:285:47 'val Icons.Filled.KeyboardReturn: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardReturn.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/RemoteScreen.kt:354:51 'val Icons.Filled.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/RemoteScreen.kt:369:47 'val Icons.Filled.Send: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Send.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Screens.kt:235:83 'val Icons.Filled.Login: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Login.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Screens.kt:440:35 'val Icons.Filled.HelpOutline: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.HelpOutline.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Screens.kt:445:35 'val Icons.Filled.Logout: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Logout.
@@ -103,7 +103,7 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796590519673.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1796611687605.json
 
-BUILD SUCCESSFUL in 1m 44s
+BUILD SUCCESSFUL in 1m 38s
 47 actionable tasks: 47 executed
