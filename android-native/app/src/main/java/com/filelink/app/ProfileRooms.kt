@@ -163,7 +163,7 @@ fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
     working?.let { BusyDialog(it) }
     fun save(code: String, fields: Map<String, Any?>, done: String) {
         scope.launch {
-            working = "Saving…"
+            working = when { fields.containsKey("joinApproval") -> if (fields["joinApproval"] == true) "Turning approval on…" else "Turning approval off…"; fields.containsKey("visibility") -> "Changing visibility…"; fields.containsKey("name") -> "Renaming room…"; else -> "Saving…" }
             try { Api.call("ownerSetRoomAccess", mapOf<String, Any?>("code" to code) + fields, user = user); note = done; bad = false; load(); onChanged() }
             catch (e: Exception) { note = errText(e); bad = true }
             working = null

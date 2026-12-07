@@ -145,13 +145,13 @@ fun ConnectorsPage(user: User) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Ask me before risky actions", Modifier.weight(1f))
                             Switch(checked = l.optBoolean("requireApproval"), enabled = !revoked, onCheckedChange = { v ->
-                                scope.launch { note = try { Api.call("connectorUpdate", mapOf("id" to id, "requireApproval" to v), user = user); load(); null } catch (e: Exception) { errText(e) } }
+                                scope.launch { working = "Saving approval setting…"; note = try { Api.call("connectorUpdate", mapOf("id" to id, "requireApproval" to v), user = user); load(); null } catch (e: Exception) { errText(e) }; working = null }
                             })
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("Block deleting and power actions", Modifier.weight(1f))
                             Switch(checked = l.optBoolean("blockDestructive"), enabled = !revoked, onCheckedChange = { v ->
-                                scope.launch { note = try { Api.call("connectorUpdate", mapOf("id" to id, "blockDestructive" to v), user = user); load(); null } catch (e: Exception) { errText(e) } }
+                                scope.launch { working = "Saving protection setting…"; note = try { Api.call("connectorUpdate", mapOf("id" to id, "blockDestructive" to v), user = user); load(); null } catch (e: Exception) { errText(e) }; working = null }
                             })
                         }
                         if (!revoked) {

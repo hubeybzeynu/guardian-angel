@@ -1,1 +1,1 @@
-Select more devices now also in Clipboard and Agent, with Select all in the device dialog. Fan menu when sideways, list menu when straight.
+Terminal now checks the PC is online and its shell answers before opening it or turning Admin on. Loading on Admin, approval and connector switches.

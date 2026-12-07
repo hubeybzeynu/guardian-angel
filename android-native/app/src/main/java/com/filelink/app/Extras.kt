@@ -145,10 +145,34 @@ fun TerminalSection(
         ))
     }
     suspend fun pcRoot(d: DeviceRow): String = runCatching { Api.rpc(session, d.id, "info").optString("root") }.getOrDefault("")
-    fun enter(d: DeviceRow) {
-        target = d; inRoom = false; onTarget(d); rpath = ""
-        lines.add("-> ${d.name}${if (adminFor[d.id] == true) " (admin)" else ""}")
-        scope.launch { rpath = pcRoot(d); if (rpath.isNotBlank()) lines.add("   ${rpath}") }
+    var checking by remember { mutableStateOf<String?>(null) }
+    // Never open a PC without proving it is online and answering.
+    suspend fun tryEnter(d0: DeviceRow): Boolean {
+        checking = "Checking ${d0.name} is online…"
+        try {
+            val fresh = runCatching { Api.devicesFrom(Api.devices(session)).firstOrNull { it.id == d0.id } }.getOrNull() ?: d0
+            if (!fresh.online) { lines.add("error: ${d0.name} is offline. Turn it on and try again."); return false }
+            val root = try { Api.rpc(session, d0.id, "info", readTimeoutMs = 15_000).optString("root") }
+                catch (e: Exception) { lines.add("error: ${d0.name} did not answer (${errText(e)}). The agent may be closed or the PC asleep."); return false }
+            target = fresh; inRoom = false; onTarget(fresh); rpath = root
+            lines.add("-> ${d0.name}${if (adminFor[d0.id] == true) " (admin)" else ""}")
+            if (root.isNotBlank()) lines.add("   $root")
+            return true
+        } finally { checking = null }
+    }
+    // Admin needs a working shell: run a tiny command and wait for the answer first.
+    suspend fun tryAdmin(t: DeviceRow, on: Boolean) {
+        if (!on) { adminFor[t.id] = false; shell = "cmd"; lines.add("admin mode OFF for ${t.name}"); return }
+        checking = "Checking ${t.name} shell…"
+        try {
+            val fresh = runCatching { Api.devicesFrom(Api.devices(session)).firstOrNull { it.id == t.id } }.getOrNull() ?: t
+            if (!fresh.online) { adminFor[t.id] = false; lines.add("error: ${t.name} went offline. Admin mode stays off."); return }
+            var out = ""
+            try { Api.exec(session, t.id, "echo filelink-ok") { l -> out += l } }
+            catch (e: Exception) { adminFor[t.id] = false; lines.add("error: no shell on ${t.name} (${errText(e)}). Admin mode stays off."); return }
+            adminFor[t.id] = true
+            lines.add("[Success] Admin mode activated on ${t.name}. Type exit to leave.")
+        } finally { checking = null }
     }
     fun room() { inRoom = true; target = null; lines.add("-> room \"${session.name}\"") }
     fun fileSize(n: Long) = fmtSize(n)
@@ -174,7 +198,8 @@ fun TerminalSection(
                 val d = pcs.firstOrNull { it.name.equals(want, true) } ?: pcs.firstOrNull { want.isNotBlank() && it.name.startsWith(want, true) }
                 if (d == null) lines.add("error: no PC named \"$want\" in this room. Type devices.") else {
                     if (rank >= 1 && adminFor[d.id] == null) adminFor[d.id] = false
-                    enter(d)
+                    busy = true
+                    scope.launch { tryEnter(d); busy = false }
                 }
                 return
             }
@@ -182,8 +207,8 @@ fun TerminalSection(
                 val t = target
                 if (t == null) { lines.add("error: go into a PC first (cd @<PC name>)"); return }
                 if (rank < 1) { lines.add("error: admin mode is part of Pro"); return }
-                adminFor[t.id] = low != "admin off"; if (low == "admin off") shell = "cmd"
-                lines.add(if (adminFor[t.id] == true) "[Success] Admin mode activated on ${t.name}. Type exit to leave." else "admin mode OFF for ${t.name}")
+                busy = true
+                scope.launch { tryAdmin(t, low != "admin off"); busy = false }
                 return
             }
         }
@@ -322,7 +347,7 @@ fun TerminalSection(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Admin mode", style = MaterialTheme.typography.labelLarge)
-            Switch(checked = admin, enabled = rank >= 1 && target != null, onCheckedChange = { on -> target?.let { t -> adminFor[t.id] = on; if (!on) shell = "cmd"; lines.add("admin mode ${if (on) "ON" else "OFF"} for ${t.name}") } })
+            Switch(checked = admin, enabled = rank >= 1 && target != null, onCheckedChange = { on -> target?.let { t -> if (!busy) { busy = true; scope.launch { tryAdmin(t, on); busy = false } } } })
             if (rank < 1) Text("Pro", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { lines.clear() }) { Text("Clear") }
@@ -345,7 +370,8 @@ fun TerminalSection(
                 }
             }
         }
-        if (busy) LoadingRow()
+        if (checking != null) { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text(checking ?: "", style = MaterialTheme.typography.bodySmall) } }
+        else if (busy) LoadingRow()
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text(if (inRoom) "room> help, ls, get, send, cd @<PC>" else "${target?.name}> command") }, shape = RoundedCornerShape(16.dp))
             Spacer(Modifier.width(8.dp))
