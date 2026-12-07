@@ -1,3 +1,3 @@
-package: name='com.filelink.app' versionCode='128' versionName='2.9.5' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+package: name='com.filelink.app' versionCode='129' versionName='2.9.6' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
 targetSdkVersion:'34'
 native-code: 'arm64-v8a' 'armeabi-v7a' 'x86' 'x86_64'
