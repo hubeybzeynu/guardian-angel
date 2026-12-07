@@ -768,7 +768,7 @@ private fun versionBehind(have: String, latest: String): Boolean {
 }
 
 @Composable
-fun AgentSection(session: RoomSession, target: DeviceRow) {
+fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> = listOf(target)) {
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, String>?>(null) }
@@ -778,7 +778,13 @@ fun AgentSection(session: RoomSession, target: DeviceRow) {
     var step by remember { mutableStateOf("") }
     var latest by remember { mutableStateOf<String?>(null) }
     fun send(cmd: String, ok: String) {
-        scope.launch { busy = true; note = try { Api.control(session, target.id, cmd); ok } catch (e: Exception) { errText(e) }; busy = false }
+        scope.launch {
+            busy = true
+            val bad = mutableListOf<String>()
+            team.forEach { d -> try { Api.control(session, d.id, cmd) } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") } }
+            note = if (bad.isEmpty()) (if (team.size > 1) "$ok (${team.size} PCs)" else ok) else bad.joinToString("\n")
+            busy = false
+        }
     }
     fun check() {
         scope.launch {
@@ -818,7 +824,9 @@ fun AgentSection(session: RoomSession, target: DeviceRow) {
                     Button(onClick = {
                         phase = "updating"
                         scope.launch {
-                            note = try { Api.control(session, target.id, "updateAgent"); "Updating to v$latest. FileLink restarts on ${target.name} when it is done." } catch (e: Exception) { errText(e) }
+                            val bad = mutableListOf<String>()
+                            team.forEach { d -> try { Api.control(session, d.id, "updateAgent") } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") } }
+                            note = if (bad.isEmpty()) "Updating to v$latest. FileLink restarts on ${if (team.size > 1) "${team.size} PCs" else target.name} when it is done." else bad.joinToString("\n")
                             delay(1500); phase = null
                         }
                     }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Update to v$latest") }

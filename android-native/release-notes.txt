@@ -1,1 +1,1 @@
-Full-screen mouse: straight phone has the list menu again; sideways phone has a compact fan of white round buttons. Audio call, talk and record; agent update check; device bulk delete.
+Select more devices now also in Clipboard and Agent, with Select all in the device dialog. Fan menu when sideways, list menu when straight.

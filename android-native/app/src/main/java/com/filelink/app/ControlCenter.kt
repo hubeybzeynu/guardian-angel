@@ -98,14 +98,14 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                         Section.Keyboard -> ControlTab(session, store, target, PanelMode.Keyboard)
                         Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, target, rank, team) } }
                         Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, target, team) } }
-                        Section.Clipboard -> ClipboardSection(session, target)
+                        Section.Clipboard -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, target, team) } }
                         Section.Audio -> AudioSection(session, target)
                         Section.Apps -> AppsSection(session, target)
                         Section.Terminal -> TerminalSection(session, target, user, devices, onTarget, store)
                         Section.OpenLink -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { OpenLinkSection(session, target, team) } }
                         Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target, rank)
                         Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
-                        Section.Agent -> if (target == null) NeedDevice() else AgentSection(session, target)
+                        Section.Agent -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { AgentSection(session, target, team) } }
                         Section.Audit -> AuditSection(session)
                     }
                 }
@@ -168,7 +168,11 @@ fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<Strin
         title = { Text("Select devices") },
         text = {
             Column {
-                Text("Pick two or more. The action runs on every device you tick.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("The action runs on every device you tick.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val allIds = more.filter { it.online }.map { it.id }.toSet()
+                    TextButton(enabled = allIds.isNotEmpty(), onClick = { draft = if (draft.containsAll(allIds)) emptySet() else allIds }) { Text(if (allIds.isNotEmpty() && draft.containsAll(allIds)) "Clear" else "Select all") }
+                }
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     item {
@@ -375,7 +379,7 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<
 }
 
 @Composable
-private fun ClipboardSection(session: RoomSession, target: DeviceRow?) {
+private fun ClipboardSection(session: RoomSession, target: DeviceRow?, team: List<DeviceRow> = listOfNotNull(target)) {
     if (target == null) { NeedDevice(); return }
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -389,8 +393,9 @@ private fun ClipboardSection(session: RoomSession, target: DeviceRow?) {
             onClick = {
                 scope.launch {
                     busy = true
-                    note = try { Api.rpc(session, target.id, "clipboardWrite", mapOf("text" to text)); "Copied to ${target.name}" }
-                    catch (e: Exception) { if (e is ApiException) e.message else "No connection." }
+                    val bad = mutableListOf<String>()
+                    team.forEach { d -> try { Api.rpc(session, d.id, "clipboardWrite", mapOf("text" to text)) } catch (e: Exception) { bad.add("${d.name}: ${if (e is ApiException) e.message else "no connection"}") } }
+                    note = if (bad.isEmpty()) "Copied to ${if (team.size > 1) "${team.size} PCs" else target.name}" else bad.joinToString("\n")
                     busy = false
                 }
             },
