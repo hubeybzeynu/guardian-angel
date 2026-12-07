@@ -271,35 +271,57 @@ fun RemoteFullScreen(
                     note?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.align(Alignment.TopCenter).padding(8.dp), style = MaterialTheme.typography.bodySmall) }
 
                     // Round edit button, bottom right
+                    data class Tool(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val on: Boolean, val keep: Boolean, val act: () -> Unit)
+                    val tools = buildList {
+                        Pen.values().forEach { p -> add(Tool(p.icon, p.label, p == pen, false) { pen = p }) }
+                        add(Tool(Icons.Filled.Keyboard, "Keyboard", typing, false) { typing = !typing; term = false })
+                        add(Tool(Icons.Filled.Terminal, "Terminal (admin)", term, false) { term = !term; typing = false })
+                        add(Tool(Icons.Filled.OpenInBrowser, "Open file / link", false, false) { onOpenLink() })
+                        add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true) { val a = px(cursor); onScroll(360, a.first, a.second) })
+                        add(Tool(Icons.Filled.KeyboardArrowDown, "Scroll down", false, true) { val a = px(cursor); onScroll(-360, a.first, a.second) })
+                        add(Tool(Icons.Filled.SelectAll, "Select all", false, false) { onKey("ctrl+a") })
+                        add(Tool(Icons.Filled.ContentCopy, "Copy", false, false) { onKey("ctrl+c") })
+                        add(Tool(Icons.Filled.ContentPaste, "Paste", false, false) { onKey("ctrl+v") })
+                        add(Tool(Icons.Filled.KeyboardReturn, "Enter", false, false) { onKey("enter") })
+                        add(Tool(Icons.Filled.Cancel, "Esc", false, false) { onKey("esc") })
+                    }
                     Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) {
                         FloatingActionButton(onClick = { menu = !menu }, shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary) {
                             Icon(if (menu) Icons.Filled.Close else pen.icon, "Edit tools")
                         }
+                        // Phone held straight: the usual list menu.
+                        DropdownMenu(expanded = menu && !landscape, onDismissRequest = { menu = false }) {
+                            tools.forEach { tl ->
+                                DropdownMenuItem(
+                                    text = { Text(if (tl.on) tl.label + " ✓" else tl.label) },
+                                    leadingIcon = { Icon(tl.icon, null) },
+                                    onClick = { if (!tl.keep) menu = false; tl.act() },
+                                )
+                            }
+                        }
                     }
-                    if (menu) {
-                        Column(
-                            Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 86.dp).heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            @Composable fun Dot(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean = false, act: () -> Unit) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Surface(shape = RoundedCornerShape(50), color = Color(0xCC1C1C1E)) { Text(label, Modifier.padding(horizontal = 12.dp, vertical = 5.dp), color = Color.White, style = MaterialTheme.typography.labelMedium) }
-                                    Surface(onClick = act, shape = CircleShape, color = if (on) Color(0xFF2982F3) else Color(0xFF2C2C2E), modifier = Modifier.size(46.dp)) {
-                                        Box(contentAlignment = Alignment.Center) { Icon(icon, label, tint = Color.White) }
+                    // Phone turned sideways: a compact fan of white round buttons around the edit button.
+                    if (menu && landscape) {
+                        Box(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp).size(56.dp)) {
+                            val rings = tools.chunked(5)
+                            rings.forEachIndexed { ri, ring ->
+                                val r = 88f + ri * 50f
+                                ring.forEachIndexed { k, tl ->
+                                    val deg = if (ring.size == 1) 225.0 else 180.0 + 90.0 * k / (ring.size - 1)
+                                    val rad = Math.toRadians(deg)
+                                    Surface(
+                                        onClick = { if (!tl.keep) menu = false; tl.act() },
+                                        shape = CircleShape,
+                                        color = if (tl.on) Color(0xFF2982F3) else Color(0xFFF5F5F7),
+                                        shadowElevation = 4.dp,
+                                        modifier = Modifier.size(38.dp).align(Alignment.Center).offset(x = (r * Math.cos(rad)).dp, y = (r * Math.sin(rad)).dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(tl.icon, tl.label, tint = if (tl.on) Color.White else Color(0xFF1C1C1E), modifier = Modifier.size(20.dp))
+                                        }
                                     }
                                 }
                             }
-                            Pen.values().forEach { p -> Dot(p.icon, p.label, p == pen) { pen = p; menu = false } }
-                            Dot(Icons.Filled.Keyboard, "Keyboard", typing) { menu = false; typing = !typing; term = false }
-                            Dot(Icons.Filled.Terminal, "Terminal (admin)", term) { menu = false; term = !term; typing = false }
-                            Dot(Icons.Filled.OpenInBrowser, "Open file / link") { menu = false; onOpenLink() }
-                            Dot(Icons.Filled.KeyboardArrowUp, "Scroll up") { val a = px(cursor); onScroll(360, a.first, a.second) }
-                            Dot(Icons.Filled.KeyboardArrowDown, "Scroll down") { val a = px(cursor); onScroll(-360, a.first, a.second) }
-                            Dot(Icons.Filled.SelectAll, "Select all") { menu = false; onKey("ctrl+a") }
-                            Dot(Icons.Filled.ContentCopy, "Copy") { menu = false; onKey("ctrl+c") }
-                            Dot(Icons.Filled.ContentPaste, "Paste") { menu = false; onKey("ctrl+v") }
-                            Dot(Icons.Filled.KeyboardReturn, "Enter") { menu = false; onKey("enter") }
-                            Dot(Icons.Filled.Cancel, "Esc") { menu = false; onKey("esc") }
                         }
                     }
                 }

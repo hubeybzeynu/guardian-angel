@@ -1,1 +1,1 @@
-Audio: Call the PC (talk and listen together, mute, speaker, timer), talk with your own voice, and a Record switch for Listen, Talk and Call that saves WAV files to Downloads. Agent: Check for updates animation. Devices: select all and delete with count.
+Full-screen mouse: straight phone has the list menu again; sideways phone has a compact fan of white round buttons. Audio call, talk and record; agent update check; device bulk delete.
