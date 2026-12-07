@@ -1,1 +1,1 @@
-{"versionCode":130,"versionName":"2.9.7","sha256":"7e2bf2d77cd2d9bc8cad049fa4c1c00e12bb3874aa0c4bab161c46b1c31a2c18","notes":"File explorer no longer opens archives, installers and other hard-to-open types, or files over 50 MB. Use Download for those."}
+{"versionCode":132,"versionName":"2.9.9","sha256":"dc1496bca564370d6259979746fad05a4560bfc92f463e047853ebd3a605e324","notes":"Radial menu for remote control, rotation fix for full screen, no permanent notification, and a progress notification with speed and size for transfers."}
