@@ -1,1 +1,1 @@
-{"versionCode":126,"versionName":"2.9.3","sha256":"10e0929b5d5a7a5aa47ba33ee09cdd17208eb810c20d41203543738f01db4022","notes":"Full-screen mouse: straight phone has the list menu again; sideways phone has a compact fan of white round buttons. Audio call, talk and record; agent update check; device bulk delete."}
+{"versionCode":127,"versionName":"2.9.4","sha256":"824236c02c5ad1bcd21be917c907add4abcd01ee1713acdbcb763b0ed07048c8","notes":"Select more devices now also in Clipboard and Agent, with Select all in the device dialog. Fan menu when sideways, list menu when straight."}
