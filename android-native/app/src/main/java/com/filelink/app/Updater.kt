@@ -81,17 +81,23 @@ object Updater {
     @Suppress("DEPRECATION")
     private fun certs(pi: android.content.pm.PackageInfo?): Set<String> {
         if (pi == null) return emptySet()
-        val sigs = if (Build.VERSION.SDK_INT >= 28) pi.signingInfo?.apkContentsSigners else pi.signatures
-        return sigs?.map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) } }?.toSet() ?: emptySet()
+        val list = if (Build.VERSION.SDK_INT >= 28) {
+            val si = pi.signingInfo
+            (si?.apkContentsSigners?.toList().orEmpty()) + (si?.signingCertificateHistory?.toList().orEmpty())
+        } else pi.signatures?.toList().orEmpty()
+        return list.map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) } }.toSet()
     }
 
-    /** True when Android will accept the new APK as an update (same signing key). */
+    /**
+     * False only when we can read both keys and they clearly differ. If Android will not show us the
+     * new file's key, we let the installer decide instead of blocking a good update.
+     */
     @Suppress("DEPRECATION")
     fun sameKey(ctx: Context, apk: File): Boolean = runCatching {
         val flag = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
         val mine = certs(ctx.packageManager.getPackageInfo(ctx.packageName, flag))
         val theirs = certs(ctx.packageManager.getPackageArchiveInfo(apk.path, flag))
-        mine.isNotEmpty() && mine == theirs
+        mine.isEmpty() || theirs.isEmpty() || mine.intersect(theirs).isNotEmpty()
     }.getOrDefault(true)
 
     fun install(ctx: Context, apk: File): String? {

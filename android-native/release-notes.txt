@@ -1,1 +1,1 @@
-Remote control: circular menu in landscape (with a second circle for Tools), horizontal toolbar in portrait, true full screen. AI providers: connect your own keys (OpenAI, Claude, Gemini, OpenRouter, Groq and more); the next one is used when credit runs out.
+Fixes the false "signed with a different key" message when updating.
