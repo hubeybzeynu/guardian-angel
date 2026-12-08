@@ -12,8 +12,8 @@ android {
         applicationId = "com.filelink.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 135
-        versionName = "3.0.2"
+        versionCode = 136
+        versionName = "3.0.3"
         vectorDrawables.useSupportLibrary = true
     }
     buildTypes {

@@ -201,6 +201,6 @@ fun AiProvidersPage(user: User) {
                 }
             }
         }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        err?.let { Text(if (it.contains("Unknown action")) "The server has not been updated with AI providers yet. Publish the latest version of the site (Lovable: Publish, then Update) and try again." else it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }

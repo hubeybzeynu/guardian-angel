@@ -218,6 +218,7 @@ fun RemoteFullScreen(
                 w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setGravity(android.view.Gravity.FILL)
                 androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
+                w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
                 if (android.os.Build.VERSION.SDK_INT >= 28) {
                     w.attributes = w.attributes.also { it.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
                 }
@@ -227,12 +228,24 @@ fun RemoteFullScreen(
                 }
             }
         }
+        // Height of the phone keyboard, measured from the visible part of the window (the insets API does not reach this dialog).
+        var kbPx by remember { mutableIntStateOf(0) }
+        DisposableEffect(dlgView) {
+            val l = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                val r = android.graphics.Rect(); dlgView.getWindowVisibleDisplayFrame(r)
+                val root = dlgView.rootView; val loc = IntArray(2); root.getLocationOnScreen(loc)
+                val d = (loc[1] + root.height) - r.bottom
+                kbPx = if (d > root.height * 0.15f) d else 0
+            }
+            dlgView.viewTreeObserver.addOnGlobalLayoutListener(l)
+            onDispose { runCatching { dlgView.viewTreeObserver.removeOnGlobalLayoutListener(l) } }
+        }
         key(orientNow, sizeNow) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             // The keyboard pushes everything up (imePadding) so the typing box and the screen stay visible above it.
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).windowInsetsPadding(WindowInsets.systemBars).padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) { kbPx.toDp() })) {
                 val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                val imeUp = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+                val imeUp = kbPx > 0
                 // Full screen button + mouse settings (pen and pointer speed)
                 @Composable fun ActionButtons() {
                     IconButton(onClick = { immersive = !immersive; menu = false }) {
