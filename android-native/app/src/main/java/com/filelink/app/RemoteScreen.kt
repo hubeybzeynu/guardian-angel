@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -143,6 +144,13 @@ fun RemoteFullScreen(
     var box by remember { mutableStateOf(IntSize(1, 1)) }
     var pen by remember { mutableStateOf(Pen.Mouse) }
     var menu by remember { mutableStateOf(false) }
+    var immersive by remember { mutableStateOf(false) }   // full screen: only the PC screen, no header / toolbar / board
+    var settings by remember { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(1f) }     // pointer speed
+    val typeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val termFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(typing) { if (typing) { delay(150); runCatching { typeFocus.requestFocus() } } }
+    LaunchedEffect(term) { if (term) { delay(150); runCatching { termFocus.requestFocus() } } }
     var rpage by remember { mutableStateOf(0) } // 0 = main circle, 1 = second circle with the extra actions
     var launcher by remember { mutableStateOf(Offset.Unspecified) }
     var trail by remember { mutableStateOf<List<Offset>>(emptyList()) }
@@ -221,22 +229,47 @@ fun RemoteFullScreen(
         }
         key(orientNow, sizeNow) {
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).windowInsetsPadding(WindowInsets.systemBars)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.FullscreenExit, "Exit full screen", tint = Color.White) }
-                    Text(if (zoom > 1.01f) "Zoom ${"%.1f".format(zoom)}×" else "Full screen", Modifier.weight(1f), color = Color.White)
-                    if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; pan = Offset.Zero }) { Text("Reset zoom") }
+            // The keyboard pushes everything up (imePadding) so the typing box and the screen stay visible above it.
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+                val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val imeUp = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+                // Full screen button + mouse settings (pen and pointer speed)
+                @Composable fun ActionButtons() {
+                    IconButton(onClick = { immersive = !immersive; menu = false }) {
+                        Icon(if (immersive) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, if (immersive) "Exit full screen" else "Full screen", tint = Color.White)
+                    }
+                    Box {
+                        IconButton(onClick = { settings = true }) { Icon(Icons.Filled.Tune, "Mouse settings", tint = Color.White) }
+                        DropdownMenu(expanded = settings, onDismissRequest = { settings = false }) {
+                            Pen.values().forEach { p ->
+                                DropdownMenuItem(
+                                    text = { Text(p.label, color = if (p == pen) MaterialTheme.colorScheme.primary else Color.Unspecified) },
+                                    leadingIcon = { Icon(p.icon, null) },
+                                    onClick = { pen = p; typing = false; term = false; settings = false },
+                                )
+                            }
+                            Column(Modifier.width(220.dp).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                Text("Pointer speed  ${"%.1f".format(speed)}×", style = MaterialTheme.typography.labelMedium)
+                                Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..3f)
+                            }
+                        }
+                    }
+                }
+                if (!immersive && !(landscape && imeUp)) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close remote control", tint = Color.White) }
+                    Text(if (zoom > 1.01f) "Zoom ${"%.1f".format(zoom)}×" else pcName, Modifier.weight(1f), color = Color.White, maxLines = 1)
+                    if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; pan = Offset.Zero }) { Text("Reset") }
+                    ActionButtons()
                     Text("Live", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.width(6.dp))
                     Switch(checked = live, onCheckedChange = onLive)
                     Spacer(Modifier.width(8.dp))
                 }
-                val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 data class Tool(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val on: Boolean, val keep: Boolean, val short: String = label, val act: () -> Unit)
                 val tools = buildList {
-                    Pen.values().forEach { p -> add(Tool(p.icon, p.label, p == pen, false) { pen = p }) }
-                    add(Tool(Icons.Filled.Keyboard, "Keyboard", typing, false) { typing = !typing; term = false })
-                    add(Tool(Icons.Filled.Terminal, "Terminal (admin)", term, false, short = "Terminal") { term = !term; typing = false })
+                    Pen.values().forEach { p -> add(Tool(p.icon, p.label, p == pen, false) { pen = p; typing = false; term = false }) }
+                    add(Tool(Icons.Filled.Keyboard, "Keyboard", typing, false) { typing = !typing; term = false; if (typing) immersive = false })
+                    add(Tool(Icons.Filled.Terminal, "Terminal (admin)", term, false, short = "Terminal") { term = !term; typing = false; if (term) immersive = false })
                     add(Tool(Icons.Filled.OpenInBrowser, "Open file / link", false, false, short = "Open") { onOpenLink() })
                     add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true, short = "Up") { val a = px(cursor); onScroll(360, a.first, a.second) })
                     add(Tool(Icons.Filled.KeyboardArrowDown, "Scroll down", false, true, short = "Down") { val a = px(cursor); onScroll(-360, a.first, a.second) })
@@ -255,7 +288,7 @@ fun RemoteFullScreen(
                         .pointerInput(Unit) {
                             trackpad(
                                 penHold = { penNow != Pen.Mouse },
-                                onMove = { d -> move(d, box.width * zoom, box.height * zoom, 1.0f) },
+                                onMove = { d -> move(d, box.width * zoom, box.height * zoom, speed) },
                                 onTap = { tap() },
                                 onHoldStart = { holdStart() },
                                 onHoldEnd = { holdEnd() },
@@ -308,10 +341,14 @@ fun RemoteFullScreen(
                         }
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+                    if (immersive) Row(
+                        Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(24.dp)).background(Color(0x99000000)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { ActionButtons() }
                     note?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.align(Alignment.TopCenter).padding(8.dp), style = MaterialTheme.typography.bodySmall) }
 
                     // Landscape: circular menu around a hub button (second circle for the extra actions). Drag the hub to move it.
-                    if (landscape) {
+                    if (landscape || immersive) {
                         val dens = androidx.compose.ui.platform.LocalDensity.current
                         val lPx = with(dens) { 52.dp.toPx() }
                         val rPx = with(dens) { 100.dp.toPx() }
@@ -333,7 +370,7 @@ fun RemoteFullScreen(
                             visible = menu,
                             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.scaleIn(initialScale = 0.6f),
                             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.scaleOut(targetScale = 0.6f),
-                            modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset((rc.x - rPx).toInt(), (rc.y - rPx).toInt()) },
+                            modifier = Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset((rc.x - rPx).toInt(), (rc.y - rPx).toInt()) },
                         ) {
                             Box(
                                 Modifier.size(200.dp).pointerInput(rpage, count) {
@@ -381,7 +418,7 @@ fun RemoteFullScreen(
                         }
                         // Hub: tap to open or close (back to the first circle from the second one); drag to move while closed
                         Box(
-                            Modifier.offset { androidx.compose.ui.unit.IntOffset((centre.x - lPx / 2).toInt(), (centre.y - lPx / 2).toInt()) }
+                            Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset((centre.x - lPx / 2).toInt(), (centre.y - lPx / 2).toInt()) }
                                 .size(52.dp).clip(CircleShape)
                                 .background(if (menu) Color(0xFF1B1B20) else Color(0xCC101521))
                                 .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
@@ -416,32 +453,36 @@ fun RemoteFullScreen(
                             }
                             if (termBusy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                termIn, { termIn = it }, modifier = Modifier.weight(1f), singleLine = true,
-                                placeholder = { Text("command (admin)", color = Color(0xFF8E8E93)) },
-                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFF2982F3), unfocusedBorderColor = Color(0xFF3A3A3C)),
-                                shape = RoundedCornerShape(18.dp),
-                            )
-                            FloatingActionButton(
-                                onClick = { runTerm(termIn); termIn = "" },
-                                shape = CircleShape, containerColor = Color(0xFF2982F3), contentColor = Color.White,
-                            ) { Icon(Icons.Filled.Send, "Run") }
-                        }
+                        OutlinedTextField(
+                            termIn, { termIn = it }, modifier = Modifier.fillMaxWidth().focusRequester(termFocus), singleLine = true,
+                            placeholder = { Text("command (admin)", color = Color(0xFF8E8E93)) },
+                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFF2982F3), unfocusedBorderColor = Color(0xFF3A3A3C)),
+                            shape = RoundedCornerShape(24.dp),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { runTerm(termIn); termIn = "" }),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { runTerm(termIn); termIn = "" },
+                                    modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF2982F3)),
+                                ) { Icon(Icons.Filled.Send, "Run", tint = Color.White, modifier = Modifier.size(19.dp)) }
+                            },
+                        )
                     }
                   } else if (typing) {
                     // Type mode: the mouse board becomes a text box with a round send button on the right
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.fillMaxSize()) {
                         OutlinedTextField(
-                            typed, { typed = it }, modifier = Modifier.weight(1f).fillMaxHeight(),
+                            typed, { typed = it }, modifier = Modifier.fillMaxSize().focusRequester(typeFocus),
                             placeholder = { Text("Type here, then press send", color = Color(0xFF8E8E93)) },
                             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFF2982F3), unfocusedBorderColor = Color(0xFF3A3A3C)),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(20.dp),
                         )
-                        FloatingActionButton(
+                        // Send button sits inside the box, bottom right
+                        IconButton(
                             onClick = { if (typed.isNotEmpty()) { onType(typed); typed = "" } },
-                            shape = CircleShape, containerColor = Color(0xFF2982F3), contentColor = Color.White,
-                        ) { Icon(Icons.Filled.Send, "Send") }
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).size(40.dp).clip(CircleShape)
+                                .background(if (typed.isNotEmpty()) Color(0xFF2982F3) else Color(0xFF2C2C2E)),
+                        ) { Icon(Icons.Filled.Send, "Send", tint = Color.White, modifier = Modifier.size(20.dp)) }
                     }
                   } else {
                     Box(
@@ -450,7 +491,7 @@ fun RemoteFullScreen(
                             .pointerInput(Unit) {
                                 trackpad(
                                     penHold = { penNow != Pen.Mouse },
-                                    onMove = { d -> move(d, padSize.width / 2.2f, padSize.height / 2.2f, 1.0f) },
+                                    onMove = { d -> move(d, padSize.width / 2.2f, padSize.height / 2.2f, speed) },
                                     onTap = { tap() },
                                     onHoldStart = { holdStart() },
                                     onHoldEnd = { holdEnd() },
@@ -527,13 +568,14 @@ fun RemoteFullScreen(
                     }
                 }
                 androidx.compose.animation.Crossfade(targetState = landscape, animationSpec = androidx.compose.animation.core.tween(250), label = "orientation") { land ->
-                    if (land) Row(Modifier.fillMaxSize()) {
+                    if (immersive) ScreenPart(Modifier.fillMaxSize())
+                    else if (land) Row(Modifier.fillMaxSize()) {
                         ScreenPart(Modifier.weight(1f).fillMaxHeight())
                         BoardPart(Modifier.width(260.dp).fillMaxHeight())
                     } else Column(Modifier.fillMaxSize()) {
-                        ScreenPart(Modifier.weight(1f).fillMaxWidth())
+                        ScreenPart(Modifier.weight(if (term) 0.4f else 1f).fillMaxWidth())
                         Toolbar()
-                        BoardPart(Modifier.fillMaxWidth().height(if (term) 300.dp else if (typing) 150.dp else 200.dp))
+                        BoardPart(if (term) Modifier.fillMaxWidth().weight(0.6f) else Modifier.fillMaxWidth().height(if (typing) 150.dp else 200.dp))
                     }
                 }
             }

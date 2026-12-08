@@ -1,1 +1,1 @@
-Fixes the false "signed with a different key" message when updating.
+Remote control: the circular menu now shows in landscape, full screen button and mouse settings (pointer speed) in the top bar, the keyboard and terminal lift above the phone keyboard, opening a tool closes the other one, and a neater send button inside the typing box.
