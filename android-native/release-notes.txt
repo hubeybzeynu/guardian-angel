@@ -1,1 +1,1 @@
-Radial menu for remote control, rotation fix for full screen, no permanent notification, and a progress notification with speed and size for transfers.
+Remote control: circular menu in landscape (with a second circle for Tools), horizontal toolbar in portrait, true full screen. AI providers: connect your own keys (OpenAI, Claude, Gemini, OpenRouter, Groq and more); the next one is used when credit runs out.

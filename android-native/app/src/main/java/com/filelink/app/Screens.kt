@@ -434,6 +434,7 @@ fun RoomScreen(
                 Item(Icons.Filled.Download, "Downloads") { overlay = "downloads" }
                 Item(Icons.Filled.MeetingRoom, "Rooms") { onExit() }
                 Item(Icons.Filled.Link, "Connectors") { overlay = "settings:connectors" }
+                Item(Icons.Filled.AutoAwesome, "AI providers") { overlay = "settings:aiproviders" }
                 Item(Icons.Filled.WorkspacePremium, "Plans") { overlay = "settings:plans" }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 Item(Icons.Filled.Settings, "Settings") { overlay = "settings" }
