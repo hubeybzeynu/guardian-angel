@@ -1,1 +1,1 @@
-Remote control: the typing box and terminal now lift above the phone keyboard. AI providers shows a clear message when the server needs updating.
+AI providers: a provider is now kept in the list even when its first test fails, and the test result shows on its card. Server picks a working model automatically when the default one is retired.

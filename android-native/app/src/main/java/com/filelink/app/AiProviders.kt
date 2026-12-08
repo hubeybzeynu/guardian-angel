@@ -118,8 +118,10 @@ fun AiProvidersPage(user: User) {
                         OutlinedButton(enabled = busy == null, onClick = {
                             run("test:$id") {
                                 notes[id] = "Testing…"
-                                val t = Api.call("aiProviderTest", mapOf("id" to id), user = user)
-                                notes[id] = if (t.optBoolean("ok")) "Works (${t.optInt("ms")} ms)" else "Failed: ${t.optString("error")}"
+                                notes[id] = try {
+                                    val t = Api.call("aiProviderTest", mapOf("id" to id), user = user)
+                                    if (t.optBoolean("ok")) "Works (${t.optInt("ms")} ms)" else "Failed: ${t.optString("error")}"
+                                } catch (e: Exception) { "Failed: ${errText(e)}" }
                             }
                         }) { if (busy == "test:$id") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Text("Test") }
                         OutlinedButton(enabled = busy == null, onClick = { run("en:$id") { Api.call("aiProviderUpdate", mapOf("id" to id, "enabled" to !enabled), user = user) } }) { Text(if (enabled) "Turn off" else "Turn on") }
@@ -191,8 +193,10 @@ fun AiProvidersPage(user: User) {
                                     val r = Api.call("aiProviderAdd", mapOf("provider" to guess, "apiKey" to key.trim(), "model" to model.trim(), "baseUrl" to base.trim(), "label" to ""), user = user)
                                     val id = r.getJSONObject("provider").optString("id")
                                     adding = false
-                                    val t = Api.call("aiProviderTest", mapOf("id" to id), user = user)
-                                    notes[id] = if (t.optBoolean("ok")) "Works (${t.optInt("ms")} ms)" else "Saved, but the test failed: ${t.optString("error")}"
+                                    notes[id] = try {
+                                        val t = Api.call("aiProviderTest", mapOf("id" to id), user = user)
+                                        if (t.optBoolean("ok")) "Works (${t.optInt("ms")} ms)" else "Saved, but the test failed: ${t.optString("error")}"
+                                    } catch (e: Exception) { "Saved, but the test failed: ${errText(e)}" }
                                 }
                             },
                         ) { if (busy == "add") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) else Text("Save and test") }
