@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,14 +40,14 @@ import java.util.UUID
 
 /** Streams one AI turn from the service. Each server-sent event goes to [onEvent] on the main thread. */
 suspend fun Api.aiStream(
-    s: RoomSession, message: String, devices: List<String>, history: JSONArray,
+    s: RoomSession, message: String, devices: List<String>, history: JSONArray, chatId: String? = null,
     onEvent: suspend (String, JSONObject) -> Unit,
 ) {
     val base = sites[(store?.preferredSite() ?: 0).coerceIn(0, sites.size - 1)]
     val body = JSONObject()
         .put("message", message).put("deviceId", s.deviceId).put("deviceToken", s.deviceToken)
         .put("selectedDevices", JSONArray(devices)).put("conversationHistory", history)
-        .put("attachments", JSONArray())
+        .put("attachments", JSONArray()).put("chatId", chatId ?: JSONObject.NULL)
     withContext(Dispatchers.IO) {
         val c = URL("$base/api/ai-stream").openConnection() as HttpURLConnection
         try {
@@ -97,7 +99,7 @@ private fun stepTitle(tool: String, input: String): String {
 }
 
 @Composable
-fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> Unit) {
+fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String? = null, newChatKey: Int = 0, onOpenedChat: () -> Unit = {}, onChoose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val items = remember { mutableStateListOf<Item>() }
     val history = remember { mutableStateOf(JSONArray()) }
@@ -134,7 +136,14 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
             var finished = false
             val pending = mutableListOf<Item>()
             try {
-                Api.aiStream(session, t, listOfNotNull(target?.name), hist) { ev, d ->
+                // The chat is named after the first question and the question is saved first, so one conversation stays one chat.
+                val firstQ = (0 until hist.length()).map { hist.getJSONObject(it) }.firstOrNull { it.optString("role") == "user" }?.optString("content") ?: t
+                val pre = JSONArray().also { a -> for (i in 0 until hist.length()) a.put(hist.get(i)); a.put(msgJson("user", t)) }
+                runCatching {
+                    val r = Api.call("chatSave", mapOf("chatId" to chatId, "title" to firstQ.replace(Regex("\\s+"), " ").trim().take(48).ifBlank { "Chat" }, "messages" to pre), session = session)
+                    chatId = r.optString("chatId").ifBlank { chatId }
+                }
+                Api.aiStream(session, t, listOfNotNull(target?.name), hist, chatId) { ev, d ->
                     when (ev) {
                         "thinking" -> thinking = d.optString("message", "Thinking…")
                         "tool_start" -> {
@@ -185,13 +194,17 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
                             if (steps.isNotEmpty()) items.add(Item.Run(steps))
                             pending.forEach { items.add(it) }
                             if (answer.isNotBlank()) items.add(Item.Msg("assistant", answer))
+                            else items.add(Item.Msg("assistant", if (steps.isNotEmpty() || pending.isNotEmpty()) "Done. Tap the steps above to see what happened." else "I could not write an answer this time. Please ask again."))
                             history.value = JSONArray().also { a ->
                                 for (i in 0 until hist.length()) a.put(hist.get(i))
                                 a.put(msgJson("user", t)); if (answer.isNotBlank()) a.put(msgJson("assistant", answer))
                             }
-                            saveChat()
+                            d.optString("chatId").takeIf { it.isNotBlank() && it != "null" }?.let { chatId = it } ?: saveChat()
                         }
-                        "error" -> { finished = true; items.add(Item.Msg("assistant", "❌ " + d.optString("message", "Something went wrong"))) }
+                        "error" -> {
+                            finished = true; items.add(Item.Msg("assistant", "❌ " + d.optString("message", "Something went wrong")))
+                            history.value = JSONArray().also { a -> for (i in 0 until hist.length()) a.put(hist.get(i)); a.put(msgJson("user", t)) }
+                        }
                     }
                 }
                 if (!finished) items.add(Item.Msg("assistant", "❌ The connection was lost before the answer finished."))
@@ -204,6 +217,21 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
         }.also { job = it }
     }
 
+    // A chat picked in the side menu, or "new chat" from the menu
+    LaunchedEffect(openChat) {
+        val id = openChat ?: return@LaunchedEffect
+        runCatching {
+            val ch = Api.call("chatGet", mapOf("chatId" to id), session = session).getJSONObject("chat")
+            val msgs = ch.optJSONArray("messages") ?: JSONArray()
+            items.clear(); chatId = ch.optString("id"); history.value = msgs
+            for (i in 0 until msgs.length()) {
+                val m = msgs.getJSONObject(i); val role = m.optString("role"); val c = m.optString("content")
+                if ((role == "user" || role == "assistant") && c.isNotBlank()) items.add(Item.Msg(role, c))
+            }
+        }
+        onOpenedChat()
+    }
+    LaunchedEffect(newChatKey) { if (newChatKey > 0 && !busy) { items.clear(); history.value = JSONArray(); chatId = null } }
     LaunchedEffect(items.size, steps.size, thinking) {
         val n = items.size + (if (busy) 1 else 0)
         if (n > 0) list.animateScrollToItem(n - 1)
@@ -257,15 +285,13 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () -> 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                input, { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Ask or tell the AI what to do") },
-                shape = RoundedCornerShape(24.dp), maxLines = 4,
-            )
-            Spacer(Modifier.width(8.dp))
-            if (busy) FilledIconButton(onClick = { job?.cancel() }) { Icon(Icons.Filled.Stop, "Stop") }
-            else FilledIconButton(onClick = { send(input) }, enabled = input.isNotBlank()) { Icon(Icons.Filled.ArrowUpward, "Send") }
-        }
+        PillInput(
+            input, { input = it }, "Ask or tell the AI what to do",
+            { if (busy) job?.cancel() else send(input) },
+            Modifier.fillMaxWidth().padding(12.dp),
+            container = MaterialTheme.colorScheme.surfaceContainer, textColor = MaterialTheme.colorScheme.onSurface,
+            hint = MaterialTheme.colorScheme.onSurfaceVariant, stopMode = busy,
+        )
     }
 }
 
@@ -327,43 +353,68 @@ private fun ItemView(item: Item, onSend: (String) -> Unit) {
     }
 }
 
+/** "Ran 3 commands >" line; tap it to see each step, tap a step to see its Request and Response (like Claude's own chat). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RunCard(steps: List<Step>, live: Boolean) {
-    var open by remember { mutableStateOf(live) }
+    var sheet by remember { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<Step?>(null) }
     val failed = steps.count { it.status == "error" }
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().animateContentSize()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Terminal, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (live) "Running… ${steps.size} step${if (steps.size == 1) "" else "s"}" else "Ran ${steps.size} step${if (steps.size == 1) "" else "s"}" + if (failed > 0) ", $failed failed" else "",
-                    Modifier.weight(1f), fontWeight = FontWeight.SemiBold,
-                )
-                IconButton(onClick = { open = !open }, modifier = Modifier.size(28.dp)) { Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, "Toggle") }
-            }
-            if (open) steps.forEach { s ->
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            when (s.status) {
-                                "running" -> ClaudeSpinner(Modifier.size(14.dp), strokeWidth = 2.dp)
-                                "error" -> Icon(Icons.Filled.Error, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
-                                else -> Icon(Icons.Filled.CheckCircle, null, Modifier.size(16.dp), tint = Color(0xFF34C759))
+    val label = if (live) "Running…" else if (steps.size == 1) stepLabel(steps[0]) else "Ran ${steps.size} commands" + if (failed > 0) ", $failed failed" else ""
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { sheet = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (live) ClaudeSpinner(Modifier.size(14.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.width(if (live) 8.dp else 0.dp))
+        Text(if (live) "$label ${steps.size} step${if (steps.size == 1) "" else "s"}" else label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false; detail = null }, containerColor = MaterialTheme.colorScheme.surface) {
+        val d = detail
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (d == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { sheet = false }) { Icon(Icons.Filled.Close, "Close") }
+                    Text(if (steps.size == 1) stepLabel(steps[0]) else "Ran ${steps.size} commands", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.width(48.dp))
+                }
+                steps.forEach { st ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { detail = st }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(40.dp)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                when (st.status) {
+                                    "running" -> ClaudeSpinner(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    "error" -> Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                                    else -> Icon(Icons.Filled.Terminal, null, modifier = Modifier.size(20.dp))
+                                }
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text(stepTitle(s.tool, s.input), fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
                         }
-                        val cmd = runCatching { JSONObject(s.input).optString("command") }.getOrNull().orEmpty()
-                        if (cmd.isNotBlank()) Text("> $cmd", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                        if (s.output.isNotBlank()) Text(s.output.take(900), fontFamily = FontFamily.Monospace, fontSize = 11.sp, maxLines = 12, overflow = TextOverflow.Ellipsis, color = if (s.status == "error") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(14.dp))
+                        Text(stepLabel(st), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { detail = null }) { Icon(Icons.Filled.ArrowBack, "Back") }
+                    Text(stepLabel(d), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                }
+                val cmd = runCatching { JSONObject(d.input).optString("command") }.getOrNull().orEmpty()
+                Text("Request", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                CodeBox(cmd.ifBlank { d.input.ifBlank { "(no input)" } })
+                Text("Response", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                CodeBox(d.output.ifBlank { if (d.status == "running") "Running…" else "(no output)" }, error = d.status == "error")
             }
         }
     }
 }
 
+private fun stepLabel(s: Step): String = if (s.tool == "run_command" || s.tool == "run_on_devices") "Ran a command" else stepTitle(s.tool, s.input)
+
+@Composable
+private fun CodeBox(text: String, error: Boolean = false) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
+        Text(text.take(6000), Modifier.padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 15.sp, lineHeight = 24.sp, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

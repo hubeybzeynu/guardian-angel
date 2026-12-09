@@ -803,6 +803,8 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
     var phase by remember { mutableStateOf<String?>(null) }
     var step by remember { mutableStateOf("") }
     var latest by remember { mutableStateOf<String?>(null) }
+    var upPct by remember { mutableStateOf(0f) }
+    var upText by remember { mutableStateOf("") }
     fun send(cmd: String, ok: String) {
         scope.launch {
             busy = true
@@ -852,15 +854,38 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                         scope.launch {
                             val bad = mutableListOf<String>()
                             team.forEach { d -> try { Api.control(session, d.id, "updateAgent") } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") } }
-                            note = if (bad.isEmpty()) "Updating to v$latest. FileLink restarts on ${if (team.size > 1) "${team.size} PCs" else target.name} when it is done." else bad.joinToString("\n")
-                            delay(1500); phase = null
+                            if (bad.isNotEmpty()) { note = bad.joinToString("\n"); phase = null; return@launch }
+                            // Follow the update: the PC downloads it, installs it, goes offline for a moment, and comes back on the new version.
+                            val t0 = System.currentTimeMillis(); var wentOffline = false; var done = false
+                            upPct = 0.05f; upText = "Update sent. ${target.name} is downloading v$latest…"
+                            while (System.currentTimeMillis() - t0 < 180_000 && !done) {
+                                delay(3000)
+                                val secs = (System.currentTimeMillis() - t0) / 1000f
+                                val fresh = runCatching { Api.devicesFrom(Api.devices(session)).firstOrNull { it.id == target.id } }.getOrNull()
+                                when {
+                                    fresh == null -> {}
+                                    fresh.online && fresh.version.isNotBlank() && latest != null && !versionBehind(fresh.version, latest!!) -> {
+                                        upPct = 1f; upText = "Updated to v${fresh.version}"; done = true
+                                    }
+                                    !fresh.online -> { wentOffline = true; upPct = 0.8f; upText = "Installing and restarting ${target.name}…" }
+                                    wentOffline -> { upPct = 0.92f; upText = "Starting the new version…" }
+                                    else -> { upPct = (0.05f + secs / 60f * 0.6f).coerceAtMost(0.65f); upText = "${target.name} is downloading v$latest…" }
+                                }
+                            }
+                            note = if (done) "FileLink on ${target.name} is now v$latest." else "Still updating. It can take a few more minutes; check again soon."
+                            delay(1200); phase = null
                         }
                     }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Update to v$latest") }
                 }
             }
             "updating" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ClaudeSpinner(Modifier.size(32.dp)); Spacer(Modifier.width(16.dp)); Text("Sending the update to ${target.name}…", fontWeight = FontWeight.Medium)
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (upPct < 1f) ClaudeSpinner(Modifier.size(28.dp)) else Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(14.dp)); Text(upText.ifBlank { "Sending the update to ${target.name}…" }, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text("${(upPct * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    }
+                    LinearProgressIndicator(progress = { upPct }, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

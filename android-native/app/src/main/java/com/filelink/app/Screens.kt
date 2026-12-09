@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -384,6 +386,11 @@ fun RoomScreen(
     var loading by remember { mutableStateOf(false) }
     var chooser by remember { mutableStateOf(false) }
     var overlay by remember { mutableStateOf<String?>(null) } // "devices" or "settings[:page]"
+    var openChat by remember { mutableStateOf<String?>(null) }   // a chat picked in the menu, opened in the AI tab
+    var newChatKey by remember { mutableIntStateOf(0) }
+    var recents by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
+    var drawerQuery by remember { mutableStateOf("") }
+    var gearMenu by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     PowerWatch(session)
 
@@ -410,40 +417,82 @@ fun RoomScreen(
     BackHandler(enabled = tab != Tab.Files) { tab = Tab.Files }
     BackHandler(enabled = overlay == "devices") { overlay = null }
 
+    LaunchedEffect(drawer.currentValue) {
+        if (drawer.currentValue == DrawerValue.Open) runCatching {
+            val a = Api.call("chatList", session = session).optJSONArray("chats") ?: org.json.JSONArray()
+            recents = (0 until a.length()).map { a.getJSONObject(it) }
+        }
+    }
     ModalNavigationDrawer(
         drawerState = drawer,
         drawerContent = {
-            ModalDrawerSheet {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FileLinkLogo(52.dp)
-                    Spacer(Modifier.height(8.dp))
-                    Text(user.nickname ?: user.username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("${session.name} · ${user.tierLabel.ifBlank { "Free" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background) {
+                Column(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars)) {
+                    Row(Modifier.padding(start = 24.dp, top = 24.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FileLinkLogo(36.dp); Spacer(Modifier.width(12.dp))
+                        Text("FileLink", fontSize = 30.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium)
+                    }
+                    @Composable
+                    fun Item(icon: ImageVector, label: String, action: () -> Unit) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
+                                .clickable { scope.launch { drawer.close() }; action() }.padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) { Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.width(18.dp)); Text(label, fontSize = 19.sp) }
+                    }
+                    Item(Icons.Outlined.Devices, "Devices") { overlay = "devices"; loadDevices() }
+                    Item(Icons.Outlined.SwapVert, "Send / Receive") { overlay = "transfers" }
+                    Item(Icons.Outlined.Download, "Downloads") { overlay = "downloads" }
+                    Item(Icons.Outlined.MeetingRoom, "Rooms") { onExit() }
+                    Item(Icons.Outlined.Link, "Connectors") { overlay = "settings:connectors" }
+                    Item(Icons.Outlined.AutoAwesome, "AI providers") { overlay = "settings:aiproviders" }
+                    Item(Icons.Outlined.WorkspacePremium, "Plans") { overlay = "settings:plans" }
+                    Text("Recents", Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                    val shown = recents.filter { drawerQuery.isBlank() || it.optString("title").contains(drawerQuery, true) }
+                    LazyColumn(Modifier.weight(1f)) {
+                        if (shown.isEmpty()) item { Text(if (drawerQuery.isBlank()) "No chats yet" else "No match", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        items(shown) { c ->
+                            Text(
+                                c.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 18.sp,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
+                                    .clickable { openChat = c.optString("id"); tab = Tab.Ai; scope.launch { drawer.close() } }
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box {
+                            Surface(onClick = { gearMenu = true }, shape = CircleShape, color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(48.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Settings, "Settings") }
+                            }
+                            DropdownMenu(expanded = gearMenu, onDismissRequest = { gearMenu = false }) {
+                                fun go(a: () -> Unit) { gearMenu = false; scope.launch { drawer.close() }; a() }
+                                DropdownMenuItem(text = { Text("Settings") }, onClick = { go { overlay = "settings" } })
+                                DropdownMenuItem(text = { Text("Help") }, onClick = { go { overlay = "settings:help" } })
+                                DropdownMenuItem(text = { Text("Privacy") }, onClick = { go { overlay = "settings:privacy" } })
+                                DropdownMenuItem(text = { Text("Terms") }, onClick = { go { overlay = "settings:terms" } })
+                                DropdownMenuItem(text = { Text("About") }, onClick = { go { overlay = "settings:about" } })
+                                DropdownMenuItem(text = { Text("Sign out") }, onClick = { go { onLogout() } })
+                            }
+                        }
+                        Surface(Modifier.weight(1f).height(48.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(10.dp))
+                                androidx.compose.foundation.text.BasicTextField(
+                                    drawerQuery, { drawerQuery = it }, singleLine = true,
+                                    textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp),
+                                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (drawerQuery.isEmpty()) Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp); inner() } },
+                                )
+                            }
+                        }
+                        FilledIconButton(
+                            onClick = { newChatKey++; tab = Tab.Ai; scope.launch { drawer.close() } },
+                            modifier = Modifier.size(52.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background),
+                        ) { Icon(Icons.Outlined.Edit, "New chat") }
+                    }
                 }
-                HorizontalDivider()
-                @Composable
-                fun Item(icon: ImageVector, label: String, action: () -> Unit) {
-                    NavigationDrawerItem(
-                        icon = { Icon(icon, null) }, label = { Text(label) }, selected = false,
-                        onClick = { scope.launch { drawer.close() }; action() },
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    )
-                }
-                Item(Icons.Filled.Devices, "Devices") { overlay = "devices"; loadDevices() }
-                Item(Icons.Filled.SwapVert, "Send / Receive") { overlay = "transfers" }
-                Item(Icons.Filled.Download, "Downloads") { overlay = "downloads" }
-                Item(Icons.Filled.MeetingRoom, "Rooms") { onExit() }
-                Item(Icons.Filled.Link, "Connectors") { overlay = "settings:connectors" }
-                Item(Icons.Filled.AutoAwesome, "AI providers") { overlay = "settings:aiproviders" }
-                Item(Icons.Filled.WorkspacePremium, "Plans") { overlay = "settings:plans" }
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Item(Icons.Filled.Settings, "Settings") { overlay = "settings" }
-                Item(Icons.Filled.HelpOutline, "Help") { overlay = "settings:help" }
-                Item(Icons.Filled.PrivacyTip, "Privacy") { overlay = "settings:privacy" }
-                Item(Icons.Filled.Description, "Terms") { overlay = "settings:terms" }
-                Item(Icons.Filled.Info, "About") { overlay = "settings:about" }
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Item(Icons.Filled.Logout, "Sign out") { onLogout() }
             }
         },
     ) {
@@ -504,7 +553,7 @@ fun RoomScreen(
                 when (tab) {
                     Tab.Files -> FilesTab(session, user, store, target)
                     Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
-                    Tab.Ai -> AiTab(session, user, target) { chooser = true }
+                    Tab.Ai -> AiTab(session, user, target, openChat = openChat, newChatKey = newChatKey, onOpenedChat = { openChat = null }) { chooser = true }
                     Tab.Control -> LoadGate(user, onUser, "control") { ControlCenter(session, user, store, target, onChoose = { chooser = true }, devices = others, onTarget = { d -> targetId = d.id; store.putString("target:${session.code}", d.id) }) }
                 }
             }

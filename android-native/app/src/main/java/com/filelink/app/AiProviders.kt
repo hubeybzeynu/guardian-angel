@@ -111,6 +111,7 @@ fun AiProvidersPage(user: User) {
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
                             )
                         }
+                        IconButton(enabled = busy == null, onClick = { removeFor = p }) { Icon(Icons.Filled.Delete, "Delete this key", tint = MaterialTheme.colorScheme.error) }
                     }
                     val note = notes[id] ?: p.optString("error").takeIf { it.isNotBlank() && p.optString("status") != "ok" }
                     if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -133,7 +134,6 @@ fun AiProvidersPage(user: User) {
                             val ids = providers.map { it.optString("id") }.toMutableList(); ids.add(i + 1, ids.removeAt(i))
                             run("order") { Api.call("aiProvidersReorder", mapOf("order" to ids), user = user) }
                         }) { Icon(Icons.Filled.ArrowDownward, "Move down") }
-                        IconButton(enabled = busy == null, onClick = { removeFor = p }) { Icon(Icons.Filled.Delete, "Remove", tint = MaterialTheme.colorScheme.error) }
                     }
                 }
             }

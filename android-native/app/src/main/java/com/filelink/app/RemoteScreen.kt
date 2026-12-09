@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +42,34 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** Telegram-style input: a rounded bar with the round send button inside it, on the right. */
+@Composable
+fun PillInput(
+    value: String, onValue: (String) -> Unit, placeholder: String, onSend: () -> Unit,
+    modifier: Modifier = Modifier, container: Color = Color(0xFF1E1E20), textColor: Color = Color.White,
+    hint: Color = Color(0xFF8E8E93), maxLines: Int = 5, imeSend: Boolean = false,
+    focus: androidx.compose.ui.focus.FocusRequester? = null, stopMode: Boolean = false,
+) {
+    val canSend = value.isNotBlank() || stopMode
+    Row(modifier.clip(RoundedCornerShape(26.dp)).background(container).padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.Bottom) {
+        androidx.compose.foundation.text.BasicTextField(
+            value, onValue,
+            modifier = Modifier.weight(1f).padding(vertical = 11.dp).let { if (focus != null) it.focusRequester(focus) else it },
+            textStyle = androidx.compose.ui.text.TextStyle(color = textColor, fontSize = 17.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color(0xFF2982F3)),
+            maxLines = if (imeSend) 1 else maxLines, singleLine = imeSend,
+            keyboardOptions = if (imeSend) androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send) else androidx.compose.foundation.text.KeyboardOptions.Default,
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { onSend() }),
+            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (value.isEmpty()) Text(placeholder, color = hint, fontSize = 17.sp); inner() } },
+        )
+        Spacer(Modifier.width(6.dp))
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(if (canSend) Color(0xFF2982F3) else Color(0xFF3A3A3C)).clickable(enabled = canSend) { onSend() },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (stopMode) Icons.Filled.Stop else Icons.Filled.ArrowUpward, if (stopMode) "Stop" else "Send", tint = Color.White, modifier = Modifier.size(24.dp)) }
+    }
+}
 
 /** What one finger does on the pad or the zoomed screen. */
 enum class Pen(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
@@ -466,36 +495,12 @@ fun RemoteFullScreen(
                             }
                             if (termBusy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
                         }
-                        OutlinedTextField(
-                            termIn, { termIn = it }, modifier = Modifier.fillMaxWidth().focusRequester(termFocus), singleLine = true,
-                            placeholder = { Text("command (admin)", color = Color(0xFF8E8E93)) },
-                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFF2982F3), unfocusedBorderColor = Color(0xFF3A3A3C)),
-                            shape = RoundedCornerShape(24.dp),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Send),
-                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { runTerm(termIn); termIn = "" }),
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { runTerm(termIn); termIn = "" },
-                                    modifier = Modifier.size(38.dp).clip(CircleShape).background(Color(0xFF2982F3)),
-                                ) { Icon(Icons.Filled.Send, "Run", tint = Color.White, modifier = Modifier.size(19.dp)) }
-                            },
-                        )
+                        PillInput(termIn, { termIn = it }, "command (admin)", { runTerm(termIn); termIn = "" }, Modifier.fillMaxWidth(), imeSend = true, focus = termFocus)
                     }
                   } else if (typing) {
                     // Type mode: the mouse board becomes a text box with a round send button on the right
-                    Box(Modifier.fillMaxSize()) {
-                        OutlinedTextField(
-                            typed, { typed = it }, modifier = Modifier.fillMaxSize().focusRequester(typeFocus),
-                            placeholder = { Text("Type here, then press send", color = Color(0xFF8E8E93)) },
-                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFF2982F3), unfocusedBorderColor = Color(0xFF3A3A3C)),
-                            shape = RoundedCornerShape(20.dp),
-                        )
-                        // Send button sits inside the box, bottom right
-                        IconButton(
-                            onClick = { if (typed.isNotEmpty()) { onType(typed); typed = "" } },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).size(40.dp).clip(CircleShape)
-                                .background(if (typed.isNotEmpty()) Color(0xFF2982F3) else Color(0xFF2C2C2E)),
-                        ) { Icon(Icons.Filled.Send, "Send", tint = Color.White, modifier = Modifier.size(20.dp)) }
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
+                        PillInput(typed, { typed = it }, "Type here, then press send", { if (typed.isNotEmpty()) { onType(typed); typed = "" } }, Modifier.fillMaxWidth(), focus = typeFocus)
                     }
                   } else {
                     Box(

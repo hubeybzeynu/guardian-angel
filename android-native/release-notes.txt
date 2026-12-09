@@ -1,1 +1,1 @@
-AI providers: a provider is now kept in the list even when its first test fails, and the test result shows on its card. Server picks a working model automatically when the default one is retired.
+One chat stays one chat named after your first question. Commands show as Ran a command with Request and Response. New Claude-style menu with recent chats, search and new chat. Telegram-style typing boxes. PC update shows its progress. Delete button for AI keys is visible.
