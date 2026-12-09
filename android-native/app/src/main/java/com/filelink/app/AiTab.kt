@@ -134,7 +134,10 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
         val hist = history.value
         scope.launch {
             var finished = false
+            var ranAny = false
             val pending = mutableListOf<Item>()
+            // Steps so far become one "Ran N commands" line, in order with the AI's own short notes.
+            fun flush() { if (steps.isNotEmpty()) { items.add(Item.Run(steps)); steps = emptyList(); ranAny = true } }
             try {
                 // The chat is named after the first question and the question is saved first, so one conversation stays one chat.
                 val firstQ = (0 until hist.length()).map { hist.getJSONObject(it) }.firstOrNull { it.optString("role") == "user" }?.optString("content") ?: t
@@ -146,8 +149,9 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                 Api.aiStream(session, t, listOfNotNull(target?.name), hist, chatId) { ev, d ->
                     when (ev) {
                         "thinking" -> thinking = d.optString("message", "Thinking…")
+                        "note" -> { flush(); d.optString("text").takeIf { it.isNotBlank() }?.let { items.add(Item.Msg("assistant", it)) }; thinking = "Thinking…" }
                         "tool_start" -> {
-                            thinking = "Running ${d.optString("tool")}…"
+                            thinking = if (d.optString("tool") == "run_command") "Running a command…" else "Running ${d.optString("tool").replace('_', ' ')}…"
                             steps = steps + Step(UUID.randomUUID().toString(), d.optString("tool"), d.optJSONObject("input")?.toString(2).orEmpty(), "", "running")
                         }
                         "tool_chunk" -> steps = steps.mapIndexed { i, s -> if (i == steps.lastIndex && s.status == "running") s.copy(output = s.output + d.optString("chunk")) else s }
@@ -191,10 +195,10 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                             val ms = d.optJSONArray("messages") ?: JSONArray()
                             var answer = ""
                             for (i in 0 until ms.length()) { val m = ms.getJSONObject(i); if (m.optString("role") == "assistant" && m.optString("content").isNotBlank()) answer = m.optString("content") }
-                            if (steps.isNotEmpty()) items.add(Item.Run(steps))
+                            flush()
                             pending.forEach { items.add(it) }
                             if (answer.isNotBlank()) items.add(Item.Msg("assistant", answer))
-                            else items.add(Item.Msg("assistant", if (steps.isNotEmpty() || pending.isNotEmpty()) "Done. Tap the steps above to see what happened." else "I could not write an answer this time. Please ask again."))
+                            else items.add(Item.Msg("assistant", if (ranAny || pending.isNotEmpty()) "Done. Tap the steps above to see what happened." else "I could not write an answer this time. Please ask again."))
                             history.value = JSONArray().also { a ->
                                 for (i in 0 until hist.length()) a.put(hist.get(i))
                                 a.put(msgJson("user", t)); if (answer.isNotBlank()) a.put(msgJson("assistant", answer))
@@ -202,7 +206,7 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                             d.optString("chatId").takeIf { it.isNotBlank() && it != "null" }?.let { chatId = it } ?: saveChat()
                         }
                         "error" -> {
-                            finished = true; items.add(Item.Msg("assistant", "❌ " + d.optString("message", "Something went wrong")))
+                            finished = true; flush(); items.add(Item.Msg("assistant", "❌ " + d.optString("message", "Something went wrong")))
                             history.value = JSONArray().also { a -> for (i in 0 until hist.length()) a.put(hist.get(i)); a.put(msgJson("user", t)) }
                         }
                     }
@@ -275,11 +279,11 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                 items(items) { it0 -> ItemView(it0, onSend = { send(it) }) }
                 if (busy) item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (steps.isNotEmpty()) RunCard(steps, live = true)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (steps.isNotEmpty()) RunCard(steps, live = true, liveLabel = thinking.ifBlank { "Working…" })
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
                             ClaudeSpinner(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text(thinking.ifBlank { "Thinking…" }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            Text(thinking.ifBlank { "Thinking…" }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
@@ -356,15 +360,15 @@ private fun ItemView(item: Item, onSend: (String) -> Unit) {
 /** "Ran 3 commands >" line; tap it to see each step, tap a step to see its Request and Response (like Claude's own chat). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RunCard(steps: List<Step>, live: Boolean) {
+private fun RunCard(steps: List<Step>, live: Boolean, liveLabel: String = "Running…") {
     var sheet by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Step?>(null) }
     val failed = steps.count { it.status == "error" }
-    val label = if (live) "Running…" else if (steps.size == 1) stepLabel(steps[0]) else "Ran ${steps.size} commands" + if (failed > 0) ", $failed failed" else ""
+    val label = if (live) liveLabel else if (steps.size == 1) stepLabel(steps[0]) else "Ran ${steps.size} commands" + if (failed > 0) ", $failed failed" else ""
     Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { sheet = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (live) ClaudeSpinner(Modifier.size(14.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(if (live) 8.dp else 0.dp))
-        Text(if (live) "$label ${steps.size} step${if (steps.size == 1) "" else "s"}" else label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
     if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false; detail = null }, containerColor = MaterialTheme.colorScheme.surface) {
