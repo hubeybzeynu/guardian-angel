@@ -1,1 +1,3 @@
-The AI chat now works like a live conversation: short notes between steps, a moving status line (Thinking, Running a command) and Ran N commands rows you can open.
+Updates download quietly in the background with a notification showing size and progress, and the install prompt appears only when it is finished (no second download after you allow install).
+Adding an API key opens in its own box. Gemini and other providers use their real endpoints and current models, and AI errors now say what went wrong.
+The Agent page shows the CLI and the desktop app on the same PC with current and latest versions, each with its own Update button.

@@ -829,8 +829,39 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
             }
         }
     }
+    LaunchedEffect(target.id) { if (latest == null) latest = latestAgentVersion() }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("FileLink on ${target.name}" + if (target.version.isNotBlank()) " · v${target.version}" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // CLI and desktop app can run on the same PC: show each one with its own version and an Update button.
+        val clients = target.clients.filter { it.first == "cli" || it.first == "desktop-app" || it.first == "agent" }.distinctBy { it.first }
+        if (clients.size > 1 || (clients.isNotEmpty() && phase == null && latest != null)) Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Running on ${target.name}", fontWeight = FontWeight.SemiBold)
+                clients.forEach { (kind, ver) ->
+                    val name = when (kind) { "cli" -> "CLI"; "desktop-app" -> "Desktop app"; else -> "Agent" }
+                    val behind = latest != null && (ver.isBlank() || versionBehind(ver, latest!!))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name, fontWeight = FontWeight.Medium)
+                            Text(
+                                "Current ${if (ver.isBlank()) "unknown" else "v$ver"}" + (latest?.let { " · Latest v$it" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (latest == null) Text("Check to compare", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else if (!behind) Icon(Icons.Filled.CheckCircle, "Up to date", tint = MaterialTheme.colorScheme.primary)
+                        else FilledTonalButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                busy = true
+                                try { Api.control(session, target.id, "updateAgent", mapOf("clientKind" to kind)); note = "Update sent to the $name on ${target.name}." }
+                                catch (e: Exception) { note = errText(e) }
+                                busy = false
+                            }
+                        }) { Text("Update") }
+                    }
+                }
+            }
+        }
         when (phase) {
             "checking" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {

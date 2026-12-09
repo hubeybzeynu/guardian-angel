@@ -139,72 +139,75 @@ fun AiProvidersPage(user: User) {
             }
         }
 
-        if (!adding) {
-            Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
-                Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add a provider")
-            }
-        } else {
-            var chosen by remember { mutableStateOf("") }
-            var key by remember { mutableStateOf("") }
-            var model by remember { mutableStateOf("") }
-            var base by remember { mutableStateOf("") }
-            fun detect(k: String): String {
-                var best = ""; var len = 0
-                for (c in catalog) {
-                    val pre = c.optJSONArray("prefixes") ?: continue
-                    for (j in 0 until pre.length()) { val s = pre.getString(j); if (s.length > len && k.startsWith(s)) { best = c.optString("id"); len = s.length } }
-                }
-                return best
-            }
-            val guess = chosen.ifBlank { detect(key.trim()) }
-            val gi = info(guess)
-            Group {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Add a provider", fontWeight = FontWeight.Bold)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        catalog.forEach { c ->
-                            FilterChip(
-                                selected = guess == c.optString("id"), onClick = { chosen = c.optString("id") },
-                                label = { Text(c.optString("name")) },
-                                leadingIcon = { ProviderBadge(c.optString("letter"), c.optString("color"), 20.dp) },
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("API key") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    )
-                    if (gi != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ProviderBadge(gi.optString("letter"), gi.optString("color"), 22.dp)
-                        Text(if (chosen.isBlank()) "Looks like ${gi.optString("name")}" else gi.optString("name"), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (guess == "custom") OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Base URL (https://…/v1)") })
-                    OutlinedTextField(
-                        model, { model = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Model (optional)") },
-                        placeholder = { Text(gi?.optString("defaultModel").orEmpty()) },
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            enabled = busy == null && key.trim().length >= 12 && guess.isNotBlank(),
-                            onClick = {
-                                run("add") {
-                                    val r = Api.call("aiProviderAdd", mapOf("provider" to guess, "apiKey" to key.trim(), "model" to model.trim(), "baseUrl" to base.trim(), "label" to ""), user = user)
-                                    val id = r.getJSONObject("provider").optString("id")
-                                    adding = false
-                                    notes[id] = try {
-                                        val t = Api.call("aiProviderTest", mapOf("id" to id), user = user)
-                                        if (t.optBoolean("ok")) "Works (${t.optInt("ms")} ms)" else "Saved, but the test failed: ${t.optString("error")}"
-                                    } catch (e: Exception) { "Saved, but the test failed: ${errText(e)}" }
-                                }
-                            },
-                        ) { if (busy == "add") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) else Text("Save and test") }
-                        TextButton(onClick = { adding = false }) { Text("Cancel") }
-                    }
-                }
+        Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add a provider")
+        }
+        if (adding) AddProviderSheet(catalog, busy, onClose = { adding = false }) { guess, key, model, base ->
+            run("add") {
+                val r = Api.call("aiProviderAdd", mapOf("provider" to guess, "apiKey" to key, "model" to model, "baseUrl" to base, "label" to ""), user = user)
+                val id = r.getJSONObject("provider").optString("id")
+                adding = false
+                notes[id] = try {
+                    val t = Api.call("aiProviderTest", mapOf("id" to id), user = user)
+                    if (t.optBoolean("ok")) "Works (${t.optInt("ms")} ms)" else "Saved, but the test failed: ${t.optString("error")}"
+                } catch (e: Exception) { "Saved, but the test failed: ${errText(e)}" }
             }
         }
         err?.let { Text(if (it.contains("Unknown action")) "The server has not been updated with AI providers yet. Publish the latest version of the site (Lovable: Publish, then Update) and try again." else it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun AddProviderSheet(catalog: List<JSONObject>, busy: String?, onClose: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var chosen by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf("") }
+    var base by remember { mutableStateOf("") }
+    fun detect(k: String): String {
+        var best = ""; var len = 0
+        for (c in catalog) {
+            val pre = c.optJSONArray("prefixes") ?: continue
+            for (j in 0 until pre.length()) { val s = pre.getString(j); if (s.length > len && k.startsWith(s)) { best = c.optString("id"); len = s.length } }
+        }
+        return best
+    }
+    val guess = chosen.ifBlank { detect(key.trim()) }
+    val gi = catalog.firstOrNull { it.optString("id") == guess }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Add API key", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                catalog.forEach { c ->
+                    FilterChip(
+                        selected = guess == c.optString("id"), onClick = { chosen = c.optString("id") },
+                        label = { Text(c.optString("name")) },
+                        leadingIcon = { ProviderBadge(c.optString("letter"), c.optString("color"), 20.dp) },
+                    )
+                }
+            }
+            OutlinedTextField(
+                key, { key = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("API key") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            )
+            if (gi != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProviderBadge(gi.optString("letter"), gi.optString("color"), 22.dp)
+                Text(if (chosen.isBlank()) "Looks like ${gi.optString("name")}" else gi.optString("name"), style = MaterialTheme.typography.bodySmall)
+            }
+            if (guess == "custom") OutlinedTextField(base, { base = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Base URL (https://…/v1)") })
+            OutlinedTextField(
+                model, { model = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("Model (optional)") },
+                placeholder = { Text(gi?.optString("defaultModel").orEmpty()) },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = busy == null && key.trim().length >= 12 && guess.isNotBlank(),
+                    onClick = { onSave(guess, key.trim(), model.trim(), base.trim()) },
+                ) { if (busy == "add") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White) else Text("Save and test") }
+                TextButton(onClick = onClose) { Text("Cancel") }
+            }
+        }
     }
 }

@@ -13,7 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -54,26 +57,73 @@ object Updater {
         } catch (e: Exception) { null } finally { c.disconnect() }
     }
 
-    suspend fun download(ctx: Context, info: Info, onProgress: (Float) -> Unit): File = withContext(Dispatchers.IO) {
-        val dir = File(ctx.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-        val out = File(dir, "FileLink-${info.name}.apk")
+    // ---- background download: lives for the whole app process, so rotating or leaving the screen never restarts it ----
+    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    var found by mutableStateOf<Info?>(null)
+    var ready by mutableStateOf<File?>(null)
+    var progress by mutableStateOf<Float?>(null)
+    var error by mutableStateOf<String?>(null)
+
+    private fun apkFile(ctx: Context, info: Info): File = File(File(ctx.cacheDir, "updates").apply { mkdirs() }, "FileLink-${info.name}.apk")
+
+    private fun sha(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val buf = ByteArray(64 * 1024); while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** A finished, undamaged download of this version that is already on the phone. */
+    fun cached(ctx: Context, info: Info): File? {
+        val f = apkFile(ctx, info)
+        return if (f.exists() && f.length() > 0 && (info.sha256.isBlank() || sha(f).equals(info.sha256, true))) f else null
+    }
+
+    /** Starts the download once. Safe to call again: it never restarts a running or finished download. */
+    fun startDownload(ctx0: Context, info: Info) {
+        val ctx = ctx0.applicationContext
+        found = info
+        if (ready != null || job?.isActive == true) return
+        error = null
+        job = bg.launch {
+            try {
+                val have = cached(ctx, info)
+                if (have != null) { ready = have; return@launch }
+                progress = 0f
+                val f = download(ctx, info) { got, total, p -> progress = p; UpdateNotice.progress(ctx, info.name, got, total) }
+                progress = null; ready = f
+                UpdateNotice.ready(ctx, info.name)
+            } catch (e: Exception) {
+                progress = null; error = e.message ?: "Could not download the update"; UpdateNotice.clear(ctx)
+            }
+        }
+    }
+
+    fun retry(ctx: Context) { found?.let { error = null; startDownload(ctx, it) } }
+
+    suspend fun download(ctx: Context, info: Info, onProgress: (Long, Long, Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val out = apkFile(ctx, info)
+        out.parentFile?.listFiles()?.forEach { if (it != out) it.delete() }
+        val tmp = File(out.parentFile, out.name + ".part")
         val c = URL("$BASE/FileLink.apk?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15000; c.readTimeout = 60000
             if (c.responseCode != 200) throw java.io.IOException("Could not download the update (${c.responseCode})")
             val total = c.contentLengthLong
             val md = MessageDigest.getInstance("SHA-256")
-            var got = 0L
-            c.inputStream.use { i -> out.outputStream().use { o ->
+            var got = 0L; var last = 0L
+            c.inputStream.use { i -> tmp.outputStream().use { o ->
                 val buf = ByteArray(64 * 1024)
                 while (true) {
                     val n = i.read(buf); if (n < 0) break
                     o.write(buf, 0, n); md.update(buf, 0, n); got += n
-                    if (total > 0) onProgress((got.toFloat() / total).coerceIn(0f, 1f))
+                    val t = System.currentTimeMillis()
+                    if (t - last > 400) { last = t; onProgress(got, total, if (total > 0) (got.toFloat() / total).coerceIn(0f, 1f) else 0f) }
                 }
             } }
             val hex = md.digest().joinToString("") { "%02x".format(it) }
-            if (info.sha256.isNotBlank() && !hex.equals(info.sha256, true)) { out.delete(); throw java.io.IOException("The downloaded update is damaged. Try again.") }
+            if (info.sha256.isNotBlank() && !hex.equals(info.sha256, true)) { tmp.delete(); throw java.io.IOException("The downloaded update is damaged. Try again.") }
+            out.delete(); tmp.renameTo(out)
         } finally { c.disconnect() }
         out
     }
@@ -103,7 +153,7 @@ object Updater {
     fun install(ctx: Context, apk: File): String? {
         if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
             ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return "Allow FileLink to install updates, then tap Update again."
+            return "NEEDS_PERMISSION"
         }
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", apk)
         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
@@ -112,59 +162,102 @@ object Updater {
     }
 }
 
-/** Looks for a newer version when the app opens and offers to install it over the current one. */
+/** Shows the update download in the notification bar: size and progress, then "ready to install". */
+object UpdateNotice {
+    private const val CH = "updates"; private const val ID = 9
+    private fun mb(b: Long) = "%.1f".format(b / 1048576.0)
+
+    private fun ensure(ctx: Context) {
+        if (Build.VERSION.SDK_INT >= 26) ctx.getSystemService(android.app.NotificationManager::class.java)
+            .createNotificationChannel(android.app.NotificationChannel(CH, "App updates", android.app.NotificationManager.IMPORTANCE_LOW))
+    }
+    private fun open(ctx: Context) = android.app.PendingIntent.getActivity(
+        ctx, 0, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK),
+        android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    fun progress(ctx: Context, name: String, got: Long, total: Long) {
+        if (!Notifier.canPost(ctx)) return
+        ensure(ctx)
+        val pct = if (total > 0) (got * 100 / total).toInt() else 0
+        val text = if (total > 0) "${mb(got)} of ${mb(total)} MB · $pct%" else "${mb(got)} MB"
+        androidx.core.app.NotificationManagerCompat.from(ctx).notify(ID, androidx.core.app.NotificationCompat.Builder(ctx, CH)
+            .setSmallIcon(R.drawable.ic_stat).setContentTitle("Downloading FileLink $name").setContentText(text)
+            .setProgress(100, pct, total <= 0).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open(ctx)).build())
+    }
+    fun ready(ctx: Context, name: String) {
+        if (!Notifier.canPost(ctx)) return
+        ensure(ctx)
+        androidx.core.app.NotificationManagerCompat.from(ctx).notify(ID, androidx.core.app.NotificationCompat.Builder(ctx, CH)
+            .setSmallIcon(R.drawable.ic_stat).setContentTitle("FileLink $name is ready").setContentText("Tap to install the update")
+            .setAutoCancel(true).setContentIntent(open(ctx)).build())
+    }
+    fun clear(ctx: Context) { androidx.core.app.NotificationManagerCompat.from(ctx).cancel(ID) }
+}
+
+/**
+ * Looks for a newer version when the app opens, downloads it quietly in the background (see the notification),
+ * and only then shows "update ready". Allowing installs in Settings does not download it again.
+ */
 @Composable
 fun UpdatePrompt(force: Int = 0) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var info by remember { mutableStateOf<Updater.Info?>(null) }
-    var progress by remember { mutableStateOf<Float?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var dismissed by remember { mutableStateOf(false) }
     var autoOn by remember { mutableStateOf(Updater.auto()) }
+    var waitingPermission by remember { mutableStateOf(false) }
+    var autoTried by remember { mutableStateOf(false) }
+
+    fun tryInstall(f: File) {
+        if (!Updater.sameKey(ctx, f)) { message = "This build is signed with a different key, so Android cannot update in place. Uninstall FileLink once, then install it; later updates will keep your data."; return }
+        val r = Updater.install(ctx, f)
+        if (r == "NEEDS_PERMISSION") { waitingPermission = true; message = "Allow FileLink to install updates, then come back here. The update is already downloaded." }
+        else if (r != null) message = r else { message = null; UpdateNotice.clear(ctx) }
+    }
+
     LaunchedEffect(force) {
         if (Updater.fromPlay(ctx)) return@LaunchedEffect
         val found = Updater.check(ctx) ?: return@LaunchedEffect
-        info = found
-        if (Updater.auto()) {
-            // Auto update: download quietly, then open the installer; Android only asks you to tap Install.
-            try {
-                progress = 0f
-                val f = Updater.download(ctx, found) { progress = it }
-                progress = null
-                if (Updater.sameKey(ctx, f)) { Updater.install(ctx, f)?.let { message = it }; if (message == null) dismissed = true }
-                else message = "This build is signed with a different key, so Android cannot update in place. Uninstall FileLink once, then install it; later updates will keep your data."
-            } catch (e: Exception) { progress = null; message = e.message ?: "Update failed" }
-        }
+        Updater.startDownload(ctx, found)
     }
-    val i = info
-    if (i != null && !dismissed) AlertDialog(
-        onDismissRequest = { if (progress == null) dismissed = true },
-        title = { Text("Update available") },
+    // Back from the "allow installs" screen: install the file we already have.
+    val owner = remember(ctx) { var c = ctx; while (c is android.content.ContextWrapper && c !is androidx.lifecycle.LifecycleOwner) c = c.baseContext; c as? androidx.lifecycle.LifecycleOwner }
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && waitingPermission) {
+                val ok = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
+                val f = Updater.ready
+                if (ok && f != null) { waitingPermission = false; tryInstall(f) }
+            }
+        }
+        owner?.lifecycle?.addObserver(obs)
+        onDispose { owner?.lifecycle?.removeObserver(obs) }
+    }
+    val f = Updater.ready
+    val i = Updater.found
+    // Install updates automatically: open the installer as soon as the download is finished.
+    LaunchedEffect(f) { if (f != null && autoOn && !autoTried) { autoTried = true; tryInstall(f) } }
+
+    if (i != null && Updater.error != null && !dismissed) AlertDialog(
+        onDismissRequest = { dismissed = true },
+        title = { Text("Update could not download") },
+        text = { Text(Updater.error ?: "") },
+        confirmButton = { TextButton(onClick = { Updater.retry(ctx) }) { Text("Try again") } },
+        dismissButton = { TextButton(onClick = { dismissed = true }) { Text("Later") } },
+    )
+    else if (i != null && f != null && !dismissed) AlertDialog(
+        onDismissRequest = { dismissed = true },
+        title = { Text("Update ready") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("FileLink ${i.name} is ready. It installs over this version, so your rooms, devices and sign-in stay.")
+                Text("FileLink ${i.name} is downloaded. It installs over this version, so your rooms, devices and sign-in stay.")
                 if (i.notes.isNotBlank()) Text(i.notes, style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Switch(autoOn, { autoOn = it; Updater.setAuto(it) }); Spacer(Modifier.width(10.dp)); Text("Update automatically", style = MaterialTheme.typography.bodyMedium)
+                    Switch(autoOn, { autoOn = it; Updater.setAuto(it) }); Spacer(Modifier.width(10.dp)); Text("Install updates automatically", style = MaterialTheme.typography.bodyMedium)
                 }
-                progress?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
                 message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = {
-            TextButton(enabled = progress == null, onClick = {
-                scope.launch {
-                    message = null; progress = 0f
-                    try {
-                        val f = Updater.download(ctx, i) { progress = it }
-                        progress = null
-                        if (!Updater.sameKey(ctx, f)) message = "This build is signed with a different key, so Android cannot update in place. Uninstall FileLink once, then install it; later updates will keep your data."
-                        else Updater.install(ctx, f)?.let { message = it }
-                    } catch (e: Exception) { progress = null; message = e.message ?: "Update failed" }
-                }
-            }) { Text(if (progress == null) "Update" else "Downloading…") }
-        },
-        dismissButton = { TextButton(enabled = progress == null, onClick = { dismissed = true }) { Text("Later") } },
+        confirmButton = { TextButton(onClick = { tryInstall(f) }) { Text("Install") } },
+        dismissButton = { TextButton(onClick = { dismissed = true }) { Text("Later") } },
     )
 }

@@ -40,6 +40,8 @@ data class DeviceRow(
     val kind: String,
     val version: String,
     val osInfo: String = "",
+    /** Every FileLink client running on this PC right now (CLI and desktop app can run together): kind to version. */
+    val clients: List<Pair<String, String>> = emptyList(),
 )
 
 data class FolderRow(val name: String, val path: String)
@@ -319,6 +321,7 @@ object Api {
             DeviceRow(
                 d.getString("id"), clean(d, "name").ifBlank { "Device" }, clean(d, "platform"),
                 d.optBoolean("online"), clean(d, "clientKind"), clean(d, "agentVersion"), clean(d, "osInfo"),
+                d.optJSONArray("clients")?.let { c -> (0 until c.length()).map { i -> c.getJSONObject(i).let { o -> o.optString("kind") to clean(o, "version") } } } ?: emptyList(),
             )
         }
     }
