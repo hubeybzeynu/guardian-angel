@@ -430,7 +430,7 @@ fun RoomScreen(
                 Column(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars)) {
                     Row(Modifier.padding(start = 24.dp, top = 24.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         FileLinkLogo(36.dp); Spacer(Modifier.width(12.dp))
-                        Text("FileLink", fontSize = 30.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = FontWeight.Medium)
+                        Text("FileLink", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     }
                     @Composable
                     fun Item(icon: ImageVector, label: String, action: () -> Unit) {

@@ -1,26 +1,26 @@
 {
   "schema": 1,
   "name": "filelink-cli",
-  "version": "1.9.18",
+  "version": "1.9.22",
   "channel": "stable",
   "minNode": 18,
   "package": {
-    "url": "/cli/filelink-cli-1.9.18.tgz",
-    "size": 519182,
-    "sha256": "52c87a71491b239f3fb73a79dbcfae4eca491ffc00d08b3c6becc2f7ee27e771",
-    "files": 65
+    "url": "/cli/filelink-cli-1.9.22.tgz",
+    "size": 529780,
+    "sha256": "cd8885e5c05d802ed7de93af11044725223d77eb78c3be8a6cb6d343e978f878",
+    "files": 67
   },
   "bundle": {
     "url": "/filelink.mjs",
-    "size": 1095859,
-    "sha256": "11ffd823dd915807437b67cbb42499e91316ae92eb9eb11b184ac197a5c03092"
+    "size": 1120007,
+    "sha256": "251fdf273552b21a96e082ea55a7545c23049223cca9a274e09f115d45c2d87c"
   },
   "components": [
     {
       "name": "filelink-cli",
-      "version": "1.9.18",
+      "version": "1.9.22",
       "dependency": false
     }
   ],
-  "notes": "New: wake a PC on your network (wake <MAC>, wake --mine), remote control for one hour only, and updates also come from a public backup copy when the website is unreachable. New: a command-line dashboard. Open filelinkcli (or filelink) to see your saved rooms and click one to connect; the first time you connect to a room you choose Use now (remembered, reconnects directly) or Background (stays connected and starts with Windows) and whether this PC may be controlled from the dashboard. Inside a room a row of clickable buttons (Dashboard, Devices, Tasks, AI chat, Help, Exit) stays at the bottom of the terminal. The command is also installed as filelinkcli. Typing just filelink now starts straight away: it reconnects to your last room (or asks for the link) and stays open instead of printing help and exiting; an odd answer from the server no longer closes the program. Live screen control: the mouse can now drag (press, move, release), so it can highlight text, select several files and move files or windows, and double-click works as a real double click. Localhost: AI connections gain a Custom provider (type its name, address and model), the QR box is sized correctly, and the MCP note is gone from the AI connections panel. Localhost: the AI section now works with your own AI (provider API keys or a local gateway such as OmniRoute), Settings and Connectors open on localhost with a temporary local MCP address, join by QR/IP/hotspot/temporary code, and no plans, sign-in or permanent room code are shown. Fix: `filelink localhost start` from the single-file build now opens the full FileLink website (File Explorer, Control Center, PC Setup, Tasks, Devices, Transfers, Terminal, Settings) instead of the small Upload-only page. New: `filelink localhost agent` lets the local host page control this PC (info, screenshot, lock, sleep, restart, shut down) with no internet, over Wi-Fi, cable or a direct cable."
+  "notes": "Updates now show live, colored progress in the terminal (steps, download size, checksum, restart) and the same progress can be followed from the FileLink app. The terminal now stays open until Ctrl+C (exit goes back to your rooms), the Win+R window no longer closes on errors, background mode pauses while a terminal is open for the same room, and settings shell on|off was added. Fix: when two Windows users are signed in and the agent runs for the other one, clicks and typing no longer pretend to work: they fail with a clear explanation, and the task list says why windows are hidden. App icons in the task list now load (System.Drawing was missing). Fix: typing from the phone or the connector now really types (any language, no special-character problems) and reports how many key events Windows accepted; Ctrl+A and other shortcuts work from every client (keys, shortcut, text); mouse and keyboard input aimed at an administrator window now fails with a clear permission-level message instead of a silent 'ok'; run_command returns stdout, stderr and the exit code; long file searches return partial results with a note instead of nothing; live control: triple and middle click, horizontal scroll, key repeat, focus by window title, up to 25 steps. New: wake a PC on your network (wake <MAC>, wake --mine), remote control for one hour only, and updates also come from a public backup copy when the website is unreachable. New: a command-line dashboard. Open filelinkcli (or filelink) to see your saved rooms and click one to connect; the first time you connect to a room you choose Use now (remembered, reconnects directly) or Background (stays connected and starts with Windows) and whether this PC may be controlled from the dashboard. Inside a room a row of clickable buttons (Dashboard, Devices, Tasks, AI chat, Help, Exit) stays at the bottom of the terminal. The command is also installed as filelinkcli. Typing just filelink now starts straight away: it reconnects to your last room (or asks for the link) and stays open instead of printing help and exiting; an odd answer from the server no longer closes the program. Live screen control: the mouse can now drag (press, move, release), so it can highlight text, select several files and move files or windows, and double-click works as a real double click. Localhost: AI connections gain a Custom provider (type its name, address and model), the QR box is sized correctly, and the MCP note is gone from the AI connections panel. Localhost: the AI section now works with your own AI (provider API keys or a local gateway such as OmniRoute), Settings and Connectors open on localhost with a temporary local MCP address, join by QR/IP/hotspot/temporary code, and no plans, sign-in or permanent room code are shown. Fix: `filelink localhost start` from the single-file build now opens the full FileLink website (File Explorer, Control Center, PC Setup, Tasks, Devices, Transfers, Terminal, Settings) instead of the small Upload-only page. New: `filelink localhost agent` lets the local host page control this PC (info, screenshot, lock, sleep, restart, shut down) with no internet, over Wi-Fi, cable or a direct cable."
 }

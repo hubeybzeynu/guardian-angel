@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.18). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.22). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -9190,6 +9190,123 @@ async function cmdConnectors(args) {
   }
 }
 
+// filelink-cli/src/cli/aiProviders.mjs
+var AI_PROVIDERS_HELP = `Usage:
+  filelink ai-providers                       list connected AI providers (first one is used first)
+  filelink ai-providers add                   connect one: provider, API key, model (optional)
+  filelink ai-providers test <n>              check that a provider and its key work
+  filelink ai-providers on|off <n>            turn one on or off
+  filelink ai-providers up|down <n>           change the order
+  filelink ai-providers model <n> <name>      change the model (use "default" to clear it)
+  filelink ai-providers remove <n> [--yes]    remove one
+<n> is the number in the list.`;
+var ICON = {
+  openai: "\u{1F7E2}",
+  anthropic: "\u{1F7E0}",
+  gemini: "\u{1F535}",
+  openrouter: "\u{1F7E3}",
+  groq: "\u{1F534}",
+  xai: "\u26AB",
+  deepseek: "\u{1F537}",
+  mistral: "\u{1F7E7}",
+  together: "\u{1F539}",
+  cerebras: "\u{1F7E5}",
+  perplexity: "\u{1F7E6}",
+  custom: "\u26AA"
+};
+var STATUS = {
+  new: "not used yet",
+  ok: "working",
+  out_of_credit: "out of credit, using the next one",
+  bad_key: "key rejected",
+  bad_model: "model not found",
+  error: "error"
+};
+function detect(catalog, key) {
+  let best = null;
+  for (const p of catalog) for (const pre of p.prefixes) if (key.startsWith(pre) && (!best || pre.length > best.len)) best = { id: p.id, len: pre.length };
+  return best ? best.id : /^sk-[A-Za-z0-9_-]{20,}$/.test(key) ? "openai" : null;
+}
+async function cmdAiProviders(args) {
+  const a = loadAccount();
+  if (!a) return void info("Not signed in \u2014 run: filelink login");
+  const auth = { userId: a.userId, userToken: a.userToken };
+  const call2 = (action, extra = {}) => accountApi(a.origin, action, { ...auth, ...extra });
+  try {
+    const [sub, ref, ...rest] = args;
+    const { providers, catalog } = await call2("aiProviders");
+    const pick = () => {
+      const n = Number(ref);
+      const p = Number.isInteger(n) && n > 0 ? providers[n - 1] : null;
+      if (!p) throw new Error(`No provider "${ref ?? ""}". Run: filelink ai-providers`);
+      return p;
+    };
+    if (!sub || sub === "list") {
+      if (!providers.length) return void say("No AI providers yet. Run: filelink ai-providers add");
+      providers.forEach(
+        (p, i) => say(`  ${i + 1}. ${ICON[p.provider] ?? "\u26AA"} ${p.name}  ${c.dim}\u2026${p.keyHint} \xB7 ${p.effectiveModel || "no model"} \xB7 ${p.enabled ? STATUS[p.status] ?? p.status : "off"}${c.reset}`)
+      );
+      return;
+    }
+    if (sub === "add") {
+      say("Providers: " + catalog.map((p) => `${ICON[p.id] ?? "\u26AA"} ${p.id}`).join("  "));
+      const key = String((process.stdout.write("API key (hidden): "), await askPassword()) ?? "").trim();
+      if (!key) return void err("No key typed.");
+      const guess = detect(catalog, key);
+      const typed = String(await askLine(`Provider${guess ? ` [${guess}]` : ""}: `)).trim().toLowerCase();
+      const provider = typed || guess;
+      if (!provider || !catalog.some((p) => p.id === provider)) return void err("Unknown provider. Pick one from the list above.");
+      let baseUrl = "";
+      if (provider === "custom") baseUrl = String(await askLine("Base URL (https://\u2026/v1): ")).trim();
+      const def = catalog.find((p) => p.id === provider)?.defaultModel;
+      const model = String(await askLine(`Model (optional${def ? `, default ${def}` : ""}): `)).trim();
+      const { provider: row } = await call2("aiProviderAdd", { provider, apiKey: key, model, baseUrl, label: "" });
+      ok(`Connected ${row.name}. Testing\u2026`);
+      const t = await call2("aiProviderTest", { id: row.id });
+      return void (t.ok ? ok(`Works (${t.ms} ms).`) : err(`Saved, but the test failed: ${t.error}`));
+    }
+    if (sub === "test") {
+      const p = pick();
+      const t = await call2("aiProviderTest", { id: p.id });
+      return void (t.ok ? ok(`${p.name} works (${t.ms} ms).`) : err(`${p.name}: ${t.error}`));
+    }
+    if (sub === "on" || sub === "off") {
+      const p = pick();
+      await call2("aiProviderUpdate", { id: p.id, enabled: sub === "on" });
+      return void ok(`${p.name} is ${sub}.`);
+    }
+    if (sub === "up" || sub === "down") {
+      const p = pick();
+      const ids = providers.map((x) => x.id);
+      const i = ids.indexOf(p.id);
+      const j2 = sub === "up" ? i - 1 : i + 1;
+      if (j2 < 0 || j2 >= ids.length) return void info("Already there.");
+      [ids[i], ids[j2]] = [ids[j2], ids[i]];
+      await call2("aiProvidersReorder", { order: ids });
+      return void ok("Order changed.");
+    }
+    if (sub === "model") {
+      const p = pick();
+      const name = rest.join(" ").trim();
+      if (!name) return void err('Type the model name, or "default".');
+      await call2("aiProviderUpdate", { id: p.id, model: name === "default" ? "" : name });
+      return void ok(`Model for ${p.name}: ${name}.`);
+    }
+    if (sub === "remove" || sub === "delete") {
+      const p = pick();
+      if (!args.includes("--yes")) {
+        const yes = await askLine(`Remove ${p.name}? Type "yes": `);
+        if (!/^y(es)?$/i.test(String(yes).trim())) return void info("Cancelled.");
+      }
+      await call2("aiProviderRemove", { id: p.id });
+      return void ok(`${p.name} removed.`);
+    }
+    say(AI_PROVIDERS_HELP);
+  } catch (e) {
+    err(e instanceof Error ? e.message : String(e));
+  }
+}
+
 // filelink-cli/src/cli/local.mjs
 import os9 from "node:os";
 import path10 from "node:path";
@@ -10141,6 +10258,33 @@ function detectOS() {
   }
   return "Windows";
 }
+function getMachineId() {
+  try {
+    let raw = "";
+    if (process.platform === "win32") {
+      const out = execSync3("reg query HKLM\\SOFTWARE\\Microsoft\\Cryptography /v MachineGuid", { encoding: "utf8", timeout: 5e3, windowsHide: true });
+      raw = /MachineGuid\s+REG_SZ\s+(\S+)/i.exec(out)?.[1] || "";
+    } else {
+      for (const f of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
+        try {
+          raw = fs14.readFileSync(f, "utf8").trim();
+          if (raw) break;
+        } catch {
+        }
+      }
+    }
+    return raw ? crypto12.createHash("sha256").update("filelink-pc:" + raw).digest("hex").slice(0, 16) : null;
+  } catch {
+    return null;
+  }
+}
+function getOsUser() {
+  try {
+    return os11.userInfo().username || null;
+  } catch {
+    return process.env.USERNAME || process.env.USER || null;
+  }
+}
 
 // filelink-cli/src/agent/system.mjs
 function msgBoxScript(title, content, kind, yesNo) {
@@ -10326,6 +10470,7 @@ function getTasklist() {
     if (uncachedPaths.length) {
       const pathsLiteral = uncachedPaths.slice(0, 90).map((p) => `'${p.replace(/'/g, "''")}'`).join(",");
       const ps3 = [
+        "Add-Type -AssemblyName System.Drawing;",
         `@(${pathsLiteral}) | ForEach-Object {`,
         "  $exePath = $_;",
         "  try {",
@@ -10405,7 +10550,17 @@ function getTasklist() {
       ...meta.role ? { role: meta.role } : {}
     });
   }
-  return { processes };
+  let session;
+  try {
+    const out = runSync(
+      `powershell -NoProfile -Command "Add-Type -MemberDefinition '[DllImport(\\"kernel32.dll\\")] public static extern uint WTSGetActiveConsoleSessionId();' -Name K -Namespace FL; (Get-Process -Id $PID).SessionId; [FL.K]::WTSGetActiveConsoleSessionId()"`,
+      8e3
+    );
+    const [agent, active] = out.split(/\s+/).map(Number);
+    if (Number.isInteger(agent) && Number.isInteger(active)) session = { agent, active, mismatch: active < 16777215 && agent !== active };
+  } catch {
+  }
+  return session ? { processes, session } : { processes };
 }
 function notifyOnScreen(title, message) {
   if (process.platform !== "win32") return;
@@ -10619,7 +10774,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.18";
+  if (true) return "1.9.22";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -10634,11 +10789,11 @@ import { spawn as spawn5, spawnSync as spawnSync3 } from "node:child_process";
 
 // filelink-cli/src/agent/restart.mjs
 var cmdSafe = (v) => String(v ?? "").replace(/[\u0000-\u001f"%&|<>^!`]/g, "").trim();
-function buildRestartScript({ node = process.argv[0], entry = process.argv[1], state = ctx.state, shellEnabled = ctx.shellEnabled, agentMode = ctx.agentMode } = {}) {
+function buildRestartScript({ node = process.argv[0], entry = process.argv[1], state: state2 = ctx.state, shellEnabled = ctx.shellEnabled, agentMode = ctx.agentMode } = {}) {
   const flags = `${shellEnabled ? " --shell" : ""}${agentMode ? " --agent" : ""}`;
   return `@echo off
 timeout /t 1 /nobreak >nul
-"${cmdSafe(node)}" "${cmdSafe(entry)}" connect ${cmdSafe(state.origin)}/j/${cmdSafe(state.code)} "${cmdSafe(state.deviceName)}"${flags}
+"${cmdSafe(node)}" "${cmdSafe(entry)}" connect ${cmdSafe(state2.origin)}/j/${cmdSafe(state2.code)} "${cmdSafe(state2.deviceName)}"${flags}
 `;
 }
 
@@ -10668,16 +10823,35 @@ var markActivity = () => {
   lastActivity = Date.now();
 };
 var updating = false;
+var state = { active: false, phase: "idle", pct: 0, text: "", from: "", to: "", lines: [], at: 0 };
+var getUpdateStatus = () => ({ ...state, lines: state.lines.slice(-30), version: cliVersion() });
+var COLORS = { info: c.cyan, ok: c.green, warn: c.yellow, err: c.red };
+function step(phase, pct, text, kind = "info") {
+  state.phase = phase;
+  if (pct != null) state.pct = Math.max(0, Math.min(100, Math.round(pct)));
+  state.text = text;
+  state.at = Date.now();
+  state.lines.push({ t: state.at, kind, text });
+  if (state.lines.length > 60) state.lines.shift();
+  const bar = pct == null ? "" : ` ${bars(pct)} ${String(Math.round(pct)).padStart(3)}%`;
+  console.log(`${c.bold}${COLORS[kind] ?? c.cyan}[update]${c.reset} ${COLORS[kind] ?? ""}${text}${c.reset}${c.dim}${bar}${c.reset}`);
+}
+var bars = (pct, w = 24) => {
+  const f = Math.round(pct / 100 * w);
+  return `${c.green}${"\u2588".repeat(f)}${c.dim}${"\u2591".repeat(w - f)}${c.reset}`;
+};
 var autoUpdateEnabled = () => process.env.FILELINK_AUTOUPDATE !== "0";
 async function checkForUpdate({ force = false } = {}) {
   if (updating) return { ok: false, reason: "already updating" };
   if (!isBundle()) return { ok: false, reason: "not the single-file build (update it with npm)" };
   if (!ctx.state?.origin) return { ok: false, reason: "not connected" };
   updating = true;
+  Object.assign(state, { active: true, phase: "check", pct: 0, text: "Checking for a new version\u2026", lines: [], from: cliVersion(), to: "" });
   const entry = process.argv[1];
   const next = `${entry}.new`;
   try {
     const origin = ctx.state.origin;
+    step("check", 2, "Checking for a new version\u2026");
     let m = null;
     let src = null;
     for (const cand of updateSources(origin)) {
@@ -10690,36 +10864,71 @@ async function checkForUpdate({ force = false } = {}) {
       } catch {
       }
     }
-    if (!m || !src) return { ok: false, reason: "could not reach an update source" };
+    if (!m || !src) {
+      step("error", null, "Could not reach an update source", "err");
+      return { ok: false, reason: "could not reach an update source" };
+    }
     const current = cliVersion();
-    if (!isNewer(m.version, current)) return { ok: true, updated: false, version: current };
+    if (!isNewer(m.version, current)) {
+      step("done", 100, `Already on the latest version (v${current})`, "ok");
+      return { ok: true, updated: false, version: current };
+    }
+    state.to = m.version;
+    step("found", 8, `New version v${m.version} found (you have v${current})`, "ok");
     const b = m.bundle;
     if (!b?.sha256 || !b?.url || String(b.url).startsWith("http") === false && !String(b.url).startsWith("/"))
       return { ok: false, reason: "this release has no downloadable bundle" };
     const res = await fetch(src.bundle(b.url), { signal: AbortSignal.timeout(6e4) });
-    if (!res.ok) return { ok: false, reason: `download failed (${res.status})` };
-    const bytes = Buffer.from(await res.arrayBuffer());
-    if (crypto14.createHash("sha256").update(bytes).digest("hex") !== b.sha256)
+    if (!res.ok) {
+      step("error", null, `Download failed (${res.status})`, "err");
+      return { ok: false, reason: `download failed (${res.status})` };
+    }
+    const total = Number(res.headers.get("content-length")) || Number(b.size) || 0;
+    const chunks = [];
+    let got = 0;
+    let lastPrint = 0;
+    for await (const chunk of res.body) {
+      chunks.push(chunk);
+      got += chunk.length;
+      const now = Date.now();
+      if (now - lastPrint > 700) {
+        lastPrint = now;
+        const frac = total ? got / total : 0;
+        step("download", 10 + frac * 60, `Downloading v${m.version}  ${humanSize(got)}${total ? " / " + humanSize(total) : ""}`);
+      }
+    }
+    const bytes = Buffer.concat(chunks);
+    step("verify", 72, "Checking the download (SHA-256)\u2026");
+    if (crypto14.createHash("sha256").update(bytes).digest("hex") !== b.sha256) {
+      step("error", null, "The download did not match its checksum \u2014 not installed", "err");
       return { ok: false, reason: "the download did not match its checksum \u2014 not installed" };
+    }
+    step("verify", 78, "Checksum matches", "ok");
     fs18.writeFileSync(next, bytes);
+    step("test", 82, "Starting the new version once to make sure it works\u2026");
     const t = spawnSync3(process.execPath, [next, "--version"], { encoding: "utf8", timeout: 2e4 });
     if (t.status !== 0 || !String(t.stdout).includes(m.version)) {
       fs18.rmSync(next, { force: true });
+      step("error", null, "The new version did not start \u2014 kept the current one", "err");
       return { ok: false, reason: "the new version did not start \u2014 kept the current one" };
     }
     if (!force) {
+      step("wait", 85, "Waiting until the PC is idle before restarting\u2026");
       while (Date.now() - lastActivity < IDLE_MS) await new Promise((r) => setTimeout(r, 5e3));
     }
+    step("install", 92, "Installing (the old file is kept as .bak)\u2026");
     fs18.copyFileSync(entry, `${entry}.bak`);
     fs18.renameSync(next, entry);
-    info(`updated ${current} \u2192 ${m.version}, restarting`);
+    step("restart", 98, `Updated v${current} \u2192 v${m.version}. Restarting\u2026`, "ok");
     relaunch();
     return { ok: true, updated: true, from: current, version: m.version };
   } catch (e) {
     fs18.rmSync(next, { force: true });
+    step("error", null, e instanceof Error ? e.message : String(e), "err");
     return { ok: false, reason: e instanceof Error ? e.message : String(e) };
   } finally {
     updating = false;
+    state.active = false;
   }
 }
 function relaunch() {
@@ -10759,6 +10968,185 @@ function startAutoUpdate() {
 
 // filelink-cli/src/agent/control.mjs
 init_wol();
+
+// filelink-cli/src/agent/input.mjs
+var MODIFIERS = { ctrl: "^", control: "^", alt: "%", shift: "+" };
+var UNSUPPORTED_MODIFIERS = /* @__PURE__ */ new Set(["win", "windows", "meta", "cmd", "super"]);
+var NAMED = {
+  enter: "{ENTER}",
+  return: "{ENTER}",
+  esc: "{ESC}",
+  escape: "{ESC}",
+  tab: "{TAB}",
+  space: " ",
+  backspace: "{BACKSPACE}",
+  delete: "{DELETE}",
+  del: "{DELETE}",
+  insert: "{INSERT}",
+  up: "{UP}",
+  down: "{DOWN}",
+  left: "{LEFT}",
+  right: "{RIGHT}",
+  home: "{HOME}",
+  end: "{END}",
+  pageup: "{PGUP}",
+  pagedown: "{PGDN}",
+  capslock: "{CAPSLOCK}",
+  printscreen: "{PRTSC}"
+};
+for (let i = 1; i <= 12; i++) NAMED[`f${i}`] = `{F${i}}`;
+function pickCombo(params) {
+  const raw = params?.keys ?? params?.shortcut ?? params?.text ?? params?.key ?? params?.combo;
+  return Array.isArray(raw) ? raw.join("+") : String(raw ?? "");
+}
+function buildShortcut(params) {
+  const raw = pickCombo(params).trim();
+  const plus = raw.endsWith("+") && raw.length > 1;
+  const parts = (plus ? raw.slice(0, -1) : raw).split("+").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (plus) parts.push("+");
+  if (!parts.length) throw new Error('No key combination was given. Send it as "keys", for example "ctrl+a".');
+  let keys = "";
+  parts.forEach((k, i) => {
+    const last = i === parts.length - 1;
+    if (!last) {
+      if (UNSUPPORTED_MODIFIERS.has(k)) throw new Error(`The "${k}" key cannot be sent through this agent. Use ctrl, alt or shift.`);
+      if (!MODIFIERS[k]) throw new Error(`Unknown modifier "${k}". Use ctrl, alt or shift.`);
+      keys += MODIFIERS[k];
+    } else if (k.length === 1) keys += /[+^%~(){}\[\]]/.test(k) ? `{${k}}` : k;
+    else if (NAMED[k]) keys += NAMED[k];
+    else throw new Error(`Unknown key "${k}".`);
+  });
+  return keys;
+}
+function buildTyped(params) {
+  const keys = String(params?.text ?? "").replace(/[+^%~(){}\[\]]/g, (m) => `{${m}}`) + (params?.enter ? "{ENTER}" : "");
+  if (!keys) throw new Error("Nothing to type: the text was empty.");
+  return keys;
+}
+var PROBE = (x, y) => `
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public class FLProbe {
+  [StructLayout(LayoutKind.Sequential)] public struct PT { public int X; public int Y; }
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(PT p);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint a, bool i, uint pid);
+  [DllImport("advapi32.dll")] public static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
+  [DllImport("advapi32.dll")] public static extern bool GetTokenInformation(IntPtr t, int c, out int v, int n, out int r);
+  [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
+  public static string Probe(bool atPoint, int x, int y) {
+    IntPtr h = atPoint ? WindowFromPoint(new PT { X = x, Y = y }) : GetForegroundWindow();
+    if (h == IntPtr.Zero) return "{}";
+    h = GetAncestor(h, 2);
+    uint pid; GetWindowThreadProcessId(h, out pid);
+    var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
+    int elevated = -1;
+    IntPtr ph = OpenProcess(0x1000, false, pid);
+    if (ph == IntPtr.Zero) elevated = 1; // cannot even look at it: it is a higher-privilege process
+    else { IntPtr tok; if (OpenProcessToken(ph, 8, out tok)) { int v; int r; if (GetTokenInformation(tok, 20, out v, 4, out r)) elevated = v; CloseHandle(tok); } CloseHandle(ph); }
+    return "{\\"pid\\":" + pid + ",\\"title\\":\\"" + sb.ToString().Replace("\\\\", "/").Replace("\\"", "'") + "\\",\\"elevated\\":" + (elevated == 1 ? "true" : "false") + "}";
+  }
+}
+'@
+$self = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$w = [FLProbe]::Probe(${x === void 0 ? "$false" : "$true"}, ${Math.round(x ?? 0)}, ${Math.round(y ?? 0)}) | ConvertFrom-Json
+$name = if ($w.pid) { (Get-Process -Id $w.pid -ErrorAction SilentlyContinue).ProcessName } else { $null }
+@{ pid = $w.pid; title = $w.title; name = $name; elevated = [bool]$w.elevated; selfElevated = [bool]$self; session = (Get-Process -Id $PID).SessionId; consoleSession = [int64][FLProbe]::WTSGetActiveConsoleSessionId() } | ConvertTo-Json -Compress
+`;
+function probeInputTarget(x, y, run3 = runPs) {
+  try {
+    return JSON.parse(String(run3(PROBE(x, y), 8e3)).trim());
+  } catch {
+    return null;
+  }
+}
+function assertInputAllowed(probe) {
+  assertSameSession(probe);
+  if (probe && probe.elevated && !probe.selfElevated) {
+    const who = probe.name ? `${probe.name}${probe.title ? ` ("${probe.title}")` : ""}` : "That window";
+    throw new Error(
+      `${who} runs as administrator, and the FileLink agent does not, so Windows blocks the input. Close FileLink and start it again with 'Run as administrator' (permission-level mismatch).`
+    );
+  }
+}
+function describeTarget(probe) {
+  return probe ? { app: probe.name ?? null, title: probe.title ?? null, elevated: !!probe.elevated } : null;
+}
+var TYPE_SCRIPT = (b64, enter) => `
+Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+public class FLType {
+  [StructLayout(LayoutKind.Sequential)] struct KI { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct MI { public int dx; public int dy; public uint data; public uint dwFlags; public uint time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] struct U { [FieldOffset(0)] public MI mi; [FieldOffset(0)] public KI ki; }
+  [StructLayout(LayoutKind.Sequential)] struct IN { public uint type; public U u; }
+  [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint n, IN[] i, int cb);
+  public static int Send(string text, bool enter) {
+    var l = new System.Collections.Generic.List<IN>();
+    foreach (char c in text) {
+      var d = new IN { type = 1 }; d.u.ki = new KI { wScan = c, dwFlags = 4 };
+      var u = new IN { type = 1 }; u.u.ki = new KI { wScan = c, dwFlags = 6 };
+      l.Add(d); l.Add(u);
+    }
+    if (enter) {
+      var d = new IN { type = 1 }; d.u.ki = new KI { wVk = 13 };
+      var u = new IN { type = 1 }; u.u.ki = new KI { wVk = 13, dwFlags = 2 };
+      l.Add(d); l.Add(u);
+    }
+    if (l.Count == 0) return 0;
+    uint sent = SendInput((uint)l.Count, l.ToArray(), Marshal.SizeOf(typeof(IN)));
+    return (int)sent * 1000 + l.Count; // sent and expected in one number
+  }
+}
+'@
+$t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))
+$r = [FLType]::Send($t, $${enter ? "true" : "false"})
+Write-Output ("sent:" + [math]::Floor($r / 1000) + "/" + ($r % 1000))
+`;
+function typeText(text, enter, run3 = runPs) {
+  const b64 = Buffer.from(String(text ?? ""), "utf8").toString("base64");
+  const out = String(run3(TYPE_SCRIPT(b64, !!enter), 15e3)).trim();
+  const m = /sent:(\d+)\/(\d+)/.exec(out);
+  if (!m) throw new Error(`Typing gave no confirmation from Windows (${out || "empty answer"}).`);
+  const sent = Number(m[1]);
+  const wanted = Number(m[2]);
+  if (sent < wanted) {
+    throw new Error(
+      `Windows accepted only ${sent} of ${wanted} key events. The focused window is probably running as administrator, or a secure desktop (lock screen, UAC prompt) is showing.`
+    );
+  }
+  return { events: sent };
+}
+function assertSameSession(probe) {
+  const a = probe?.session;
+  const c2 = probe?.consoleSession;
+  if (Number.isInteger(a) && Number.isInteger(c2) && c2 >= 0 && c2 < 16777215 && a !== c2) {
+    throw new Error(
+      `The FileLink agent runs in Windows session ${a}, but the screen in front is session ${c2} (another Windows user is signed in). Input would go to a desktop nobody sees. Sign in to the user whose screen you want to control and start FileLink there, or switch back to the user FileLink runs for.`
+    );
+  }
+}
+function sessionProbe(run3 = runPs) {
+  if (process.platform !== "win32" && run3 === runPs) return null;
+  try {
+    const out = String(
+      run3(
+        `Add-Type -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();' -Name K -Namespace FL; "$((Get-Process -Id $PID).SessionId) $([FL.K]::WTSGetActiveConsoleSessionId())"`,
+        8e3
+      )
+    ).trim();
+    const [session, consoleSession] = out.split(/\s+/).map(Number);
+    return Number.isInteger(session) && Number.isInteger(consoleSession) ? { session, consoleSession } : null;
+  } catch {
+    return null;
+  }
+}
+
+// filelink-cli/src/agent/control.mjs
 function handleControl(params) {
   const { command } = params || {};
   switch (command) {
@@ -10793,7 +11181,8 @@ function handleControl(params) {
       const t = 'public class FLMouse { [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int data, uint extra); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }';
       const list = pts.map(([a, b]) => `@(${a},${b})`).join(",");
       const ps3 = `Add-Type -TypeDefinition '${t}'; $p = @(${list}); [FLMouse]::SetCursorPos($p[0][0], $p[0][1]); Start-Sleep -Milliseconds 60; [FLMouse]::mouse_event(${down},0,0,0,0); Start-Sleep -Milliseconds 40; for ($i = 1; $i -lt $p.Count; $i++) { [FLMouse]::SetCursorPos($p[$i][0], $p[$i][1]); Start-Sleep -Milliseconds 12 }; Start-Sleep -Milliseconds 40; [FLMouse]::mouse_event(${up2},0,0,0,0)`;
-      runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '"')}"`, 2e4);
+      assertInputAllowed(probeInputTarget(pts[0][0], pts[0][1]));
+      runPs(ps3, 2e4);
       return { ok: true, points: pts.length };
     }
     case "cursorMove":
@@ -10811,7 +11200,7 @@ function handleControl(params) {
         const down = button === "right" ? "0x0008" : button === "middle" ? "0x0020" : "0x0002";
         const up2 = button === "right" ? "0x0010" : button === "middle" ? "0x0040" : "0x0004";
         const one = `[FLMouse]::mouse_event(${down},0,0,0,0); [FLMouse]::mouse_event(${up2},0,0,0,0)`;
-        action = `[FLMouse]::SetCursorPos(${x}, ${y}); ${one}${params?.double ? `; Start-Sleep -Milliseconds 80; ${one}` : ""}`;
+        action = `[FLMouse]::SetCursorPos(${x}, ${y}); ${one}${Array.from({ length: Math.min(3, Math.max(1, Number(params?.count) || (params?.double ? 2 : 1))) - 1 }, () => `; Start-Sleep -Milliseconds 80; ${one}`).join("")}`;
       } else if (command === "cursorDrag") {
         const x2 = Math.round(Number(params?.x2 ?? x));
         const y2 = Math.round(Number(params?.y2 ?? y));
@@ -10822,41 +11211,42 @@ function handleControl(params) {
         const horizontal = Boolean(params?.horizontal);
         action = horizontal ? `[FLMouse]::mouse_event(0x1000,0,0,${amount},0)` : `[FLMouse]::mouse_event(0x0800,0,0,${amount},0)`;
       }
+      const probe = command === "cursorScroll" || command === "cursorMove" || command === "cursorClick" || command === "cursorDrag" ? probeInputTarget(x, y) : null;
+      if (command !== "cursorMove") assertInputAllowed(probe);
       const ps3 = `Add-Type -TypeDefinition '${mouseOpsType}'; ${action}`;
-      runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '\\"')}"`, command === "cursorDrag" ? 8e3 : 3e3);
-      return { ok: true };
+      runPs(ps3, command === "cursorDrag" ? 8e3 : 3e3);
+      return { ok: true, at: { x, y }, target: describeTarget(probe), verified: !!probe };
     }
     case "keyboardType":
     case "keyboardShortcut": {
-      let keys = "";
-      if (command === "keyboardType") {
-        keys = String(params?.text ?? "").replace(/[+^%~(){}\[\]]/g, (m) => `{${m}}`);
-      } else {
-        const parts = String(params?.keys ?? params?.shortcut ?? "").split("+").map((x) => x.trim().toLowerCase()).filter(Boolean);
-        parts.forEach((k, i) => {
-          if (i < parts.length - 1)
-            keys += k === "ctrl" || k === "control" ? "^" : k === "alt" ? "%" : k === "shift" ? "+" : "";
-          else keys += k.length === 1 ? k : k === "space" ? " " : `{${k.toUpperCase()}}`;
-        });
+      if (command === "keyboardType" && params?.method !== "sendkeys") {
+        if (!String(params?.text ?? "") && !params?.enter) throw new Error("Nothing to type: the text was empty.");
+        const probe2 = probeInputTarget();
+        assertInputAllowed(probe2);
+        const r = typeText(params?.text, params?.enter);
+        return { ok: true, typed: String(params?.text ?? "").length, events: r.events, target: describeTarget(probe2), verified: true };
       }
-      if (command === "keyboardType" && params?.enter) keys += "{ENTER}";
-      if (!keys) throw new Error("Nothing to send");
+      const keys = command === "keyboardType" ? buildTyped(params) : buildShortcut(params);
+      const probe = probeInputTarget();
+      assertInputAllowed(probe);
       const ps3 = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys.replace(/'/g, "''")}')`;
-      runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '\\"')}"`, 5e3);
-      return { ok: true };
+      runPs(ps3, 5e3);
+      return { ok: true, sent: keys, target: describeTarget(probe), verified: !!probe };
     }
     case "focusApp": {
+      const title = String(params?.title ?? "").trim();
       const pid = Number(params?.pid);
-      if (!Number.isInteger(pid) || pid <= 0) throw new Error("focusApp needs a process id");
+      if (!title && (!Number.isInteger(pid) || pid <= 0)) throw new Error("focusApp needs a process id");
+      const pick = title ? `$p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${title.replace(/'/g, "''").replace(/[*?\[\]]/g, "")}*' } | Select-Object -First 1; if (-not $p) { throw 'no window with that title' };` : `$p = Get-Process -Id ${pid} -ErrorAction Stop;`;
       const ps3 = [
         `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class FLWin{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);}';`,
-        `$p = Get-Process -Id ${pid} -ErrorAction Stop; $h = $p.MainWindowHandle;`,
+        `${pick} $h = $p.MainWindowHandle;`,
         "if ($h -eq [IntPtr]::Zero) { throw 'that app has no window' }",
         "if ([FLWin]::IsIconic($h)) { [FLWin]::ShowWindow($h, 9) | Out-Null }",
-        `$null = (New-Object -ComObject WScript.Shell).AppActivate(${pid}); [FLWin]::SetForegroundWindow($h) | Out-Null`
+        "$null = (New-Object -ComObject WScript.Shell).AppActivate($p.Id); [FLWin]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 150; Write-Output $p.ProcessName"
       ].join(" ");
-      runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '\\"')}"`, 5e3);
-      return { ok: true };
+      const name = runPs(ps3, 6e3);
+      return { ok: true, focused: name || null };
     }
     case "alert": {
       const script = msgBoxScript(params?.title, params?.content, params?.kind, false);
@@ -10971,6 +11361,9 @@ function handleControl(params) {
       void checkForUpdate({ force: true });
       return { ok: true, started: true, version: cliVersion() };
     }
+    case "updateStatus": {
+      return { ok: true, ...getUpdateStatus() };
+    }
     case "recordStart":
       return recordStart(params || {});
     case "recordStop":
@@ -11065,11 +11458,19 @@ function localTree(rel, limit = 4e3) {
   walk(rel || "/", 0);
   return { entries: out, truncated };
 }
-function localSearch(rel, query, limit = 80) {
+function localSearch(rel, query, limit = 80, budgetMs = 2e4, now = Date.now) {
   const q = String(query || "").toLowerCase();
   const out = [];
+  const deadline = now() + budgetMs;
+  let scanned = 0;
+  let timedOut = false;
   const walk = (relDir, depth) => {
-    if (out.length >= limit || depth > 6) return;
+    if (out.length >= limit || depth > 6 || timedOut) return;
+    if (now() > deadline) {
+      timedOut = true;
+      return;
+    }
+    scanned++;
     let entries = [];
     try {
       entries = fs20.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
@@ -11085,7 +11486,13 @@ function localSearch(rel, query, limit = 80) {
     }
   };
   walk(rel || "/", 0);
-  return { matches: out };
+  const partial = timedOut || out.length >= limit;
+  return {
+    matches: out,
+    scannedFolders: scanned,
+    partial,
+    note: timedOut ? `Stopped after ${Math.round(budgetMs / 1e3)}s having looked in ${scanned} folders. Search a narrower folder, or run the search as a background task with start_background_task.` : out.length >= limit ? `Showing the first ${limit} matches; narrow the query for more.` : void 0
+  };
 }
 function localRead({ path: rel, offset = 0, length = 262144 }) {
   const abs = safeJoin(ctx.sharedRoot, rel);
@@ -11616,12 +12023,22 @@ function runLocalCommand(command, callId = null, callCwd = null) {
     }
     const cwd = typeof callCwd === "string" && callCwd ? callCwd : process.cwd();
     const child = spawn8(command, { shell: true, cwd, env: process.env });
+    const CAP = 200 * 1024;
+    const kept = { stdout: "", stderr: "", truncated: false };
+    const keep = (k, data) => {
+      if (kept[k].length + data.length > CAP) {
+        kept.truncated = true;
+        kept[k] += data.toString().slice(0, Math.max(0, CAP - kept[k].length));
+      } else kept[k] += data.toString();
+    };
     child.stdout.on("data", (data) => {
+      keep("stdout", data);
       process.stdout.write(data);
       if (callId) api("rpcChunk", { callId, chunk: data.toString() }).catch(() => {
       });
     });
     child.stderr.on("data", (data) => {
+      keep("stderr", data);
       process.stderr.write(data);
       if (callId) api("rpcChunk", { callId, chunk: data.toString() }).catch(() => {
       });
@@ -11635,7 +12052,7 @@ function runLocalCommand(command, callId = null, callCwd = null) {
     child.on("close", (code) => {
       if (code !== 0) info(`exit code ${code}`);
       if (callId)
-        api("rpcRespond", { callId, result: { code: code ?? 0, done: true } }).catch(() => {
+        api("rpcRespond", { callId, result: { code: code ?? 0, done: true, stdout: kept.stdout, stderr: kept.stderr, truncated: kept.truncated } }).catch(() => {
         });
       resolve();
     });
@@ -11645,6 +12062,7 @@ async function runTransferRpc(call2) {
   const p = call2.params || {};
   try {
     let result;
+    if (["micRecord", "playAudio", "speak"].includes(call2.method)) assertSameSession(sessionProbe());
     if (call2.method === "micRecord") {
       result = await micRecord(p.seconds);
     } else if (call2.method === "playAudio") {
@@ -12931,6 +13349,43 @@ var isBackground = (room) => {
     return false;
   }
 };
+var pidDir = () => process.platform === "win32" ? path24.join(process.env.LOCALAPPDATA || path24.join(os20.homedir(), "AppData", "Local"), "FileLink") : path24.join(process.env.XDG_CONFIG_HOME || path24.join(os20.homedir(), ".config"), "filelink");
+var pidFile = (room) => path24.join(pidDir(), `agent-${String(room.code).replace(/[^A-Z0-9_-]/gi, "")}.pid`);
+function writeAgentPid(room, pid = process.pid) {
+  try {
+    fs27.mkdirSync(pidDir(), { recursive: true });
+    fs27.writeFileSync(pidFile(room), String(pid));
+  } catch {
+  }
+}
+function pauseBackground(room, { kill = process.kill } = {}) {
+  let pid = 0;
+  try {
+    pid = parseInt(fs27.readFileSync(pidFile(room), "utf8"), 10);
+  } catch {
+    return false;
+  }
+  try {
+    fs27.rmSync(pidFile(room), { force: true });
+  } catch {
+  }
+  if (!pid || pid === process.pid) return false;
+  try {
+    kill(pid, "SIGTERM");
+    return true;
+  } catch {
+    return false;
+  }
+}
+function resumeBackground(room, { spawnFn = spawn9 } = {}) {
+  try {
+    const child = spawnFn(process.argv[0], backgroundArgs(room), { detached: true, stdio: "ignore", windowsHide: true });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 // filelink-cli/src/cli/mouse.mjs
 var MOUSE_ON = "\x1B[?1000h\x1B[?1006h";
@@ -12994,7 +13449,7 @@ function runDashboard(rooms, { input = process.stdin, output = process.stdout, s
       output.write("\x1B[2J\x1B[H" + l.lines.join("\n") + "\n");
     };
     const wasRaw = input.isRaw;
-    const done = (action) => {
+    const done = (action, ctrlC = false) => {
       input.off("data", onData);
       output.write(MOUSE_OFF + "\x1B[?1049l");
       try {
@@ -13002,7 +13457,7 @@ function runDashboard(rooms, { input = process.stdin, output = process.stdout, s
       } catch {
       }
       input.pause();
-      resolve({ action, index: sel });
+      resolve({ action, index: sel, ctrlC });
     };
     const pick = (id) => {
       if (id.startsWith("room:")) {
@@ -13019,7 +13474,8 @@ function runDashboard(rooms, { input = process.stdin, output = process.stdout, s
         const h2 = hit(regions, k);
         if (h2) return pick(h2.id);
       }
-      if (text === "" || text === "q") return done("quit");
+      if (text === "") return done("quit", true);
+      if (text === "q") return done("quit");
       if (text === "\x1B[A" && sel > 0) {
         sel--;
         draw();
@@ -13041,12 +13497,12 @@ function runDashboard(rooms, { input = process.stdin, output = process.stdout, s
 }
 
 // filelink-cli/src/cli/start.mjs
-function savedConnection(state = loadState()) {
-  if (!state || typeof state !== "object") return null;
-  const origin = String(state.origin || "").replace(/\/+$/, "");
-  const code = String(state.code || "").trim();
+function savedConnection(state2 = loadState()) {
+  if (!state2 || typeof state2 !== "object") return null;
+  const origin = String(state2.origin || "").replace(/\/+$/, "");
+  const code = String(state2.code || "").trim();
   if (!/^https?:\/\//i.test(origin) || !code) return null;
-  return { link: `${origin}/j/${encodeURIComponent(code)}`, name: String(state.deviceName || "").trim(), roomName: String(state.roomName || "").trim() };
+  return { link: `${origin}/j/${encodeURIComponent(code)}`, name: String(state2.deviceName || "").trim(), roomName: String(state2.roomName || "").trim() };
 }
 async function askForLink(input = process.stdin, output = process.stdout) {
   if (!input.isTTY) return null;
@@ -13072,14 +13528,21 @@ function roomsWithLegacy() {
   }
   return rooms;
 }
-async function dashboardLoop() {
+async function dashboardLoop({ sticky = false } = {}) {
   let start = 0;
   for (; ; ) {
     const rooms = roomsWithLegacy();
     const r = await runDashboard(rooms, { start });
     start = Math.max(r.index, 0);
     const room = rooms[r.index];
-    if (r.action === "quit") return null;
+    if (r.action === "quit") {
+      if (sticky && !r.ctrlC) {
+        console.log("FileLink stays open. Press Ctrl+C to close it.");
+        await sleep4(1200);
+        continue;
+      }
+      return null;
+    }
     if (r.action === "open" && room) return room;
     if (r.action === "add") {
       const link = await askForLink();
@@ -13222,6 +13685,22 @@ function installToolbar({ onClick, stdin = process.stdin, stdout = process.stdou
 
 // filelink-cli/src/cli/repl.mjs
 import { spawnSync as spawnSync6 } from "node:child_process";
+var stickyExit = (l) => (l === "exit" || l === "quit") && process.stdin.isTTY && process.stdout.isTTY && !ctxRef.agentMode ? "dashboard" : l;
+var ctxRef = {};
+async function sendLeave(ctx2) {
+  const st2 = ctx2?.state;
+  if (!st2?.deviceId || !st2?.deviceToken || ctx2.left) return;
+  ctx2.left = true;
+  try {
+    await fetch(`${st2.origin}/api/public/link`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "leaveRoom", deviceId: st2.deviceId, deviceToken: st2.deviceToken }),
+      signal: AbortSignal.timeout(2500)
+    });
+  } catch {
+  }
+}
 async function main() {
   const argv = process.argv.slice(2);
   const [topCmd, ...topRest] = argv;
@@ -13247,10 +13726,12 @@ async function main() {
   }
   if (topCmd === "localhost" || topCmd === "lan") return void await cmdLan(topRest);
   if (topCmd === "connectors") return void await cmdConnectors(topRest);
+  if (topCmd === "ai-providers" || topCmd === "providers") return void await cmdAiProviders(topRest);
   if (topCmd === "room") return void await cmdRoom(topRest);
   if (topCmd === "prefs") return void cmdPrefs(topRest);
   ctx.shellEnabled = argv.includes("--shell");
   ctx.agentMode = argv.includes("--agent");
+  ctxRef = ctx;
   let [cmd, link, ...rest] = argv.filter((a) => a !== "--shell" && a !== "--agent");
   const usage = `
 Usage:
@@ -13264,6 +13745,7 @@ Usage:
   filelink local host|find|send    direct Local Connection on this network
   filelink localhost start|stop|join   host rooms + storage on this PC for the devices on your network (no login)
   filelink connectors [usage|devices|edit|revoke|delete] <id>   manage your AI connector links
+  filelink ai-providers [add|test|on|off|up|down|remove]   connect AI providers with your own keys (next one is used when credit runs out)
   filelink room [online|localhost|own]   choose where a new room lives (3 options)
   filelink prefs [set|clear]       saved transfer-method preference
   filelink --version
@@ -13272,7 +13754,7 @@ Usage:
   if (cmd === void 0) {
     const saved = savedConnection();
     if (process.stdin.isTTY && process.stdout.isTTY) {
-      const room = await dashboardLoop();
+      const room = await dashboardLoop({ sticky: true });
       if (!room) process.exit(0);
       banner();
       bannerShown = true;
@@ -13306,6 +13788,13 @@ Usage:
   const deviceName = rest.join(" ").trim() || os22.hostname();
   const account = loadAccount();
   if (account) info(`signed in as ${account.username}`);
+  if (!ctx.agentMode) {
+    const bgRoom = findRoom(origin, code);
+    if (bgRoom && isBackground(bgRoom) && pauseBackground(bgRoom)) {
+      info("background mode is paused while this terminal is open; it starts again when you close it");
+      process.once("exit", () => resumeBackground(bgRoom));
+    }
+  }
   const registerBody = JSON.stringify({
     action: "register",
     code,
@@ -13315,6 +13804,8 @@ Usage:
     clientKind: ctx.agentMode ? "agent" : "cli",
     osInfo: detectOS(),
     deviceKey: getDeviceKey() || void 0,
+    machineId: getMachineId() || void 0,
+    osUser: getOsUser() || void 0,
     userId: account?.userId,
     userToken: account?.userToken
   });
@@ -13348,6 +13839,10 @@ Usage:
     deviceName: data.device.name
   };
   saveState(ctx.state);
+  if (ctx.agentMode) writeAgentPid({ code: roomCode2 });
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(sig, () => void sendLeave(ctx).finally(() => process.exit(0)));
+  }
   if (data.device.approved === false) {
     say("");
     info(`"${data.room.name}" requires the room owner to approve new devices`);
@@ -13540,7 +14035,7 @@ Usage:
         prompt();
         return;
       }
-      switch (lower) {
+      switch (stickyExit(lower)) {
         case "":
           break;
         case "ls":
@@ -13603,6 +14098,19 @@ Usage:
         case "help":
           help();
           break;
+        case "settings": {
+          const room = findRoom(ctx.state.origin, ctx.state.code);
+          const [key, val] = args;
+          if (key === "shell" && /^(on|off)$/i.test(val || "")) {
+            const on2 = val.toLowerCase() === "on";
+            ctx.shellEnabled = on2;
+            if (room) saveRoom({ ...room, control: on2 });
+            ok(`remote shell is now ${on2 ? "ON" : "OFF"} for this room`);
+          } else {
+            say(`  shell   ${ctx.shellEnabled ? "on" : "off"}   remote shell / control from the dashboard   (settings shell on|off)`);
+          }
+          break;
+        }
         case "dashboard":
         case "rooms": {
           if (!process.stdin.isTTY) {
@@ -13610,7 +14118,14 @@ Usage:
             break;
           }
           toolbar?.pause();
-          const room = await dashboardLoop();
+          const room = await dashboardLoop({ sticky: true });
+          if (!room) {
+            toolbar?.stop();
+            stopWatch();
+            bg.stop();
+            await sendLeave(ctx);
+            process.exit(0);
+          }
           if (room && !(room.origin === ctx.state.origin && String(room.code).toUpperCase() === String(ctx.state.code).toUpperCase())) {
             stopWatch();
             bg.stop();
@@ -13642,9 +14157,10 @@ Usage:
       info("input closed \u2014 staying online as a background agent");
       return;
     }
-    queue.then(() => {
+    queue.then(async () => {
       toolbar?.stop();
       bg.stop();
+      await sendLeave(ctx);
       say("bye");
       process.exit(0);
     });

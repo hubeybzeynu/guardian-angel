@@ -139,3 +139,31 @@ fun LoadGate(user: User, onUser: (User) -> Unit, key: Any?, content: @Composable
     }
     if (ready) content() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
 }
+
+
+/** Claude's "working" mark: three small orange dots that bounce and fade in turn. */
+@Composable
+fun ClaudeDots(modifier: Modifier = Modifier, dot: androidx.compose.ui.unit.Dp = 4.dp) {
+    val t = rememberInfiniteTransition(label = "dots")
+    val ph by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "ph")
+    Canvas(modifier.then(Modifier.size(width = dot * 5.2f, height = dot * 2.6f))) {
+        val r = dot.toPx() / 2f
+        for (i in 0..2) {
+            val x = (ph + (2 - i) * 0.18f) % 1f
+            val wave = kotlin.math.sin(x * Math.PI.toFloat()).coerceIn(0f, 1f)
+            drawCircle(
+                color = androidx.compose.ui.graphics.Color(0xFFD97757).copy(alpha = 0.35f + 0.65f * wave),
+                radius = r * (0.8f + 0.5f * wave),
+                center = androidx.compose.ui.geometry.Offset(r * 1.3f + i * r * 3.2f, size.height / 2f - wave * r * 0.9f),
+            )
+        }
+    }
+}
+
+/** Label that gently fades in and out while something is running (like Claude's "Thinking…"). */
+@Composable
+fun ShimmerText(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default, color: androidx.compose.ui.graphics.Color) {
+    val t = rememberInfiniteTransition(label = "shimmer")
+    val a by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a")
+    androidx.compose.material3.Text(text, modifier, color = color.copy(alpha = a), style = style, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}

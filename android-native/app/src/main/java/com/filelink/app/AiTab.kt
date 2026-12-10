@@ -281,9 +281,9 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (steps.isNotEmpty()) RunCard(steps, live = true, liveLabel = thinking.ifBlank { "Working…" })
                         else Row(verticalAlignment = Alignment.CenterVertically) {
-                            ClaudeSpinner(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            Text(thinking.ifBlank { "Thinking…" }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+                            ClaudeDots()
+                            Spacer(Modifier.width(10.dp))
+                            ShimmerText(thinking.ifBlank { "Thinking…" }, Modifier, MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -366,9 +366,10 @@ private fun RunCard(steps: List<Step>, live: Boolean, liveLabel: String = "Runni
     val failed = steps.count { it.status == "error" }
     val label = if (live) liveLabel else if (steps.size == 1) stepLabel(steps[0]) else "Ran ${steps.size} commands" + if (failed > 0) ", $failed failed" else ""
     Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { sheet = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (live) ClaudeSpinner(Modifier.size(14.dp), strokeWidth = 2.dp)
-        Spacer(Modifier.width(if (live) 8.dp else 0.dp))
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        if (live) ClaudeDots()
+        Spacer(Modifier.width(if (live) 10.dp else 0.dp))
+        if (live) ShimmerText(label, Modifier.weight(1f, fill = false), MaterialTheme.typography.bodyLarge, MaterialTheme.colorScheme.onSurfaceVariant)
+        else Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
         Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
     if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false; detail = null }, containerColor = MaterialTheme.colorScheme.surface) {

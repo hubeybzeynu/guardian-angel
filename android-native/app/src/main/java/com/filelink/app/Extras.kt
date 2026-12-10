@@ -805,6 +805,37 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
     var latest by remember { mutableStateOf<String?>(null) }
     var upPct by remember { mutableStateOf(0f) }
     var upText by remember { mutableStateOf("") }
+    var logLines by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    fun runUpdate(kind: String?) {
+        phase = "updating"; logLines = emptyList(); note = null
+        scope.launch {
+            val bad = mutableListOf<String>()
+            team.forEach { d -> try { Api.control(session, d.id, "updateAgent", if (kind != null) mapOf("clientKind" to kind) else emptyMap()) } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") } }
+            if (bad.isNotEmpty()) { note = bad.joinToString("\n"); phase = null; return@launch }
+            // Follow the update live: the PC reports each step (check, download, verify, install) and the app shows them as they happen.
+            val t0 = System.currentTimeMillis(); var wentOffline = false; var done = false
+            upPct = 0.03f; upText = "Update sent to ${target.name}…"
+            while (System.currentTimeMillis() - t0 < 240_000 && !done) {
+                delay(1500)
+                val st = runCatching { Api.control(session, target.id, "updateStatus").optJSONObject("result") }.getOrNull()
+                if (st != null && st.optJSONArray("lines") != null) {
+                    val arr = st.getJSONArray("lines")
+                    logLines = (0 until arr.length()).map { i -> arr.getJSONObject(i).let { o -> o.optString("kind") to o.optString("text") } }
+                    if (st.optBoolean("active") || st.optString("phase") == "restart") { upPct = (st.optInt("pct") / 100f).coerceIn(0.03f, 0.99f); upText = st.optString("text").ifBlank { upText } }
+                }
+                val fresh = runCatching { Api.devicesFrom(Api.devices(session)).firstOrNull { it.id == target.id } }.getOrNull()
+                val lt = latest
+                when {
+                    fresh == null -> {}
+                    fresh.online && lt != null && fresh.version.isNotBlank() && !versionBehind(fresh.version, lt) -> { upPct = 1f; upText = "Updated to v${fresh.version}"; done = true; logLines = logLines + ("ok" to "Now running v${fresh.version}") }
+                    !fresh.online -> { wentOffline = true; upPct = 0.95f; upText = "Restarting ${target.name}…" }
+                    wentOffline -> { upPct = 0.98f; upText = "Starting the new version…" }
+                }
+            }
+            note = if (done) "FileLink on ${target.name} is now v$latest." else "Still updating. It can take a few more minutes; check again soon."
+            delay(2500); phase = null
+        }
+    }
     fun send(cmd: String, ok: String) {
         scope.launch {
             busy = true
@@ -850,14 +881,7 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                         }
                         if (latest == null) Text("Check to compare", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         else if (!behind) Icon(Icons.Filled.CheckCircle, "Up to date", tint = MaterialTheme.colorScheme.primary)
-                        else FilledTonalButton(enabled = !busy, onClick = {
-                            scope.launch {
-                                busy = true
-                                try { Api.control(session, target.id, "updateAgent", mapOf("clientKind" to kind)); note = "Update sent to the $name on ${target.name}." }
-                                catch (e: Exception) { note = errText(e) }
-                                busy = false
-                            }
-                        }) { Text("Update") }
+                        else FilledTonalButton(enabled = !busy && phase != "updating", onClick = { runUpdate(kind) }) { Text("Update") }
                     }
                 }
             }
@@ -880,32 +904,7 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                         Icon(Icons.Filled.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp))
                         Column { Text("Update available", fontWeight = FontWeight.SemiBold); Text("${if (target.version.isBlank()) "Current version unknown" else "v${target.version}"} → v$latest", style = MaterialTheme.typography.bodySmall) }
                     }
-                    Button(onClick = {
-                        phase = "updating"
-                        scope.launch {
-                            val bad = mutableListOf<String>()
-                            team.forEach { d -> try { Api.control(session, d.id, "updateAgent") } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") } }
-                            if (bad.isNotEmpty()) { note = bad.joinToString("\n"); phase = null; return@launch }
-                            // Follow the update: the PC downloads it, installs it, goes offline for a moment, and comes back on the new version.
-                            val t0 = System.currentTimeMillis(); var wentOffline = false; var done = false
-                            upPct = 0.05f; upText = "Update sent. ${target.name} is downloading v$latest…"
-                            while (System.currentTimeMillis() - t0 < 180_000 && !done) {
-                                delay(3000)
-                                val secs = (System.currentTimeMillis() - t0) / 1000f
-                                val fresh = runCatching { Api.devicesFrom(Api.devices(session)).firstOrNull { it.id == target.id } }.getOrNull()
-                                when {
-                                    fresh == null -> {}
-                                    fresh.online && fresh.version.isNotBlank() && latest != null && !versionBehind(fresh.version, latest!!) -> {
-                                        upPct = 1f; upText = "Updated to v${fresh.version}"; done = true
-                                    }
-                                    !fresh.online -> { wentOffline = true; upPct = 0.8f; upText = "Installing and restarting ${target.name}…" }
-                                    wentOffline -> { upPct = 0.92f; upText = "Starting the new version…" }
-                                    else -> { upPct = (0.05f + secs / 60f * 0.6f).coerceAtMost(0.65f); upText = "${target.name} is downloading v$latest…" }
-                                }
-                            }
-                            note = if (done) "FileLink on ${target.name} is now v$latest." else "Still updating. It can take a few more minutes; check again soon."
-                            delay(1200); phase = null
-                        }
+                    Button(onClick = { runUpdate(null)
                     }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Update to v$latest") }
                 }
             }
@@ -917,6 +916,14 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                         Text("${(upPct * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
                     }
                     LinearProgressIndicator(progress = { upPct }, modifier = Modifier.fillMaxWidth())
+                    if (logLines.isNotEmpty()) Surface(shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color(0xFF0D1117)) {
+                        Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            logLines.takeLast(30).forEach { (k, t) ->
+                                Text("[update] $t", fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp,
+                                    color = when (k) { "ok" -> androidx.compose.ui.graphics.Color(0xFF3FB950); "err" -> androidx.compose.ui.graphics.Color(0xFFF85149); "warn" -> androidx.compose.ui.graphics.Color(0xFFD29922); else -> androidx.compose.ui.graphics.Color(0xFF58A6FF) })
+                            }
+                        }
+                    }
                 }
             }
         }
