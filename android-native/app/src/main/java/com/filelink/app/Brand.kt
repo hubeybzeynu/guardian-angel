@@ -152,7 +152,7 @@ fun ClaudeDots(modifier: Modifier = Modifier, dot: androidx.compose.ui.unit.Dp =
             val x = (ph + (2 - i) * 0.18f) % 1f
             val wave = kotlin.math.sin(x * Math.PI.toFloat()).coerceIn(0f, 1f)
             drawCircle(
-                color = androidx.compose.ui.graphics.Color(0xFFD97757).copy(alpha = 0.35f + 0.65f * wave),
+                color = androidx.compose.ui.graphics.Color(0xFF2982F3).copy(alpha = 0.35f + 0.65f * wave),
                 radius = r * (0.8f + 0.5f * wave),
                 center = androidx.compose.ui.geometry.Offset(r * 1.3f + i * r * 3.2f, size.height / 2f - wave * r * 0.9f),
             )

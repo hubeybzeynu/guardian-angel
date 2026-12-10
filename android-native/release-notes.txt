@@ -1,2 +1,1 @@
-AI chat now shows Claude-style loading: orange moving dots with a fading status line. The FileLink name in the menu is back to its original font.
-Updating the CLI from the app shows live steps (checking, downloading with size, checksum, restart) in a terminal box, and the CLI prints the same steps in color in its terminal (CLI 1.9.22).
+The AI loading dots are now FileLink blue. The AI also knows how FileLink works, including how to connect a PC or phone with a room link, and gives exact steps.
