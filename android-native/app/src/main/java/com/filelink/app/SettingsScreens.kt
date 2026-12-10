@@ -300,9 +300,7 @@ private fun AboutPage() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
-        var checkKey by remember { mutableIntStateOf(0) }
-        if (checkKey > 0) UpdatePrompt(checkKey)
-        OutlinedButton(onClick = { checkKey++ }, shape = RoundedCornerShape(24.dp)) { Text("Check for updates") }
+        UpdateChecker()
         OutlinedButton(onClick = { open(ctx, Api.sites.first()) }, shape = RoundedCornerShape(24.dp)) { Text("Open the website") }
         OutlinedButton(onClick = { open(ctx, "mailto:hubeybzeynu@gmail.com") }, shape = RoundedCornerShape(24.dp)) { Text("Contact support") }
     }

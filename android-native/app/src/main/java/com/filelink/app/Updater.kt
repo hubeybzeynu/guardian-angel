@@ -261,3 +261,62 @@ fun UpdatePrompt(force: Int = 0) {
         dismissButton = { TextButton(onClick = { dismissed = true }) { Text("Later") } },
     )
 }
+
+/** The "Check for updates" control in About: shows loading, then "up to date", or the new version with its download progress. */
+@Composable
+fun UpdateChecker() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf("idle") } // idle, checking, latest, found, failed
+    var msg by remember { mutableStateOf<String?>(null) }
+    val installed = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+    fun run() {
+        state = "checking"; msg = null
+        scope.launch {
+            val t0 = System.currentTimeMillis()
+            val found = Updater.check(ctx)
+            val wait = 900 - (System.currentTimeMillis() - t0)
+            if (wait > 0) kotlinx.coroutines.delay(wait)
+            if (found == null) { state = "latest"; return@launch }
+            state = "found"
+            Updater.startDownload(ctx, found)
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+        when (state) {
+            "checking" -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                ClaudeSpinner(Modifier.size(22.dp), strokeWidth = 2.5.dp); Spacer(Modifier.width(12.dp)); Text("Checking for updates…")
+            }
+            "latest" -> Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(androidx.compose.material.icons.Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp))
+                Text("You have the latest version${if (installed.isNotBlank()) " (v$installed)" else ""}.")
+            }
+            "found" -> {
+                val i = Updater.found
+                val f = Updater.ready
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("New update available${i?.let { ": v${it.name}" } ?: ""}", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        if (i != null && i.notes.isNotBlank()) Text(i.notes, style = MaterialTheme.typography.bodySmall)
+                        when {
+                            Updater.error != null -> { Text(Updater.error ?: "", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall); TextButton(onClick = { Updater.retry(ctx) }) { Text("Try again") } }
+                            f != null -> {
+                                Button(onClick = {
+                                    if (!Updater.sameKey(ctx, f)) msg = "This build is signed with a different key. Uninstall FileLink once, then install it."
+                                    else when (val r = Updater.install(ctx, f)) { "NEEDS_PERMISSION" -> msg = "Allow FileLink to install updates, then tap Install again. The update is already downloaded."; null -> msg = null; else -> msg = r }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Install") }
+                                msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                            }
+                            else -> {
+                                val p = Updater.progress
+                                Text(if (p == null) "Starting the download…" else "Downloading… ${(p * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+                                if (p == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = { run() }, enabled = state != "checking", shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)) { Text("Check for updates") }
+    }
+}

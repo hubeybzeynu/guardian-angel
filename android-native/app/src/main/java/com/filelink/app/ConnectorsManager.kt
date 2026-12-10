@@ -462,17 +462,43 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
 
 // ───────────────────────── Plans ─────────────────────────
 
-private data class PlanInfo(val rank: Int, val key: String, val name: String, val price: String, val lines: List<String>)
+private data class PlanInfo(val rank: Int, val key: String, val name: String, val price: String, val lines: List<String>, val tagline: String = "", val billing: String = "")
 
-private val PLANS = listOf(
+private val PLANS_BUILTIN = listOf(
     PlanInfo(0, "free", "Free", "$0", listOf("3 rooms, 30 devices per room", "1 GB per room, files up to 500 MB", "Browse devices, terminal (CMD), clipboard", "1 basic view-only AI connector · 100 calls/day")),
     PlanInfo(1, "pro", "Pro", "$8/mo", listOf("30 rooms, 100 devices per room", "50 GB per room, files up to 5 GB", "Copy and send files, power and alerts, admin terminal", "App icons and End task, screen preview, audio, 7-day audit trail", "Up to 1,000 connectors with full control · 10,000 calls/day")),
     PlanInfo(2, "extended", "Extended", "$25/mo", listOf("Unlimited rooms and devices", "500 GB per room, files up to 5 GB", "Delete and rename, scheduled power, mouse and keyboard control", "Browser profiles and tab names, screen recording, shell choice", "Full audit history and export · unlimited connectors and calls")),
 )
 
+/** Plans come from the app_content table (key "plans") so the text can be edited online; the built-in list is the fallback. */
+private fun parsePlans(j: JSONObject?): Triple<String, String, List<PlanInfo>>? {
+    val arr = j?.optJSONArray("plans") ?: return null
+    val list = (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val ls = o.optJSONArray("lines")
+        PlanInfo(o.optInt("rank", i), o.optString("key"), o.optString("name"), o.optString("price"),
+            if (ls == null) emptyList() else (0 until ls.length()).map { ls.optString(it) },
+            o.optString("tagline"), o.optString("billing"))
+    }.sortedBy { it.rank }
+    if (list.isEmpty()) return null
+    return Triple(j.optString("title", "Get more FileLink"), j.optString("subtitle", "More rooms, devices, storage and control"), list)
+}
+
 @Composable
 fun PlansPage(user: User, onUser: (User) -> Unit) {
     val ctx = LocalContext.current
+    var remote by remember { mutableStateOf(parsePlans(Api.store?.cacheGet("plansContent")?.let { runCatching { JSONObject(it) }.getOrNull() })) }
+    var loadingPlans by remember { mutableStateOf(remote == null) }
+    LaunchedEffect(Unit) {
+        try {
+            val c = Api.call("appContent").optJSONObject("content")?.optJSONObject("plans")
+            parsePlans(c)?.let { remote = it; Api.store?.cachePut("plansContent", c.toString()) }
+        } catch (_: Exception) { }
+        loadingPlans = false
+    }
+    val heading = remote?.first ?: "Get more FileLink"
+    val subheading = remote?.second ?: "More rooms, devices, storage and control"
+    val PLANS = remote?.third ?: PLANS_BUILTIN
     val scope = rememberCoroutineScope()
     val cur = tierRank(user.tierLabel)
     var busy by remember { mutableStateOf<String?>(null) }
@@ -496,9 +522,10 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
     }
 
     val tagline = mapOf("free" to "To get started", "pro" to "For everyday work", "extended" to "For full control")
+    if (loadingPlans) LinearProgressIndicator(Modifier.fillMaxWidth())
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Get more FileLink", Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text("More rooms, devices, storage and control", Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(heading, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(subheading, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         PLANS.forEach { p ->
             val mine = p.rank == cur
             val lower = p.rank < cur
@@ -511,10 +538,10 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                 Column {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
-                        Text(tagline[p.key] ?: "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(p.tagline.ifBlank { tagline[p.key] ?: "" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
                         Text(p.price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(if (p.rank == 0) "Free forever" else "Billed monthly", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(p.billing.ifBlank { if (p.rank == 0) "Free forever" else "Billed monthly" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
                         when {
                             mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) { Text("Current plan") }
@@ -527,7 +554,7 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (p.rank > 0) Text("Everything in ${PLANS[p.rank - 1].name}, plus:", fontWeight = FontWeight.Medium)
+                        if (p.rank > 0) Text("Everything in ${PLANS.getOrNull(p.rank - 1)?.name ?: "the previous plan"}, plus:", fontWeight = FontWeight.Medium)
                         p.lines.forEach { line ->
                             Row(verticalAlignment = Alignment.Top) {
                                 Icon(Icons.Filled.Check, null, Modifier.size(20.dp).padding(top = 2.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

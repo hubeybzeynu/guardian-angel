@@ -1,1 +1,2 @@
-The AI loading dots are now FileLink blue. The AI also knows how FileLink works, including how to connect a PC or phone with a room link, and gives exact steps.
+Check for updates now shows loading, then either "latest version", or the new version with its download progress and an Install button.
+The Plans page loads from the online database, so its text and prices can be edited without a new app.
