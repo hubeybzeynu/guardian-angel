@@ -214,6 +214,12 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
             }
         }
     }
+    var remoteAlert by remember { mutableStateOf(false) }
+    var remoteSend by remember { mutableStateOf(false) }
+    var remoteFiles by remember { mutableStateOf(false) }
+    if (target != null && remoteAlert) RemoteAlertSheet(session, target) { remoteAlert = false }
+    if (target != null && remoteSend) RemoteSendFile(session, target) { remoteSend = false }
+    if (target != null && remoteFiles) RemoteExplorerSheet(session, target) { remoteFiles = false }
     if (full && target != null) RemoteFullScreen(
         frame = if (live) frame else null, screen = screen, live = live, busy = busy, note = note,
         onLive = { live = it }, onClose = { full = false },
@@ -226,6 +232,9 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         onKey = { key(it) },
         onType = { text -> act { Api.control(session, target.id, "keyboardType", mapOf("text" to text, "enter" to false)) } },
         onOpenLink = { openLinkSheet = true },
+        onAlert = { remoteAlert = true },
+        onSendFile = { remoteSend = true },
+        onExplorer = { remoteFiles = true },
         pcName = target.name,
         onExec = { cmd, line -> Api.exec(session, target.id, cmd, line) },
     )

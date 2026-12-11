@@ -1,2 +1,2 @@
-Check for updates now shows loading, then either "latest version", or the new version with its download progress and an Install button.
-The Plans page loads from the online database, so its text and prices can be edited without a new app.
+Remote control: taps on the menu, full screen, reset and settings no longer click the PC. The mouse settings panel is compact and fits in landscape and portrait.
+New in the remote menu: Files (File Explorer that slides up, with search inside folders), Alert (pop-up message box on the PC) and Send (send files from your phone to the PC).

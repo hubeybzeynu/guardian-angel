@@ -78,6 +78,9 @@ enum class Pen(val label: String, val icon: androidx.compose.ui.graphics.vector.
     Draw("Draw", Icons.Filled.Draw),
 }
 
+/** Makes an overlay control a touch target of its own, so a tap on it never reaches the PC screen layer underneath. */
+private fun Modifier.blockTouches(): Modifier = this.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+
 /**
  * Trackpad-style gesture: one finger moves the pointer by how far it moved (it never jumps to the finger),
  * a tap clicks where the pointer is, two taps double-click, press-and-hold then slide holds the button down.
@@ -132,6 +135,9 @@ fun RemoteFullScreen(
     pcName: String = "PC",
     onExec: suspend (String, (String) -> Unit) -> String = { _, _ -> "" },
     onOpenLink: () -> Unit = {},
+    onAlert: () -> Unit = {},
+    onSendFile: () -> Unit = {},
+    onExplorer: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var typing by remember { mutableStateOf(false) }
@@ -192,7 +198,12 @@ fun RemoteFullScreen(
 
     fun px(o: Offset) = (o.x.coerceIn(0f, 1f) * sx).toInt() to (o.y.coerceIn(0f, 1f) * sy).toInt()
 
+    // Any tap on a control (menu, full screen, settings, tools) stamps this, so the same touch can never also click the PC.
+    var uiAt by remember { mutableLongStateOf(0L) }
+    fun uiTouch() { uiAt = System.currentTimeMillis() }
     fun tap() {
+        if (System.currentTimeMillis() - uiAt < 500 || settings) return
+        if (menu) { menu = false; rpage = 0; return }   // a tap outside an open menu only closes it
         val now = System.currentTimeMillis()
         val at = px(cursor)
         if (now - lastTapAt < 320) {
@@ -277,22 +288,30 @@ fun RemoteFullScreen(
                 val imeUp = kbPx > 0
                 // Full screen button + mouse settings (pen and pointer speed)
                 @Composable fun ActionButtons() {
-                    IconButton(onClick = { immersive = !immersive; menu = false }) {
+                    IconButton(onClick = { uiTouch(); immersive = !immersive; menu = false }) {
                         Icon(if (immersive) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, if (immersive) "Exit full screen" else "Full screen", tint = Color.White)
                     }
                     Box {
-                        IconButton(onClick = { settings = true }) { Icon(Icons.Filled.Tune, "Mouse settings", tint = Color.White) }
-                        DropdownMenu(expanded = settings, onDismissRequest = { settings = false }) {
-                            Pen.values().forEach { p ->
-                                DropdownMenuItem(
-                                    text = { Text(p.label, color = if (p == pen) MaterialTheme.colorScheme.primary else Color.Unspecified) },
-                                    leadingIcon = { Icon(p.icon, null) },
-                                    onClick = { pen = p; typing = false; term = false; settings = false },
-                                )
-                            }
-                            Column(Modifier.width(220.dp).padding(horizontal = 16.dp, vertical = 4.dp)) {
-                                Text("Pointer speed  ${"%.1f".format(speed)}×", style = MaterialTheme.typography.labelMedium)
-                                Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..3f)
+                        IconButton(onClick = { uiTouch(); settings = true }) { Icon(Icons.Filled.Tune, "Mouse settings", tint = Color.White) }
+                        // Compact panel: the three pen types in one row and the pointer speed under them, so it fits in landscape too.
+                        DropdownMenu(expanded = settings, onDismissRequest = { uiTouch(); settings = false }) {
+                            Column(Modifier.width(236.dp).padding(horizontal = 10.dp, vertical = 2.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    Pen.values().forEach { p ->
+                                        Column(
+                                            Modifier.clip(RoundedCornerShape(12.dp))
+                                                .background(if (p == pen) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f) else Color.Transparent)
+                                                .clickable { uiTouch(); pen = p; typing = false; term = false; settings = false }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Icon(p.icon, p.label, Modifier.size(22.dp))
+                                            Text(p.label, fontSize = 10.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                                Text("Pointer speed  ${"%.1f".format(speed)}×", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+                                Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..3f, modifier = Modifier.height(32.dp))
                             }
                         }
                     }
@@ -300,7 +319,7 @@ fun RemoteFullScreen(
                 if (!immersive && !(landscape && imeUp)) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close remote control", tint = Color.White) }
                     Text(if (zoom > 1.01f) "Zoom ${"%.1f".format(zoom)}×" else pcName, Modifier.weight(1f), color = Color.White, maxLines = 1)
-                    if (zoom > 1.01f) TextButton(onClick = { zoom = 1f; pan = Offset.Zero }) { Text("Reset") }
+                    if (zoom > 1.01f) TextButton(onClick = { uiTouch(); zoom = 1f; pan = Offset.Zero }) { Text("Reset") }
                     ActionButtons()
                     Text("Live", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     Spacer(Modifier.width(6.dp))
@@ -311,6 +330,9 @@ fun RemoteFullScreen(
                 val tools = buildList {
                     Pen.values().forEach { p -> add(Tool(p.icon, p.label, p == pen, false) { pen = p; typing = false; term = false }) }
                     add(Tool(Icons.Filled.Keyboard, "Keyboard", typing, false) { typing = !typing; term = false; if (typing) immersive = false })
+                    add(Tool(Icons.Filled.FolderOpen, "Files", false, false) { uiTouch(); onExplorer() })
+                    add(Tool(Icons.Filled.NotificationsActive, "Alert", false, false) { uiTouch(); onAlert() })
+                    add(Tool(Icons.Filled.UploadFile, "Send", false, false, short = "Send") { uiTouch(); onSendFile() })
                     add(Tool(Icons.Filled.Terminal, "Terminal (admin)", term, false, short = "Terminal") { term = !term; typing = false; if (term) immersive = false })
                     add(Tool(Icons.Filled.OpenInBrowser, "Open file / link", false, false, short = "Open") { onOpenLink() })
                     add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true, short = "Up") { val a = px(cursor); onScroll(360, a.first, a.second) })
@@ -321,13 +343,18 @@ fun RemoteFullScreen(
                     add(Tool(Icons.Filled.KeyboardReturn, "Enter", false, false) { onKey("enter") })
                     add(Tool(Icons.Filled.Cancel, "Esc", false, false) { onKey("esc") })
                 }
-                val moreTools = tools.drop(4)
+                val moreTools = tools.drop(4).filter { it.label !in setOf("Files", "Alert", "Send") }
                 @Composable fun ScreenPart(screenMod: Modifier) {
                 // The screen
                 Box(
                     screenMod.clip(RoundedCornerShape(12.dp)).background(Color(0xFF0B0B0B))
-                        .onSizeChanged { box = it }
-                        .pointerInput(Unit) {
+                        .onSizeChanged { box = it },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // The touch layer sits BELOW everything else in this box: buttons and menus drawn above it take their own taps,
+                    // and a tap on them is never passed down to click the PC.
+                    Box(
+                        Modifier.matchParentSize().pointerInput(Unit) {
                             trackpad(
                                 penHold = { penNow != Pen.Mouse },
                                 onMove = { d -> move(d, box.width * zoom, box.height * zoom, speed) },
@@ -337,8 +364,7 @@ fun RemoteFullScreen(
                                 onTransform = { z, p -> tryZoom(z, p) },
                             )
                         },
-                    contentAlignment = Alignment.Center,
-                ) {
+                    )
                     val ratio = if (frame != null) frame.width.toFloat() / frame.height else sx.toFloat() / sy.coerceAtLeast(1)
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(0.4f, 4f))
@@ -384,7 +410,7 @@ fun RemoteFullScreen(
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
                     if (immersive) Row(
-                        Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(24.dp)).background(Color(0x99000000)),
+                        Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(24.dp)).background(Color(0x99000000)).blockTouches(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) { ActionButtons() }
                     note?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.align(Alignment.TopCenter).padding(8.dp), style = MaterialTheme.typography.bodySmall) }
@@ -402,7 +428,7 @@ fun RemoteFullScreen(
                         val lc = clampC(base, lPx / 2)
                         val rc = clampC(lc, rPx)
                         val centre = if (menu) rc else lc
-                        val mainNames = listOf("Mouse", "Highlight", "Draw", "Keyboard", "Tools")
+                        val mainNames = listOf("Mouse", "Highlight", "Draw", "Keyboard", "Files", "Alert", "Send", "Tools")
                         val items: List<Pair<String, Tool?>> =
                             if (rpage == 0) mainNames.map { n -> n to tools.firstOrNull { it.label == n } }
                             else moreTools.map { it.short to it }
@@ -417,6 +443,7 @@ fun RemoteFullScreen(
                             Box(
                                 Modifier.size(200.dp).pointerInput(rpage, count) {
                                     detectTapGestures { pos ->
+                                        uiTouch()
                                         val dx = pos.x - size.width / 2f; val dy = pos.y - size.height / 2f
                                         val dist = kotlin.math.sqrt(dx * dx + dy * dy)
                                         if (dist < size.width * 0.18f || dist > size.width / 2f) return@detectTapGestures
@@ -464,7 +491,7 @@ fun RemoteFullScreen(
                                 .size(52.dp).clip(CircleShape)
                                 .background(if (menu) Color(0xFF1B1B20) else Color(0xCC101521))
                                 .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                .pointerInput(Unit) { detectTapGestures { if (menu && rpage == 1) rpage = 0 else { menu = !menu; rpage = 0 } } }
+                                .pointerInput(Unit) { detectTapGestures { uiTouch(); if (menu && rpage == 1) rpage = 0 else { menu = !menu; rpage = 0 } } }
                                 .pointerInput(Unit) {
                                     detectDragGestures { ch, d ->
                                         if (!menu) { ch.consume(); launcher = clampC(clampC(if (launcher == Offset.Unspecified) Offset(box.width - lPx, box.height - lPx) else launcher, lPx / 2) + d, lPx / 2) }
@@ -576,7 +603,7 @@ fun RemoteFullScreen(
                             Column(
                                 Modifier.width(62.dp).height(50.dp).clip(RoundedCornerShape(12.dp))
                                     .background(if (t.on) MaterialTheme.colorScheme.primary else Color(0xFF1C1C1E))
-                                    .pointerInput(t.label) { detectTapGestures { t.act() } },
+                                    .pointerInput(t.label) { detectTapGestures { uiTouch(); t.act() } },
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                             ) {
                                 Icon(t.icon, t.label, tint = Color.White, modifier = Modifier.size(20.dp))
