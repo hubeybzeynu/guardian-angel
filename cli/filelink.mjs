@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.23). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.24). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -10636,15 +10636,16 @@ function imageResult(file2) {
   }
   return { image: data.toString("base64"), mime: "image/jpeg", at: Date.now() };
 }
-function getScreenshot(preview = false) {
+function getScreenshot(preview = false, opts = {}) {
   const out = path14.join(os13.tmpdir(), `filelink-screen-${process.pid}.jpg`);
   try {
     fs16.unlinkSync(out);
   } catch {
   }
   if (process.platform === "win32") {
-    const scale = preview ? "0.72" : "1.0";
-    const quality = preview ? "78" : "92";
+    const clamp = (v, lo2, hi, d) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo2, Number(v))) : d;
+    const scale = String(clamp(opts.scale, 0.25, 1, preview ? 0.72 : 1));
+    const quality = String(Math.round(clamp(opts.quality, 30, 95, preview ? 78 : 92)));
     const outPs = out.replace(/'/g, "''");
     const script = `
 $ErrorActionPreference = 'Stop'
@@ -10801,7 +10802,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.23";
+  if (true) return "1.9.24";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -11941,7 +11942,7 @@ function handleRpc(call2) {
         p?.source === "camera" ? "Camera snapshot taken" : "Screenshot taken",
         "Someone in your FileLink room captured this PC's " + (p?.source === "camera" ? "camera" : "screen") + "."
       );
-      return p?.source === "camera" ? getCameraShot() : getScreenshot(Boolean(p?.preview));
+      return p?.source === "camera" ? getCameraShot() : getScreenshot(Boolean(p?.preview), { scale: p?.scale, quality: p?.quality });
     case "clipboardHistory":
       return { entries: clipboardHistory.slice().reverse() };
     case "clipboardWrite": {

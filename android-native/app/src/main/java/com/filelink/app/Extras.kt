@@ -807,7 +807,7 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
 
 // ───────────────────────── Agent ─────────────────────────
 
-private suspend fun latestAgentVersion(): String? = withContext(Dispatchers.IO) {
+internal suspend fun latestAgentVersion(): String? = withContext(Dispatchers.IO) {
     for (base in listOf("https://filelinkhub1.vercel.app", "https://filelinkpro1.lovable.app")) {
         try {
             val c = java.net.URL("$base/cli/manifest.json?t=${System.currentTimeMillis()}").openConnection() as java.net.HttpURLConnection
@@ -818,7 +818,7 @@ private suspend fun latestAgentVersion(): String? = withContext(Dispatchers.IO) 
     null
 }
 
-private fun versionBehind(have: String, latest: String): Boolean {
+internal fun versionBehind(have: String, latest: String): Boolean {
     fun p(v: String) = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(v)?.groupValues?.drop(1)?.map { it.toInt() } ?: listOf(0, 0, 0)
     val a = p(have); val b = p(latest)
     for (k in 0..2) if (a[k] != b[k]) return a[k] < b[k]

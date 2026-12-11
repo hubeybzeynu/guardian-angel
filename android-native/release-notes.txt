@@ -1,5 +1,4 @@
-Terminal and alerts
-- The terminal now shows the real output with the PC's own colors (no more "error: null"). It follows your light or dark theme.
-- Pick a shell: CMD, PowerShell, Python or Node.js. If Python or Node.js is missing, one tap installs it with PowerShell.
-- Alerts now keep the type you choose (Info, Warning, Error) and reach the screen someone is looking at.
-- New: ask a Yes/No question or a typed answer from the mouse screen and the Control Center, and see the reply.
+Faster, easier remote control
+- New picture setting in the mouse screen (Fast, Balanced, Sharp) so you can trade detail for speed.
+- New Control Center sections: Wake a PC (switch on a sleeping PC through another PC on the same network) and Macros (save a list of shortcuts, typing, opens and commands and run it in one tap).
+- The Agent card shows an Update badge when a PC's agent is out of date.

@@ -382,8 +382,12 @@ object Api {
     }
 
     /** One picture of the PC screen as base64 JPEG. */
+    /** Live picture quality: 0 = Fast (small), 1 = Balanced, 2 = Sharp. Older agents ignore it. */
+    @Volatile var liveQuality = 1
+
     suspend fun screenshot(s: RoomSession, target: String): String {
-        val r = rpc(s, target, "screenshot", mapOf("preview" to true))
+        val (scale, q) = when (liveQuality) { 0 -> 0.5 to 60; 2 -> 1.0 to 90; else -> 0.72 to 78 }
+        val r = rpc(s, target, "screenshot", mapOf("preview" to true, "scale" to scale, "quality" to q))
         val err = r.optString("error")
         if (err.isNotBlank()) throw ApiException(err, 500)
         val img = r.optString("image").ifBlank { r.optString("data") }

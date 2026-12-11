@@ -319,6 +319,13 @@ fun RemoteFullScreen(
                                         }
                                     }
                                 }
+                                var q by remember { mutableStateOf(Api.liveQuality) }
+                                Text("Picture", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf("Fast", "Balanced", "Sharp").forEachIndexed { i, l ->
+                                        FilterChip(q == i, { uiTouch(); q = i; Api.liveQuality = i }, label = { Text(l, fontSize = 10.sp, maxLines = 1) })
+                                    }
+                                }
                                 Text("Pointer speed  ${"%.1f".format(speed)}×", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
                                 Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..3f, modifier = Modifier.height(32.dp))
                             }

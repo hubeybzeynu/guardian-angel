@@ -37,6 +37,8 @@ private enum class Section(val title: String, val sub: String, val icon: ImageVe
     OpenLink("Open file / link", "Open a web address, file or program", Icons.Filled.OpenInBrowser, 1),
     Display("Display", "Capture the screen or camera", Icons.Filled.MonitorHeart, 1),
     Info("PC info", "System details of the PC", Icons.Filled.Info, 0),
+    Wake("Wake a PC", "Switch on a sleeping PC", Icons.Filled.PowerSettingsNew, 1),
+    Macros("Macros", "Saved one-tap sequences", Icons.Filled.PlaylistPlay, 1),
     Agent("Agent", "Update, restart or remove FileLink", Icons.Filled.Settings, 1),
     Audit("Audit", "History of remote actions", Icons.Filled.History, 1),
 }
@@ -47,6 +49,10 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
     var extra by remember { mutableStateOf(setOf<String>()) }
     val team = listOfNotNull(target) + devices.filter { it.id in extra && it.id != target?.id }
     val rank = tierRank(user.tierLabel)
+    // Flag an agent that is older than the newest FileLink agent, so it is easy to see it needs an update.
+    var latestAgent by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { latestAgent = latestAgentVersion() }
+    val agentBehind = target?.let { t -> t.online && t.version.isNotBlank() && latestAgent?.let { versionBehind(t.version, it) } == true } == true
     BackHandler(enabled = section != null) { section = null }
 
     AnimatedSwitch(section) { sec ->
@@ -71,7 +77,8 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                                         Box(contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = MaterialTheme.colorScheme.primary) }
                                     }
                                     Spacer(Modifier.weight(1f))
-                                    if (rank < s.minRank) AssistChip(onClick = { section = s }, label = { Text(planName(s.minRank), style = MaterialTheme.typography.labelSmall) },
+                                    if (s == Section.Agent && agentBehind) AssistChip(onClick = { section = s }, label = { Text("Update", style = MaterialTheme.typography.labelSmall) }, leadingIcon = { Icon(Icons.Filled.SystemUpdate, null, Modifier.size(14.dp)) })
+                                    else if (rank < s.minRank) AssistChip(onClick = { section = s }, label = { Text(planName(s.minRank), style = MaterialTheme.typography.labelSmall) },
                                         leadingIcon = { Icon(Icons.Filled.Lock, null, Modifier.size(14.dp)) })
                                 }
                                 Column {
@@ -106,6 +113,8 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                         Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target, rank)
                         Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
                         Section.Agent -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { AgentSection(session, target, team) } }
+                        Section.Wake -> WakeSection(session, store, devices)
+                        Section.Macros -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MacrosSection(session, store, target, team) } }
                         Section.Audit -> AuditSection(session)
                     }
                 }
