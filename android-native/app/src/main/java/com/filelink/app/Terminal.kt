@@ -201,9 +201,11 @@ private val ANSI16 = arrayOf(
     0xFF6E7681, 0xFFFF7B72, 0xFF7EE787, 0xFFE3B341, 0xFF79C0FF, 0xFFD2A8FF, 0xFF56D4DD, 0xFFFFFFFF,
 ).map { Color(it) }
 
+private fun cube(v: Int): Int = if (v == 0) 0 else 55 + v * 40
+
 private fun color256(n: Int): Color = when {
     n < 16 -> ANSI16[n]
-    n < 232 -> { val i = n - 16; fun c(v: Int) = if (v == 0) 0 else 55 + v * 40; Color(c(i / 36), c(i / 6 % 6), c(i % 6)) }
+    n < 232 -> { val i = n - 16; Color(cube(i / 36), cube(i / 6 % 6), cube(i % 6)) }
     else -> { val g = 8 + (n - 232) * 10; Color(g, g, g) }
 }
 
