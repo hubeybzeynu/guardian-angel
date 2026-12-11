@@ -207,6 +207,11 @@ private fun color256(n: Int): Color = when {
     else -> { val g = 8 + (n - 232) * 10; Color(g, g, g) }
 }
 
+private fun readable(c: Color, dark: Boolean): Color {
+    val l = c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f
+    return if (!dark && l > 0.8f) Color(0xFF3B4048) else if (dark && l < 0.15f) Color(0xFFBFC6CE) else c
+}
+
 /** Turns text with ANSI color codes into styled text, keeping the colors the PC's program printed. */
 fun ansiString(text: String, base: Color, dark: Boolean = true): AnnotatedString = buildAnnotatedString {
     var fg: Color? = null; var bold = false
@@ -215,8 +220,7 @@ fun ansiString(text: String, base: Color, dark: Boolean = true): AnnotatedString
     fun put(s: String) {
         if (s.isEmpty()) return
         // Keep program colors readable on the current theme (white on light / black on dark would vanish).
-        val shown = fg?.let { c -> val l = c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f
-            if (!dark && l > 0.8f) Color(0xFF3B4048) else if (dark && l < 0.15f) Color(0xFFBFC6CE) else c }
+        val shown = fg?.let { c -> readable(c, dark) }
         val st = SpanStyle(color = shown ?: base, fontWeight = if (bold) FontWeight.Bold else null)
         withStyle(st) { append(s) }
     }
