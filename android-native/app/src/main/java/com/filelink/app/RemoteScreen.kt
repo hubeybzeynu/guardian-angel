@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.*
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
@@ -134,6 +135,8 @@ fun RemoteFullScreen(
     onType: (String) -> Unit = {},
     pcName: String = "PC",
     onExec: suspend (String, (String) -> Unit) -> String = { _, _ -> "" },
+    onShell: suspend (Shell, String, String, (String) -> Unit) -> ShellOutcome = { _, _, _, _ -> ShellOutcome() },
+    onInstall: suspend (String, (String) -> Unit) -> Boolean = { _, _ -> false },
     onOpenLink: () -> Unit = {},
     onAlert: () -> Unit = {},
     onSendFile: () -> Unit = {},
@@ -148,27 +151,33 @@ fun RemoteFullScreen(
     val termLines = remember { mutableStateListOf("Admin terminal on $pcName. Type a command and press send.") }
     val termList = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(termLines.size) { if (termLines.isNotEmpty()) termList.animateScrollToItem(termLines.size - 1) }
+    var shell by remember { mutableStateOf(Shell.CMD) }
+    var installFor by remember { mutableStateOf<String?>(null) }   // "python" / "node" when the PC lacks it
+    var pendingLine by remember { mutableStateOf("") }
     fun runTerm(raw: String) {
         val c = raw.trim(); if (c.isEmpty() || termBusy) return
-        termLines.add("${if (termCwd.isBlank()) pcName else termCwd}# $c")
+        termLines.add("${if (termCwd.isBlank()) pcName else termCwd} ${shell.prompt} $c")
         if (c.lowercase() == "clear" || c.lowercase() == "cls") { termLines.clear(); return }
         termBusy = true
         scope.launch {
-            val pre = if (termCwd.isBlank()) "" else "cd /d \"$termCwd\" 2>nul && "
-            val isCd = c.lowercase().startsWith("cd ") || c.lowercase() == "cd" || Regex("^[a-zA-Z]:$").matches(c)
-            val full = if (isCd) "$pre$c && cd" else "$pre$c"
-            val got = mutableListOf<String>()
             try {
-                onExec(full) { l -> l.split("\n").forEach { s -> got.add(s.trimEnd()); if (!isCd) termLines.add(s.trimEnd()) } }
-                if (isCd) {
-                    val last = got.lastOrNull { it.isNotBlank() }
-                    if (last != null && Regex("^[a-zA-Z]:\\\\.*").containsMatchIn(last)) termCwd = last else got.forEach { termLines.add(it) }
-                } else if (termCwd.isBlank()) {
-                    // learn the starting folder once
-                    val acc = mutableListOf<String>(); onExec("cd") { l -> acc.add(l.trim()) }
-                    acc.lastOrNull { it.isNotBlank() }?.let { termCwd = it }
-                }
-            } catch (e: Exception) { termLines.add("error: " + (e.message ?: "failed")) }
+                val out = onShell(shell, c, termCwd) { l -> termLines.add(l) }
+                out.cwd?.let { termCwd = it }
+                if (out.missing != null) { installFor = out.missing; pendingLine = c; termLines.add("${if (out.missing == "python") "Python" else "Node.js"} is not installed on $pcName.") }
+            } catch (e: Exception) { termLines.add("\u001B[31merror: " + (if (e is ApiException) (e.message ?: "failed") else "no connection") + "\u001B[0m") }
+            termBusy = false
+        }
+    }
+    fun installRuntime() {
+        val w = installFor ?: return
+        installFor = null; termBusy = true
+        scope.launch {
+            termLines.add("\u001B[36mInstalling ${if (w == "python") "Python" else "Node.js"} on $pcName with PowerShell…\u001B[0m")
+            try {
+                val ok = onInstall(w) { termLines.add(it) }
+                if (ok) { termLines.add("\u001B[32mInstalled. Running your line again…\u001B[0m"); termBusy = false; val l = pendingLine; pendingLine = ""; termLines.removeAt(termLines.size - 1); runTerm(l); return@launch }
+                else termLines.add("\u001B[31mCould not install it. Try PowerShell: winget install ${if (w == "python") "Python.Python.3.12" else "OpenJS.NodeJS.LTS"}\u001B[0m")
+            } catch (e: Exception) { termLines.add("\u001B[31merror: " + (e.message ?: "failed") + "\u001B[0m") }
             termBusy = false
         }
     }
@@ -512,17 +521,30 @@ fun RemoteFullScreen(
                 Column(boardMod.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                   if (term) {
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF0C0C0E))) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Shell.values().forEach { sh ->
+                                FilterChip(shell == sh, { shell = sh; installFor = null
+                                    if (sh == Shell.PYTHON || sh == Shell.NODE) termLines.add("${sh.label}: each line runs on its own — variables are not kept between lines (use ; to chain).") },
+                                    label = { Text(sh.label, fontSize = 12.sp) })
+                            }
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                             androidx.compose.foundation.lazy.LazyColumn(state = termList, contentPadding = PaddingValues(10.dp)) {
                                 items(termLines.size) { i ->
                                     val l = termLines[i]
-                                    Text(l, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp,
-                                        color = if (l.endsWith("# ") || l.contains("# ")) Color(0xFF7CC4FF) else if (l.startsWith("error")) Color(0xFFFF8A80) else Color(0xFFE5E5E7))
+                                    val prompt = Shell.values().any { l.contains(" ${it.prompt} ") }
+                                    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                                    Text(ansiString(l, if (prompt) MaterialTheme.colorScheme.primary else if (l.startsWith("error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, dark),
+                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp)
                                 }
                             }
                             if (termBusy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
                         }
-                        PillInput(termIn, { termIn = it }, "command (admin)", { runTerm(termIn); termIn = "" }, Modifier.fillMaxWidth(), imeSend = true, focus = termFocus)
+                        if (installFor != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(onClick = { installRuntime() }, shape = RoundedCornerShape(20.dp)) { Text("Install ${if (installFor == "python") "Python" else "Node.js"} with PowerShell", fontSize = 12.sp) }
+                            TextButton(onClick = { installFor = null }) { Text("Not now") }
+                        }
+                        PillInput(termIn, { termIn = it }, "${shell.label} command", { runTerm(termIn); termIn = "" }, Modifier.fillMaxWidth(), imeSend = true, focus = termFocus)
                     }
                   } else if (typing) {
                     // Type mode: the mouse board becomes a text box with a round send button on the right

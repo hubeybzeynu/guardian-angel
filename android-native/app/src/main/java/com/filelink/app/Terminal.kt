@@ -1,0 +1,244 @@
+package com.filelink.app
+
+import android.util.Base64
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+
+/** The shells a PC terminal can speak. CMD and PowerShell ship with Windows; Python and Node.js are installed on request. */
+enum class Shell(val id: String, val label: String, val prompt: String) {
+    CMD("cmd", "CMD", "#"),
+    POWERSHELL("powershell", "PowerShell", "PS>"),
+    PYTHON("python", "Python", ">>>"),
+    NODE("node", "Node.js", ">");
+    companion object { fun of(id: String) = values().firstOrNull { it.id == id } ?: CMD }
+}
+
+class ShellOutcome(val missing: String? = null, val cwd: String? = null)
+
+private fun d(s: String) = s.replace('§', '$')
+private fun b64u8(s: String) = Base64.encodeToString(s.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+private fun psCommand(script: String) =
+    "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Base64.encodeToString(script.toByteArray(Charsets.UTF_16LE), Base64.NO_WRAP)
+
+private val PS_HEAD = d("""§ErrorActionPreference='Continue';§ProgressPreference='SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+§env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+§env:FORCE_COLOR='1';§env:PYTHONIOENCODING='utf-8';§env:PYTHONUNBUFFERED='1'
+§E=[char]27
+function FLFind(§n){ Get-Command §n -CommandType Application -EA SilentlyContinue | Where-Object { §_.Source -notmatch 'WindowsApps' } | Select-Object -First 1 }
+function FLRed(§t){ §E+'[31m'+§t+§E+'[0m' }
+""")
+
+private const val PY_WRAP = "import os,ast,sys;sys.stdout.reconfigure(encoding='utf-8');s=os.environ['FL_CODE'];t=ast.parse(s);l=t.body.pop() if t.body and isinstance(t.body[-1],ast.Expr) else None;g={'__name__':'__main__'};exec(compile(t,'<fl>','exec'),g);r=eval(compile(ast.Expression(l.value),'<fl>','eval'),g) if l else None;print(repr(r)) if r is not None else 0"
+private const val NODE_WRAP = "const u=require('util');try{const r=(0,eval)(process.env.FL_CODE);if(r!==undefined)console.log(u.inspect(r,{colors:true,depth:3}))}catch(e){console.error(e&&e.stack?e.stack:String(e))}"
+
+private fun nativeRun(exe: String, flag: String, wrap: String): String = d("""
+§env:FL_CODE=§code
+§w=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64u8(wrap)}'))
+& §exe.Source $flag §w 2>&1 | ForEach-Object { if(§_ -is [Management.Automation.ErrorRecord]){ FLRed §_.ToString() } else { §_ } }
+""")
+
+/** Builds the one command line the PC's agent runs for [line] in [shell]. */
+fun shellCommand(shell: Shell, line: String, cwd: String): String {
+    if (shell == Shell.CMD) return line
+    val dec = d("§code=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64u8(line)}'))\n")
+    val cd = if (cwd.isBlank()) "" else d("Set-Location -LiteralPath '${cwd.replace("'", "''")}' -EA SilentlyContinue\n")
+    val body = when (shell) {
+        Shell.POWERSHELL -> d("""§prev=§null
+try { & { Invoke-Expression §code } *>&1 | ForEach-Object {
+  if(§_ -is [Management.Automation.ErrorRecord]){ FLRed (§_ | Out-String).TrimEnd() }
+  elseif(§_ -is [Management.Automation.WarningRecord]){ §E+'[33mWARNING: '+§_.Message+§E+'[0m' }
+  elseif(§_ -is [Management.Automation.VerboseRecord]){ §E+'[36mVERBOSE: '+§_.Message+§E+'[0m' }
+  elseif(§_ -is [Management.Automation.InformationRecord]){ §_.MessageData.ToString() }
+  else { §_ } } | Out-String -Stream } catch { FLRed §_.Exception.Message }
+'__FLCWD__'+(Get-Location).Path
+""")
+        Shell.PYTHON -> d("""§exe=FLFind 'python'; if(-not §exe){ §exe=FLFind 'py' }
+if(-not §exe){ '__FLMISSING__python'; exit 0 }
+""") + nativeRun("§exe", "-c", PY_WRAP)
+        else -> d("""§exe=FLFind 'node'
+if(-not §exe){ '__FLMISSING__node'; exit 0 }
+""") + nativeRun("§exe", "-e", NODE_WRAP)
+    }
+    return psCommand(PS_HEAD + cd + dec + body)
+}
+
+/** Installs Python or Node.js for the signed-in user with PowerShell: winget first, then a direct download. */
+fun installCommand(which: String): String {
+    val script = if (which == "python") d("""
+Write-Output 'Installing Python (this can take a minute)...'
+if(Get-Command winget -EA SilentlyContinue){ winget install -e --id Python.Python.3.12 --scope user --silent --accept-package-agreements --accept-source-agreements 2>&1 | Out-String -Stream }
+§env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')
+if(-not (FLFind 'python')){
+  Write-Output 'Downloading the installer from python.org...'
+  §f=Join-Path §env:TEMP 'python-setup.exe'
+  Invoke-WebRequest 'https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe' -OutFile §f -UseBasicParsing
+  Start-Process -Wait -FilePath §f -ArgumentList '/quiet','InstallAllUsers=0','PrependPath=1','Include_test=0'
+  §env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')
+}
+if(FLFind 'python'){ Write-Output '__FLINSTALLED__' } else { FLRed 'Python could not be installed.' }
+""") else d("""
+Write-Output 'Installing Node.js (this can take a minute)...'
+if(Get-Command winget -EA SilentlyContinue){ winget install -e --id OpenJS.NodeJS.LTS --silent --accept-package-agreements --accept-source-agreements 2>&1 | Out-String -Stream }
+§env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')
+if(-not (FLFind 'node')){
+  Write-Output 'Downloading Node.js from nodejs.org...'
+  §z=Join-Path §env:TEMP 'node.zip'; §dir=Join-Path §env:LOCALAPPDATA 'FileLink\node'
+  Invoke-WebRequest 'https://nodejs.org/dist/v22.12.0/node-v22.12.0-win-x64.zip' -OutFile §z -UseBasicParsing
+  New-Item -ItemType Directory -Force -Path §dir | Out-Null
+  Expand-Archive -Force -Path §z -DestinationPath §dir
+  §bin=Join-Path §dir 'node-v22.12.0-win-x64'
+  §u=[Environment]::GetEnvironmentVariable('Path','User'); [Environment]::SetEnvironmentVariable('Path',(§u+';'+§bin),'User')
+  §env:Path=[Environment]::GetEnvironmentVariable('Path','Machine')+';'+[Environment]::GetEnvironmentVariable('Path','User')
+}
+if(FLFind 'node'){ Write-Output '__FLINSTALLED__' } else { FLRed 'Node.js could not be installed.' }
+""")
+    return psCommand(PS_HEAD + script)
+}
+
+/** Runs one terminal line. CMD and PowerShell keep their working folder between lines. */
+suspend fun Api.runShell(s: RoomSession, deviceId: String, shell: Shell, line: String, cwd: String, onLine: (String) -> Unit): ShellOutcome {
+    var missing: String? = null
+    var newCwd: String? = null
+    if (shell == Shell.CMD) {
+        val low = line.trim().lowercase()
+        val isCd = low.startsWith("cd ") || low == "cd" || Regex("^[a-zA-Z]:$").matches(low)
+        val pre = if (cwd.isBlank()) "" else "cd /d \"$cwd\" 2>nul && "
+        val got = mutableListOf<String>()
+        exec(s, deviceId, if (isCd) "$pre$line && cd" else "$pre$line", 600_000L) { chunk ->
+            chunk.split("\n").forEach { raw -> val l = raw.trimEnd('\r', ' '); got.add(l); if (!isCd) onLine(l) }
+        }
+        if (isCd) {
+            val last = got.lastOrNull { it.isNotBlank() }
+            if (last != null && Regex("^[a-zA-Z]:\\\\.*").containsMatchIn(last)) newCwd = last else got.forEach { onLine(it) }
+        }
+        return ShellOutcome(null, newCwd)
+    }
+    exec(s, deviceId, shellCommand(shell, line, cwd), 600_000L) { chunk ->
+        chunk.split("\n").forEach { raw ->
+            val l = raw.trimEnd('\r', ' ')
+            when {
+                l.startsWith("__FLMISSING__") -> missing = l.removePrefix("__FLMISSING__")
+                l.startsWith("__FLCWD__") -> newCwd = l.removePrefix("__FLCWD__").ifBlank { null }
+                else -> onLine(l)
+            }
+        }
+    }
+    return ShellOutcome(missing, newCwd)
+}
+
+suspend fun Api.installRuntime(s: RoomSession, deviceId: String, which: String, onLine: (String) -> Unit): Boolean {
+    var ok = false
+    exec(s, deviceId, installCommand(which), 600_000L) { chunk ->
+        chunk.split("\n").forEach { raw ->
+            val l = raw.trimEnd('\r', ' ')
+            if (l.contains("__FLINSTALLED__")) ok = true else if (l.isNotBlank()) onLine(l)
+        }
+    }
+    return ok
+}
+
+// ───────────────────────── Alerts and questions ─────────────────────────
+
+/** How a message is shown on the PC. */
+enum class AlertMode { OK, YESNO, TEXT }
+
+/** PowerShell that shows the message in front of everything (info, warning, error or question icon) and prints RESULT:… or ANSWER:… */
+fun alertScript(title: String, content: String, kind: String, mode: AlertMode, yesCommand: String = ""): String {
+    val t = title.take(120).replace("'", "''"); val c = content.take(500).replace("'", "''")
+    if (mode == AlertMode.TEXT) return d("""Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+§f=New-Object Windows.Forms.Form; §f.Text='$t'; §f.TopMost=§true; §f.StartPosition='CenterScreen'; §f.FormBorderStyle='FixedDialog'; §f.MaximizeBox=§false; §f.MinimizeBox=§false; §f.ClientSize=New-Object Drawing.Size(420,170)
+§l=New-Object Windows.Forms.Label; §l.Text='$c'; §l.SetBounds(12,10,396,60)
+§x=New-Object Windows.Forms.TextBox; §x.SetBounds(12,80,396,24)
+§ok=New-Object Windows.Forms.Button; §ok.Text='Send'; §ok.SetBounds(238,124,80,30); §ok.DialogResult='OK'
+§no=New-Object Windows.Forms.Button; §no.Text='Cancel'; §no.SetBounds(328,124,80,30); §no.DialogResult='Cancel'
+§f.Controls.AddRange(@(§l,§x,§ok,§no)); §f.AcceptButton=§ok; §f.CancelButton=§no; §f.Add_Shown({§f.Activate();§x.Focus()})
+if(§f.ShowDialog() -eq 'OK'){ Write-Output ('ANSWER:'+§x.Text) } else { Write-Output 'ANSWER:' }""")
+    val icon = when (kind) { "error" -> 0x10; "warning" -> 0x30; "question" -> 0x20; else -> 0x40 }
+    val flags = icon or (if (mode == AlertMode.YESNO) 4 else 0) or 0x10000 or 0x40000
+    val yes = if (mode == AlertMode.YESNO && yesCommand.isNotBlank()) d("if(§ans -eq 'Yes'){ Invoke-Expression '${yesCommand.trim().take(600).replace("'", "''")}' }") else ""
+    // WTSSendMessage reaches the screen in front of someone (the active console session), even when the agent runs in another account.
+    return d("""Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class FLMsg{[DllImport("user32.dll",CharSet=CharSet.Unicode)]public static extern int MessageBoxW(IntPtr h,string a,string b,uint c);[DllImport("kernel32.dll")]public static extern uint WTSGetActiveConsoleSessionId();[DllImport("wtsapi32.dll",CharSet=CharSet.Unicode)]public static extern bool WTSSendMessageW(IntPtr s,int i,string t,int tl,string m,int ml,uint st,int to,out int r,bool w);}'
+§r=0;§done=§false;§t='$t';§m='$c'
+try{§sid=[FLMsg]::WTSGetActiveConsoleSessionId();§me=(Get-Process -Id §PID).SessionId
+if(§sid -ne 0xFFFFFFFF -and §sid -ne §me){ if([FLMsg]::WTSSendMessageW([IntPtr]::Zero,[int]§sid,§t,§t.Length*2,§m,§m.Length*2,$flags,0,[ref]§r,§true)){§done=§true} }}catch{}
+if(-not §done){ §r=[FLMsg]::MessageBoxW([IntPtr]::Zero,§m,§t,$flags) }
+§ans=if(§r -eq 6){'Yes'}elseif(§r -eq 7){'No'}else{'OK'}
+$yes
+Write-Output ('RESULT:'+§ans)""")
+}
+
+/**
+ * Shows a message on a PC and returns what the person answered ("OK", "Yes", "No", or typed text).
+ * A plain alert is started in the background and returns at once; questions wait for the answer.
+ */
+suspend fun Api.showOnPc(s: RoomSession, deviceId: String, title: String, text: String, kind: String, mode: AlertMode, yesCommand: String = ""): String {
+    val script = alertScript(title, text, kind, mode, yesCommand)
+    if (mode == AlertMode.OK) {
+        // Hand the box to its own hidden process so the command finishes immediately and nothing waits on OK.
+        val outer = d("§s=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64u8(script)}'))\nStart-Process powershell -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand',[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(§s))\nWrite-Output 'STARTED'")
+        val buf = StringBuilder()
+        exec(s, deviceId, psCommand(outer), 60_000L) { buf.append(it) }
+        if (!buf.contains("STARTED")) throw ApiException("The PC did not confirm the alert", 500)
+        return "OK"
+    }
+    val buf = StringBuilder()
+    exec(s, deviceId, psCommand(script), 300_000L) { buf.append(it).append('\n') }
+    Regex("ANSWER:(.*)").find(buf)?.let { return it.groupValues[1].trim() }
+    Regex("RESULT:(\\w+)").find(buf)?.let { return it.groupValues[1] }
+    return "no answer"
+}
+
+// ───────────────────────── Colored output ─────────────────────────
+
+private val ANSI16 = arrayOf(
+    0xFF1E1E1E, 0xFFE5534B, 0xFF57AB5A, 0xFFC69026, 0xFF4C8DFF, 0xFFB083F0, 0xFF39C5CF, 0xFFBFC6CE,
+    0xFF6E7681, 0xFFFF7B72, 0xFF7EE787, 0xFFE3B341, 0xFF79C0FF, 0xFFD2A8FF, 0xFF56D4DD, 0xFFFFFFFF,
+).map { Color(it) }
+
+private fun color256(n: Int): Color = when {
+    n < 16 -> ANSI16[n]
+    n < 232 -> { val i = n - 16; fun c(v: Int) = if (v == 0) 0 else 55 + v * 40; Color(c(i / 36), c(i / 6 % 6), c(i % 6)) }
+    else -> { val g = 8 + (n - 232) * 10; Color(g, g, g) }
+}
+
+/** Turns text with ANSI color codes into styled text, keeping the colors the PC's program printed. */
+fun ansiString(text: String, base: Color, dark: Boolean = true): AnnotatedString = buildAnnotatedString {
+    var fg: Color? = null; var bold = false
+    val re = Regex("\u001B\\[([0-9;?]*)([A-Za-z])")
+    var last = 0
+    fun put(s: String) {
+        if (s.isEmpty()) return
+        // Keep program colors readable on the current theme (white on light / black on dark would vanish).
+        val shown = fg?.let { c -> val l = c.red * 0.299f + c.green * 0.587f + c.blue * 0.114f
+            if (!dark && l > 0.8f) Color(0xFF3B4048) else if (dark && l < 0.15f) Color(0xFFBFC6CE) else c }
+        val st = SpanStyle(color = shown ?: base, fontWeight = if (bold) FontWeight.Bold else null)
+        withStyle(st) { append(s) }
+    }
+    for (m in re.findAll(text)) {
+        put(text.substring(last, m.range.first)); last = m.range.last + 1
+        if (m.groupValues[2] != "m") continue
+        val p = m.groupValues[1].split(';').map { it.toIntOrNull() ?: 0 }.ifEmpty { listOf(0) }
+        var i = 0
+        while (i < p.size) {
+            val v = p[i]
+            when {
+                v == 0 -> { fg = null; bold = false }
+                v == 1 -> bold = true
+                v == 22 -> bold = false
+                v in 30..37 -> fg = ANSI16[v - 30]
+                v in 90..97 -> fg = ANSI16[v - 90 + 8]
+                v == 39 -> fg = null
+                v == 38 && p.getOrNull(i + 1) == 5 -> { fg = color256(p.getOrNull(i + 2) ?: 7); i += 2 }
+                v == 38 && p.getOrNull(i + 1) == 2 -> { fg = Color(p.getOrNull(i + 2) ?: 0, p.getOrNull(i + 3) ?: 0, p.getOrNull(i + 4) ?: 0); i += 4 }
+            }
+            i++
+        }
+    }
+    put(text.substring(last))
+}

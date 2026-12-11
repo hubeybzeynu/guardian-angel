@@ -298,21 +298,6 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
 
 private fun psQ(v: String, max: Int) = v.take(max).replace("'", "''")
 
-/** PowerShell command that shows an always-on-top message box (OK, or Yes/No) and prints RESULT:Yes / RESULT:No. */
-private fun msgBoxCommand(title: String, content: String, kind: String, question: Boolean, yesCommand: String): String {
-    val icon = when (kind) { "error" -> 0x10; "warning" -> 0x30; else -> 0x40 }
-    val flags = icon or (if (question) 4 else 0) or 0x10000 or 0x40000
-    val script = """
-Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class FLMsg { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int MessageBoxW(IntPtr h, string text, string caption, uint type); }'
-${'$'}r = [FLMsg]::MessageBoxW([IntPtr]::Zero, '${psQ(content, 2000)}', '${psQ(title, 120)}', $flags)
-${'$'}ans = if (${'$'}r -eq 6) { 'Yes' } elseif (${'$'}r -eq 7) { 'No' } else { 'OK' }
-${if (question && yesCommand.isNotBlank()) "if (${'$'}ans -eq 'Yes') { Invoke-Expression '${psQ(yesCommand.trim(), 4000)}' }" else ""}
-Write-Output ('RESULT:' + ${'$'}ans)
-"""
-    val b64 = android.util.Base64.encodeToString(script.toByteArray(Charsets.UTF_16LE), android.util.Base64.NO_WRAP)
-    return "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $b64"
-}
-
 @Composable
 private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<DeviceRow>) {
     if (target == null) { NeedDevice(); return }
@@ -320,7 +305,8 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("info") }
-    var question by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(AlertMode.OK) }
+    val question = mode != AlertMode.OK
     var yesCmd by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
     var answers by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -328,17 +314,18 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<
     val who = if (team.size > 1) "${team.size} PCs" else target.name
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!question, { question = false }, label = { Text("Alert (OK)") })
-            FilterChip(question, { question = true }, label = { Text("Question (Yes / No)") })
+            FilterChip(mode == AlertMode.OK, { mode = AlertMode.OK }, label = { Text("Alert") })
+            FilterChip(mode == AlertMode.YESNO, { mode = AlertMode.YESNO }, label = { Text("Yes / No") })
+            FilterChip(mode == AlertMode.TEXT, { mode = AlertMode.TEXT }, label = { Text("Typed answer") })
         }
         OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        OutlinedTextField(body, { body = it }, label = { Text(if (question) "Question" else "Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(body, { if (it.length <= 500) body = it }, label = { Text(if (question) "Question" else "Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("info" to "Info", "warning" to "Warning", "error" to "Error").forEach { (k, l) ->
                 FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
             }
         }
-        if (question) OutlinedTextField(yesCmd, { yesCmd = it }, label = { Text("If Yes, run this command (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        if (mode == AlertMode.YESNO) OutlinedTextField(yesCmd, { yesCmd = it }, label = { Text("If Yes, run this command (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
         Button(
             enabled = !busy && body.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
             onClick = {
@@ -350,22 +337,21 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<
                             note = "Waiting for the answer on $who…"
                             val out = mutableListOf<String>()
                             team.forEach { d ->
-                                val buf = StringBuilder()
-                                Api.exec(session, d.id, msgBoxCommand(t, body, kind, true, yesCmd)) { buf.append(it).append('\n') }
-                                val m = Regex("RESULT:(\\w+)").find(buf.toString())
-                                out.add("${d.name}: ${m?.groupValues?.get(1) ?: "no answer"}")
+                                val ans = try { Api.showOnPc(session, d.id, t, body, kind, mode, yesCmd) } catch (e: Exception) { "failed (${errText(e)})" }
+                                out.add("${d.name}: ${if (mode == AlertMode.TEXT && ans.isBlank()) "closed without typing" else ans}")
                             }
                             answers = out; note = null
                         } else {
+                            val done = mutableListOf<String>()
                             team.forEach { d ->
-                                try { Api.control(session, d.id, "alert", mapOf("title" to t, "content" to body, "kind" to kind)) }
+                                try { Api.showOnPc(session, d.id, t, body, kind, AlertMode.OK); done.add(d.name) }
                                 catch (e: Exception) {
-                                    // The background agent could not show it (other Windows session): show it the direct way.
+                                    // Fall back to the agent's own alert (older PCs may not run the direct way).
                                     if (e is ApiException && e.status == 503) throw e
-                                    Api.exec(session, d.id, msgBoxCommand(t, body, kind, false, "")) { }
+                                    Api.control(session, d.id, "alert", mapOf("title" to t, "content" to body, "kind" to kind)); done.add(d.name)
                                 }
                             }
-                            note = "Shown on $who"
+                            note = "Shown on ${done.joinToString()}"
                         }
                     } catch (e: Exception) { note = errText(e) }
                     busy = false

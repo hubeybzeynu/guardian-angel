@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.22). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.23). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -10287,13 +10287,40 @@ function getOsUser() {
 }
 
 // filelink-cli/src/agent/system.mjs
-function msgBoxScript(title, content, kind, yesNo) {
+function msgBoxScript(title, content, kind, yesNo, mode) {
   const q = (v, max) => String(v ?? "").slice(0, max).replace(/'/g, "''");
   const icon = { info: 64, warning: 48, error: 16, question: 32 }[String(kind)] ?? 64;
+  const T2 = q(title || "Message", 120);
+  const C = q(content, 2e3);
+  if (mode === "text") {
+    return `
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form; $f.Text = '${T2}'; $f.TopMost = $true; $f.StartPosition = 'CenterScreen'
+$f.ClientSize = New-Object Drawing.Size(420, 170); $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
+$l = New-Object Windows.Forms.Label; $l.Text = '${C}'; $l.SetBounds(12, 10, 396, 60)
+$t = New-Object Windows.Forms.TextBox; $t.SetBounds(12, 80, 396, 24)
+$ok = New-Object Windows.Forms.Button; $ok.Text = 'Send'; $ok.SetBounds(238, 124, 80, 30); $ok.DialogResult = 'OK'
+$no = New-Object Windows.Forms.Button; $no.Text = 'Cancel'; $no.SetBounds(328, 124, 80, 30); $no.DialogResult = 'Cancel'
+$f.Controls.AddRange(@($l, $t, $ok, $no)); $f.AcceptButton = $ok; $f.CancelButton = $no
+$f.Add_Shown({ $f.Activate(); $t.Focus() })
+$r = $f.ShowDialog()
+if ($r -eq 'OK') { Write-Output ('ANSWER:' + $t.Text) } else { Write-Output 'ANSWER:' }
+`;
+  }
   const flags = icon | (yesNo ? 4 : 0) | 65536 | 262144;
   return `
-Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class FLMsg { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int MessageBoxW(IntPtr h, string text, string caption, uint type); }'
-$r = [FLMsg]::MessageBoxW([IntPtr]::Zero, '${q(content, 2e3)}', '${q(title || "Message", 120)}', ${flags})
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class FLMsg { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int MessageBoxW(IntPtr h, string text, string caption, uint type); [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId(); [DllImport("wtsapi32.dll", CharSet=CharSet.Unicode)] public static extern bool WTSSendMessageW(IntPtr s, int sid, string t, int tl, string m, int ml, uint style, int timeout, out int resp, bool wait); }'
+$r = 0; $done = $false
+try {
+  $sid = [FLMsg]::WTSGetActiveConsoleSessionId()
+  $mine = (Get-Process -Id $PID).SessionId
+  if ($sid -ne 0xFFFFFFFF -and $sid -ne $mine) {
+    $t = '${T2}'; $m = '${C}'
+    $ok = [FLMsg]::WTSSendMessageW([IntPtr]::Zero, [int]$sid, $t, $t.Length * 2, $m, $m.Length * 2, ${flags}, 0, [ref]$r, $true)
+    if ($ok) { $done = $true }
+  }
+} catch {}
+if (-not $done) { $r = [FLMsg]::MessageBoxW([IntPtr]::Zero, '${C}', '${T2}', ${flags}) }
 Write-Output ('RESULT:' + $(if ($r -eq 6) { 'Yes' } elseif ($r -eq 7) { 'No' } else { 'OK' }))
 `;
 }
@@ -10774,7 +10801,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.22";
+  if (true) return "1.9.23";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -12022,7 +12049,31 @@ function runLocalCommand(command, callId = null, callCwd = null) {
       return;
     }
     const cwd = typeof callCwd === "string" && callCwd ? callCwd : process.cwd();
-    const child = spawn8(command, { shell: true, cwd, env: process.env });
+    const child = spawn8(command, {
+      shell: true,
+      cwd,
+      env: { ...process.env, FORCE_COLOR: "1", CLICOLOR_FORCE: "1", TERM: "xterm-256color", PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", NODE_DISABLE_COLORS: "" },
+      windowsHide: true
+    });
+    let pending = "";
+    let sending = false;
+    const flush = async () => {
+      if (sending) return;
+      sending = true;
+      while (pending && callId) {
+        const piece = pending.slice(0, 3800);
+        pending = pending.slice(3800);
+        try {
+          await api("rpcChunk", { callId, chunk: piece });
+        } catch {
+        }
+      }
+      sending = false;
+    };
+    const push = (text) => {
+      pending += text;
+      flush();
+    };
     const CAP = 200 * 1024;
     const kept = { stdout: "", stderr: "", truncated: false };
     const keep = (k, data) => {
@@ -12034,14 +12085,12 @@ function runLocalCommand(command, callId = null, callCwd = null) {
     child.stdout.on("data", (data) => {
       keep("stdout", data);
       process.stdout.write(data);
-      if (callId) api("rpcChunk", { callId, chunk: data.toString() }).catch(() => {
-      });
+      push(data.toString());
     });
     child.stderr.on("data", (data) => {
       keep("stderr", data);
       process.stderr.write(data);
-      if (callId) api("rpcChunk", { callId, chunk: data.toString() }).catch(() => {
-      });
+      push("\x1B[31m" + data.toString().replace(/\u001b\[0m/g, "\x1B[0m\x1B[31m") + "\x1B[0m");
     });
     child.on("error", (e) => {
       err(e.message);
@@ -12049,8 +12098,9 @@ function runLocalCommand(command, callId = null, callCwd = null) {
       });
       resolve();
     });
-    child.on("close", (code) => {
+    child.on("close", async (code) => {
       if (code !== 0) info(`exit code ${code}`);
+      for (let i = 0; i < 40 && (sending || pending); i++) await new Promise((r) => setTimeout(r, 100));
       if (callId)
         api("rpcRespond", { callId, result: { code: code ?? 0, done: true, stdout: kept.stdout, stderr: kept.stderr, truncated: kept.truncated } }).catch(() => {
         });

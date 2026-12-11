@@ -190,7 +190,7 @@ object Api {
             // A paused or broken site answers with a web page, not data: treat that as "not reachable".
             if (!trimmed.startsWith("{")) throw IOException("The service did not answer properly ($code)")
             val j = JSONObject(trimmed)
-            if (code >= 400 || j.has("error")) {
+            if (code >= 400 || (j.has("error") && !j.isNull("error"))) {
                 throw ApiException(j.optString("error", "Request failed ($code)"), code)
             }
             return j

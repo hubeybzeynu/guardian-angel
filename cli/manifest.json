@@ -1,24 +1,24 @@
 {
   "schema": 1,
   "name": "filelink-cli",
-  "version": "1.9.22",
+  "version": "1.9.23",
   "channel": "stable",
   "minNode": 18,
   "package": {
-    "url": "/cli/filelink-cli-1.9.22.tgz",
-    "size": 529780,
-    "sha256": "cd8885e5c05d802ed7de93af11044725223d77eb78c3be8a6cb6d343e978f878",
+    "url": "/cli/filelink-cli-1.9.23.tgz",
+    "size": 530861,
+    "sha256": "990f7d07fad1dd899c69fca699d98ba5a540166275c2bd9ab796621016ff06e4",
     "files": 67
   },
   "bundle": {
     "url": "/filelink.mjs",
-    "size": 1120007,
-    "sha256": "251fdf273552b21a96e082ea55a7545c23049223cca9a274e09f115d45c2d87c"
+    "size": 1122408,
+    "sha256": "71d57cc57b0d3237a5db48ecb81c6f229e903303210ded6157de5ef937862cf3"
   },
   "components": [
     {
       "name": "filelink-cli",
-      "version": "1.9.22",
+      "version": "1.9.23",
       "dependency": false
     }
   ],

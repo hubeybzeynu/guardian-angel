@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.luminance
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,12 +38,12 @@ internal fun errText(e: Throwable): String = if (e is ApiException) (e.message ?
 // ───────────────────────── API helpers ─────────────────────────
 
 /** Runs one command on a PC and streams its output lines to [onLine]. Returns the final status. */
-suspend fun Api.exec(s: RoomSession, target: String, command: String, onLine: (String) -> Unit): String {
+suspend fun Api.exec(s: RoomSession, target: String, command: String, timeoutMs: Long, onLine: (String) -> Unit): String {
     val start = call("rpcExec", mapOf("target" to target, "method" to "exec", "params" to mapOf("command" to command)), session = s)
     val id = start.getString("callId")
     var seen = 0
     var status = "pending"
-    val deadline = System.currentTimeMillis() + 120_000
+    val deadline = System.currentTimeMillis() + timeoutMs
     while ((status == "pending" || status == "running") && System.currentTimeMillis() < deadline) {
         delay(450)
         val st = call("rpcStatus", mapOf("callId" to id), session = s)
@@ -50,11 +51,24 @@ suspend fun Api.exec(s: RoomSession, target: String, command: String, onLine: (S
         val chunks = st.optJSONArray("chunks") ?: JSONArray()
         for (i in seen until chunks.length()) onLine(chunks.optString(i))
         seen = chunks.length()
-        val err = st.optString("error")
+        val err = if (st.isNull("error")) "" else st.optString("error")
         if (err.isNotBlank() && err != "null") onLine("error: $err")
+        if (status != "pending" && status != "running") {
+            // Chunks can be lost when many arrive at once: the final result always has the full text.
+            val r = st.optJSONObject("result")
+            if (r != null) {
+                val out = r.optString("stdout"); val er = r.optString("stderr")
+                if (chunks.length() == 0) {
+                    if (out.isNotEmpty()) onLine(out)
+                    if (er.isNotEmpty()) onLine("\u001B[31m$er\u001B[0m")
+                }
+            }
+        }
     }
     return status
 }
+
+suspend fun Api.exec(s: RoomSession, target: String, command: String, onLine: (String) -> Unit): String = exec(s, target, command, 120_000L, onLine)
 
 suspend fun Api.auditEvents(s: RoomSession): Pair<List<JSONObject>, String?> {
     val j = call("auditList", session = s)
@@ -111,6 +125,9 @@ fun TerminalSection(
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var shell by remember { mutableStateOf("cmd") }
+    var tcwd by remember { mutableStateOf("") }
+    var installFor by remember { mutableStateOf<String?>(null) }
+    var pendingLine by remember { mutableStateOf("") }
     var sendTo by remember { mutableStateOf<String?>(null) }
     val list = rememberLazyListState()
     val pcs = devices.filter { it.kind != "web" }
@@ -310,17 +327,27 @@ fun TerminalSection(
             }
             return
         }
-        val esc = cmd.replace("\"", "\\\"")
-        val full = if (!admin) cmd else when (shell) {
-            "powershell" -> "powershell -NoProfile -Command \"$esc\""
-            "node" -> "node -e \"$esc\""
-            "python" -> "python -c \"$esc\""
-            else -> cmd
-        }
+        val sh = if (admin) Shell.of(shell) else Shell.CMD
         busy = true
         scope.launch {
-            try { Api.exec(session, t.id, full) { l -> l.split("\n").forEach { lines.add(it.trimEnd()) } } }
-            catch (e: Exception) { lines.add("error: ${errText(e)}") }
+            try {
+                if (admin) lines.add("${t.name} ${sh.prompt} $cmd")
+                val out = Api.runShell(session, t.id, sh, cmd, tcwd) { l -> lines.add(l) }
+                out.cwd?.let { tcwd = it }
+                if (out.missing != null) { installFor = out.missing; pendingLine = cmd; lines.add("${if (out.missing == "python") "Python" else "Node.js"} is not installed on ${t.name}.") }
+            } catch (e: Exception) { lines.add("error: ${errText(e)}") }
+            busy = false
+        }
+    }
+    fun installRt() {
+        val w = installFor ?: return; val t = target ?: return
+        installFor = null; busy = true
+        scope.launch {
+            lines.add("\u001B[36mInstalling ${if (w == "python") "Python" else "Node.js"} on ${t.name} with PowerShell…\u001B[0m")
+            try {
+                val ok = Api.installRuntime(session, t.id, w) { lines.add(it) }
+                if (ok) { lines.add("\u001B[32mInstalled. Run your line again.\u001B[0m") } else lines.add("\u001B[31mCould not install it.\u001B[0m")
+            } catch (e: Exception) { lines.add("error: ${errText(e)}") }
             busy = false
         }
     }
@@ -365,10 +392,15 @@ fun TerminalSection(
         Surface(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             LazyColumn(state = list, contentPadding = PaddingValues(12.dp)) {
                 items(lines) { l ->
-                    Text(l, fontFamily = FontFamily.Monospace, fontSize = 12.sp,
-                        color = if (l.startsWith("error")) MaterialTheme.colorScheme.error else if (l.startsWith("[Success]") || l.startsWith("->")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                    Text(ansiString(l, if (l.startsWith("error")) MaterialTheme.colorScheme.error else if (l.startsWith("[Success]") || l.startsWith("->")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, dark),
+                        fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
             }
+        }
+        if (installFor != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { installRt() }) { Text("Install ${if (installFor == "python") "Python" else "Node.js"} with PowerShell") }
+            TextButton(onClick = { installFor = null }) { Text("Not now") }
         }
         if (checking != null) { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text(checking ?: "", style = MaterialTheme.typography.bodySmall) } }
         else if (busy) LoadingRow()

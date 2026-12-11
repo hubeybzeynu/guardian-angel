@@ -2,6 +2,8 @@ package com.filelink.app
 
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,34 +29,43 @@ fun RemoteAlertSheet(session: RoomSession, target: DeviceRow, onClose: () -> Uni
     var title by remember { mutableStateOf("FileLink") }
     var text by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("info") }
+    var mode by remember { mutableStateOf(AlertMode.OK) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var bad by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Send an alert to ${target.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("A message box appears on the PC screen, in front of everything, for whoever is using it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Alert or question for ${target.name}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("A box appears in front of everything on the screen someone is looking at. Questions wait for the answer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(mode == AlertMode.OK, { mode = AlertMode.OK }, label = { Text("Alert") })
+                FilterChip(mode == AlertMode.YESNO, { mode = AlertMode.YESNO }, label = { Text("Yes / No") })
+                FilterChip(mode == AlertMode.TEXT, { mode = AlertMode.TEXT }, label = { Text("Typed answer") })
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("info" to "Info", "warning" to "Warning", "error" to "Error").forEach { (k, l) ->
                     FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
                 }
             }
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Title") })
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, label = { Text("Message") })
-            result?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
+            OutlinedTextField(text, { if (it.length <= 500) text = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, label = { Text(if (mode == AlertMode.OK) "Message" else "Question") })
+            result?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
             Button(
                 enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
                 onClick = {
-                    busy = true; result = null
+                    busy = true; result = if (mode == AlertMode.OK) null else "Waiting for the answer on ${target.name}…"; bad = false
                     scope.launch {
-                        try { Api.control(session, target.id, "alert", mapOf("title" to title.ifBlank { "FileLink" }, "content" to text.trim(), "kind" to kind)); result = "Sent to ${target.name}"; bad = false; text = "" }
-                        catch (e: Exception) { result = errText(e); bad = true }
+                        try {
+                            val ans = Api.showOnPc(session, target.id, title.ifBlank { "FileLink" }, text.trim(), kind, mode)
+                            result = when (mode) { AlertMode.OK -> "Shown on ${target.name}"; AlertMode.YESNO -> "${target.name} answered: $ans"; AlertMode.TEXT -> if (ans.isBlank()) "${target.name} closed it without typing" else "${target.name} answered: $ans" }
+                            if (mode == AlertMode.OK) text = ""
+                        } catch (e: Exception) { result = errText(e); bad = true }
                         busy = false
                     }
                 },
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = androidx.compose.ui.graphics.Color.White)
-                else { Icon(Icons.Filled.NotificationsActive, null); Spacer(Modifier.width(8.dp)); Text("Send alert") }
+                else { Icon(Icons.Filled.NotificationsActive, null); Spacer(Modifier.width(8.dp)); Text(if (mode == AlertMode.OK) "Send alert" else "Ask") }
             }
         }
     }
