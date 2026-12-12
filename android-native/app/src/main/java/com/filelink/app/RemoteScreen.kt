@@ -135,7 +135,8 @@ fun RemoteFullScreen(
     onType: (String) -> Unit = {},
     pcName: String = "PC",
     onExec: suspend (String, (String) -> Unit) -> String = { _, _ -> "" },
-    onShell: suspend (Shell, String, String, (String) -> Unit) -> ShellOutcome = { _, _, _, _ -> ShellOutcome() },
+    onShell: suspend (Shell, String, String, (String) -> Unit, (String) -> Unit) -> ShellOutcome = { _, _, _, _, _ -> ShellOutcome() },
+    onLiveCmd: suspend (String, String?) -> Unit = { _, _ -> },
     onInstall: suspend (String, (String) -> Unit) -> Boolean = { _, _ -> false },
     onOpenLink: () -> Unit = {},
     onAlert: () -> Unit = {},
@@ -154,18 +155,32 @@ fun RemoteFullScreen(
     var shell by remember { mutableStateOf(Shell.CMD) }
     var installFor by remember { mutableStateOf<String?>(null) }   // "python" / "node" when the PC lacks it
     var pendingLine by remember { mutableStateOf("") }
+    var liveId by remember { mutableStateOf<String?>(null) }
+    var liveOn by remember { mutableStateOf(false) }
+    var termFg by remember { mutableStateOf<Color?>(null) }
+    var termBg by remember { mutableStateOf<Color?>(null) }
+    LaunchedEffect(liveId) { liveOn = false; if (liveId != null) { kotlinx.coroutines.delay(3500); liveOn = liveId != null } }
     fun runTerm(raw: String) {
-        val c = raw.trim(); if (c.isEmpty() || termBusy) return
+        val c = raw.trim(); if (c.isEmpty()) return
+        // Something is still running (a dev server, a prompt): typing goes to it, and ^C stops it.
+        val running = liveId
+        if (termBusy && running != null) {
+            termLines.add("\u001B[90m› $c\u001B[0m")
+            scope.launch { try { onLiveCmd(running, if (c.lowercase() in setOf("^c", "ctrl+c")) null else c) } catch (e: Exception) { termLines.add("error: " + (e.message ?: "failed")) } }
+            return
+        }
+        if (termBusy) return
+        if (shell == Shell.CMD) cmdColor(c)?.let { (bg, fg) -> termBg = bg; termFg = fg; return }
         termLines.add("${if (termCwd.isBlank()) pcName else termCwd} ${shell.prompt} $c")
         if (c.lowercase() == "clear" || c.lowercase() == "cls") { termLines.clear(); return }
         termBusy = true
         scope.launch {
             try {
-                val out = onShell(shell, c, termCwd) { l -> termLines.add(l) }
+                val out = onShell(shell, c, termCwd, { liveId = it }) { l -> termLines.add(l) }
                 out.cwd?.let { termCwd = it }
                 if (out.missing != null) { installFor = out.missing; pendingLine = c; termLines.add("${if (out.missing == "python") "Python" else "Node.js"} is not installed on $pcName.") }
             } catch (e: Exception) { termLines.add("\u001B[31merror: " + (if (e is ApiException) (e.message ?: "failed") else "no connection") + "\u001B[0m") }
-            termBusy = false
+            termBusy = false; liveId = null
         }
     }
     fun installRuntime() {
@@ -535,13 +550,14 @@ fun RemoteFullScreen(
                                     label = { Text(sh.label, fontSize = 12.sp) })
                             }
                         }
-                        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                        if (liveOn) LiveBanner(onStop = { val id = liveId; if (id != null) scope.launch { try { onLiveCmd(id, null) } catch (e: Exception) { termLines.add("error: " + (e.message ?: "failed")) } } })
+                        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(termBg ?: MaterialTheme.colorScheme.surfaceContainerHigh)) {
                             androidx.compose.foundation.lazy.LazyColumn(state = termList, contentPadding = PaddingValues(10.dp)) {
                                 items(termLines.size) { i ->
                                     val l = termLines[i]
                                     val prompt = Shell.values().any { l.contains(" ${it.prompt} ") }
                                     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-                                    Text(ansiString(l, if (prompt) MaterialTheme.colorScheme.primary else if (l.startsWith("error")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, dark),
+                                    Text(ansiString(l, if (prompt) MaterialTheme.colorScheme.primary else if (l.startsWith("error")) MaterialTheme.colorScheme.error else (termFg ?: MaterialTheme.colorScheme.onSurface), dark),
                                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontSize = 11.sp)
                                 }
                             }

@@ -1,6 +1,22 @@
 package com.filelink.app
 
 import android.util.Base64
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -16,6 +32,9 @@ enum class Shell(val id: String, val label: String, val prompt: String) {
     NODE("node", "Node.js", ">");
     companion object { fun of(id: String) = values().firstOrNull { it.id == id } ?: CMD }
 }
+
+/** A command may keep running for a long time (a dev server): follow it for up to an hour. */
+const val LIVE_MS = 3_600_000L
 
 class ShellOutcome(val missing: String? = null, val cwd: String? = null)
 
@@ -102,7 +121,7 @@ if(FLFind 'node'){ Write-Output '__FLINSTALLED__' } else { FLRed 'Node.js could 
 }
 
 /** Runs one terminal line. CMD and PowerShell keep their working folder between lines. */
-suspend fun Api.runShell(s: RoomSession, deviceId: String, shell: Shell, line: String, cwd: String, onLine: (String) -> Unit): ShellOutcome {
+suspend fun Api.runShell(s: RoomSession, deviceId: String, shell: Shell, line: String, cwd: String, onCall: (String) -> Unit = {}, onLine: (String) -> Unit): ShellOutcome {
     var missing: String? = null
     var newCwd: String? = null
     if (shell == Shell.CMD) {
@@ -110,7 +129,7 @@ suspend fun Api.runShell(s: RoomSession, deviceId: String, shell: Shell, line: S
         val isCd = low.startsWith("cd ") || low == "cd" || Regex("^[a-zA-Z]:$").matches(low)
         val pre = if (cwd.isBlank()) "" else "cd /d \"$cwd\" 2>nul && "
         val got = mutableListOf<String>()
-        exec(s, deviceId, if (isCd) "$pre$line && cd" else "$pre$line", 600_000L) { chunk ->
+        exec(s, deviceId, if (isCd) "$pre$line && cd" else "$pre$line", LIVE_MS, onCall) { chunk ->
             chunk.split("\n").forEach { raw -> val l = raw.trimEnd('\r', ' '); got.add(l); if (!isCd) onLine(l) }
         }
         if (isCd) {
@@ -119,7 +138,7 @@ suspend fun Api.runShell(s: RoomSession, deviceId: String, shell: Shell, line: S
         }
         return ShellOutcome(null, newCwd)
     }
-    exec(s, deviceId, shellCommand(shell, line, cwd), 600_000L) { chunk ->
+    exec(s, deviceId, shellCommand(shell, line, cwd), LIVE_MS, onCall) { chunk ->
         chunk.split("\n").forEach { raw ->
             val l = raw.trimEnd('\r', ' ')
             when {
@@ -248,3 +267,72 @@ fun ansiString(text: String, base: Color, dark: Boolean = true): AnnotatedString
     }
     put(text.substring(last))
 }
+
+
+// ───────────────────────── Live commands ─────────────────────────
+
+/** Types a line into a command that is still running on the PC (needs agent 1.9.24 or newer). */
+suspend fun Api.liveInput(s: RoomSession, deviceId: String, callId: String, text: String) {
+    exec(s, deviceId, "__FL_INPUT__$callId:${text.replace("\n", " ")}", 30_000L) { }
+}
+
+/** Stops the running command, like pressing Ctrl+C. */
+suspend fun Api.liveStop(s: RoomSession, deviceId: String, callId: String) {
+    exec(s, deviceId, "__FL_KILL__$callId", 30_000L) { }
+}
+
+/** Red bar shown while a command is still running: you can type to it, or stop it. */
+@Composable
+fun LiveBanner(onStop: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFD93025)).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("● LIVE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("Still running. Type to send input to it.", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Button(onClick = onStop, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFFD93025)), shape = RoundedCornerShape(10.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 0.dp), modifier = Modifier.padding(vertical = 2.dp)) { Text("Ctrl+C", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+// ───────────────────────── CMD "color" ─────────────────────────
+
+private val CMD_COLORS = listOf(0xFF000000, 0xFF3B78FF, 0xFF16C60C, 0xFF3A96DD, 0xFFE74856, 0xFF881798, 0xFFC19C00, 0xFFCCCCCC,
+    0xFF767676, 0xFF6EA8FF, 0xFF4EE04E, 0xFF61D6D6, 0xFFFF6B6B, 0xFFB4009E, 0xFFF9F1A5, 0xFFFFFFFF).map { Color(it) }
+
+/** The colors a CMD `color XY` command asks for (background X, text Y), or null when the line is not a color command. A bare `color` resets. */
+fun cmdColor(line: String): Pair<Color?, Color?>? {
+    val m = Regex("^color(?:\\s+([0-9a-fA-F]{1,2}))?$", RegexOption.IGNORE_CASE).find(line.trim()) ?: return null
+    val code = m.groupValues[1]
+    if (code.isEmpty()) return null to null
+    val fg = CMD_COLORS[code.last().digitToInt(16)]
+    val bg = if (code.length == 2) CMD_COLORS[code.first().digitToInt(16)] else null
+    return bg to fg
+}
+
+
+// ───────────────────────── Agent repair ─────────────────────────
+
+/**
+ * Replaces the FileLink agent file on the PC with the newest checked build, for agents whose own updater cannot finish
+ * (older agents tested the download under a name Node refuses to start). It downloads from the public mirror, checks the
+ * SHA-256, starts the new file once to make sure it works, and only then swaps it in. The agent is restarted afterwards.
+ */
+fun repairAgentCommand(): String = psCommand(d("""§ErrorActionPreference='Stop'
+try{
+§base='https://raw.githubusercontent.com/hubeybzeynu/guardian-angel/main/cli/'
+[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+§m=Invoke-RestMethod (§base+'manifest.json?t='+[guid]::NewGuid())
+§id=§PID;§entry=§null;§node=§null
+for(§i=0;§i -lt 10 -and -not §entry;§i++){
+  §p=Get-CimInstance Win32_Process -Filter "ProcessId=§id"; if(-not §p){break}
+  if(§p.Name -eq 'node.exe'){ §mm=[regex]::Match(§p.CommandLine,'([A-Za-z]:\\[^"]*?filelink[^"]*?\.mjs)'); if(§mm.Success){ §entry=§mm.Groups[1].Value; §node=§p.ExecutablePath; break } }
+  §id=§p.ParentProcessId }
+if(-not §entry){ throw 'Could not find the FileLink agent file on this PC' }
+§next=§entry+'.next.mjs'
+Invoke-WebRequest (§base+'filelink.mjs') -OutFile §next -UseBasicParsing
+if((Get-FileHash §next -Algorithm SHA256).Hash.ToLower() -ne §m.bundle.sha256){ Remove-Item §next -Force; throw 'The download did not match its checksum' }
+§v=& §node §next --version
+if(("§v") -notmatch [regex]::Escape(§m.version)){ Remove-Item §next -Force; throw 'The new version did not start' }
+Copy-Item §entry (§entry+'.bak') -Force
+Move-Item §next §entry -Force
+Write-Output ('__FLREPAIRED__'+§m.version)
+}catch{ Write-Output ('ERR: '+§_.Exception.Message) }"""))

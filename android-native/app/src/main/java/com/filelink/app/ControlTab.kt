@@ -237,7 +237,8 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         onExplorer = { remoteFiles = true },
         pcName = target.name,
         onExec = { cmd, line -> Api.exec(session, target.id, cmd, line) },
-        onShell = { sh, line, cwd, out -> Api.runShell(session, target.id, sh, line, cwd, out) },
+        onShell = { sh, line, cwd, onCall, out -> Api.runShell(session, target.id, sh, line, cwd, onCall, out) },
+        onLiveCmd = { id, text -> if (text == null) Api.liveStop(session, target.id, id) else Api.liveInput(session, target.id, id, text) },
         onInstall = { which, out -> Api.installRuntime(session, target.id, which, out) },
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {

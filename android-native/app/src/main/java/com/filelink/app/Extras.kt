@@ -38,14 +38,16 @@ internal fun errText(e: Throwable): String = if (e is ApiException) (e.message ?
 // ───────────────────────── API helpers ─────────────────────────
 
 /** Runs one command on a PC and streams its output lines to [onLine]. Returns the final status. */
-suspend fun Api.exec(s: RoomSession, target: String, command: String, timeoutMs: Long, onLine: (String) -> Unit): String {
+suspend fun Api.exec(s: RoomSession, target: String, command: String, timeoutMs: Long, onCall: ((String) -> Unit)? = null, onLine: (String) -> Unit): String {
     val start = call("rpcExec", mapOf("target" to target, "method" to "exec", "params" to mapOf("command" to command)), session = s)
     val id = start.getString("callId")
+    onCall?.invoke(id)
+    val began = System.currentTimeMillis()
     var seen = 0
     var status = "pending"
     val deadline = System.currentTimeMillis() + timeoutMs
     while ((status == "pending" || status == "running") && System.currentTimeMillis() < deadline) {
-        delay(450)
+        delay(if (System.currentTimeMillis() - began > 20_000) 1200L else 450L)
         val st = call("rpcStatus", mapOf("callId" to id), session = s)
         status = st.optString("status", "done")
         val chunks = st.optJSONArray("chunks") ?: JSONArray()
@@ -68,7 +70,7 @@ suspend fun Api.exec(s: RoomSession, target: String, command: String, timeoutMs:
     return status
 }
 
-suspend fun Api.exec(s: RoomSession, target: String, command: String, onLine: (String) -> Unit): String = exec(s, target, command, 120_000L, onLine)
+suspend fun Api.exec(s: RoomSession, target: String, command: String, onLine: (String) -> Unit): String = exec(s, target, command, 120_000L, null, onLine)
 
 suspend fun Api.auditEvents(s: RoomSession): Pair<List<JSONObject>, String?> {
     val j = call("auditList", session = s)
@@ -124,6 +126,12 @@ fun TerminalSection(
     val lines = remember { mutableStateListOf("FileLink terminal · room \"${session0.name}\". Type help for the commands.") }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var liveId by remember { mutableStateOf<String?>(null) }
+    var liveSince by remember { mutableStateOf(0L) }
+    var liveOn by remember { mutableStateOf(false) }
+    var termFg by remember { mutableStateOf<androidx.compose.ui.graphics.Color?>(null) }
+    var termBg by remember { mutableStateOf<androidx.compose.ui.graphics.Color?>(null) }
+    LaunchedEffect(liveId) { liveOn = false; if (liveId != null) { delay(3500); liveOn = liveId != null } }
     var shell by remember { mutableStateOf("cmd") }
     var tcwd by remember { mutableStateOf("") }
     var installFor by remember { mutableStateOf<String?>(null) }
@@ -195,7 +203,16 @@ fun TerminalSection(
     fun fileSize(n: Long) = fmtSize(n)
     fun run(cmd0: String) {
         val cmd = cmd0.trim()
-        if (cmd.isBlank() || busy) return
+        if (cmd.isBlank()) return
+        // A command is still running (a dev server, a prompt): what you type goes to it, not to a new command.
+        val running = liveId
+        if (busy && running != null && target != null) {
+            val t = target!!
+            lines.add("\u001B[90m› $cmd\u001B[0m")
+            scope.launch { try { if (cmd.lowercase() in setOf("^c", "ctrl+c")) Api.liveStop(session, t.id, running) else Api.liveInput(session, t.id, running, cmd) } catch (e: Exception) { lines.add("error: ${errText(e)}") } }
+            return
+        }
+        if (busy) return
         lines.add("${if (inRoom) "room:$cwd" else (target?.name ?: "pc") + ":" + rpath}${if (admin) "#" else ">"} $cmd")
         val low = cmd.lowercase()
         val word = low.substringBefore(' ')
@@ -328,15 +345,16 @@ fun TerminalSection(
             return
         }
         val sh = if (admin) Shell.of(shell) else Shell.CMD
+        if (sh == Shell.CMD) cmdColor(cmd)?.let { (bg, fg) -> termBg = bg; termFg = fg; return }
         busy = true
         scope.launch {
             try {
                 if (admin) lines.add("${t.name} ${sh.prompt} $cmd")
-                val out = Api.runShell(session, t.id, sh, cmd, tcwd) { l -> lines.add(l) }
+                val out = Api.runShell(session, t.id, sh, cmd, tcwd, onCall = { liveId = it; liveSince = System.currentTimeMillis() }) { l -> lines.add(l) }
                 out.cwd?.let { tcwd = it }
                 if (out.missing != null) { installFor = out.missing; pendingLine = cmd; lines.add("${if (out.missing == "python") "Python" else "Node.js"} is not installed on ${t.name}.") }
             } catch (e: Exception) { lines.add("error: ${errText(e)}") }
-            busy = false
+            busy = false; liveId = null
         }
     }
     fun installRt() {
@@ -389,11 +407,12 @@ fun TerminalSection(
                 AssistChip(onClick = { run(c) }, label = { Text(c) })
             }
         }
-        Surface(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        if (liveOn && target != null) LiveBanner(onStop = { val id = liveId; val t = target; if (id != null && t != null) scope.launch { try { Api.liveStop(session, t.id, id) } catch (e: Exception) { lines.add("error: ${errText(e)}") } } })
+        Surface(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(16.dp), color = termBg ?: MaterialTheme.colorScheme.surfaceContainerHigh) {
             LazyColumn(state = list, contentPadding = PaddingValues(12.dp)) {
                 items(lines) { l ->
                     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-                    Text(ansiString(l, if (l.startsWith("error")) MaterialTheme.colorScheme.error else if (l.startsWith("[Success]") || l.startsWith("->")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface, dark),
+                    Text(ansiString(l, if (l.startsWith("error")) MaterialTheme.colorScheme.error else if (l.startsWith("[Success]") || l.startsWith("->")) MaterialTheme.colorScheme.primary else (termFg ?: MaterialTheme.colorScheme.onSurface), dark),
                         fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 }
             }
@@ -407,7 +426,7 @@ fun TerminalSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text(if (inRoom) "room> help, ls, get, send, cd @<PC>" else "${target?.name}> command") }, shape = RoundedCornerShape(16.dp))
             Spacer(Modifier.width(8.dp))
-            FilledIconButton(onClick = { run(input.trim()); input = "" }, enabled = !busy && input.isNotBlank()) { Icon(Icons.Filled.PlayArrow, "Run") }
+            FilledIconButton(onClick = { run(input.trim()); input = "" }, enabled = input.isNotBlank() && (!busy || liveId != null)) { Icon(Icons.Filled.PlayArrow, "Run") }
         }
     }
 }
@@ -838,14 +857,27 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
     var upPct by remember { mutableStateOf(0f) }
     var upText by remember { mutableStateOf("") }
     var logLines by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    fun runUpdate(kind: String?) {
-        phase = "updating"; logLines = emptyList(); note = null
+    var canRepair by remember { mutableStateOf(false) }
+    fun runUpdate(kind: String?, repair: Boolean = false) {
+        phase = "updating"; logLines = emptyList(); note = null; canRepair = false
         scope.launch {
             val bad = mutableListOf<String>()
-            team.forEach { d -> try { Api.control(session, d.id, "updateAgent", if (kind != null) mapOf("clientKind" to kind) else emptyMap()) } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") } }
+            if (repair) {
+                // The PC's own updater cannot finish: swap the agent file by hand (checked first), then restart it.
+                upPct = 0.1f; upText = "Replacing the agent file on ${target.name}…"
+                team.forEach { d ->
+                    try {
+                        var out = ""
+                        Api.exec(session, d.id, repairAgentCommand(), 180_000L) { out += it + "\n" }
+                        val ver = Regex("__FLREPAIRED__([0-9.]+)").find(out)?.groupValues?.get(1)
+                        if (ver == null) bad.add("${d.name}: ${Regex("ERR: (.*)").find(out)?.groupValues?.get(1) ?: "the repair did not finish"}")
+                        else { logLines = logLines + ("ok" to "${d.name}: v$ver is in place, restarting…"); Api.control(session, d.id, "restartAgent") }
+                    } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") }
+                }
+            } else team.forEach { d -> try { Api.control(session, d.id, "updateAgent", if (kind != null) mapOf("clientKind" to kind) else emptyMap()) } catch (e: Exception) { bad.add("${d.name}: ${errText(e)}") } }
             if (bad.isNotEmpty()) { note = bad.joinToString("\n"); phase = null; return@launch }
             // Follow the update live: the PC reports each step (check, download, verify, install) and the app shows them as they happen.
-            val t0 = System.currentTimeMillis(); var wentOffline = false; var done = false
+            val t0 = System.currentTimeMillis(); var wentOffline = false; var done = false; var failed = false
             upPct = 0.03f; upText = "Update sent to ${target.name}…"
             while (System.currentTimeMillis() - t0 < 240_000 && !done) {
                 delay(1500)
@@ -853,7 +885,10 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                 if (st != null && st.optJSONArray("lines") != null) {
                     val arr = st.getJSONArray("lines")
                     logLines = (0 until arr.length()).map { i -> arr.getJSONObject(i).let { o -> o.optString("kind") to o.optString("text") } }
-                    if (st.optBoolean("active") || st.optString("phase") == "restart") { upPct = (st.optInt("pct") / 100f).coerceIn(0.03f, 0.99f); upText = st.optString("text").ifBlank { upText } }
+                    if (st.optString("phase") == "error" && !st.optBoolean("active")) {
+                        val why = st.optString("text").ifBlank { "The update did not finish" }
+                        upText = why; failed = true; done = true
+                    } else if (st.optBoolean("active") || st.optString("phase") == "restart") { upPct = (st.optInt("pct") / 100f).coerceIn(0.03f, 0.99f); upText = st.optString("text").ifBlank { upText } }
                 }
                 val fresh = runCatching { Api.devicesFrom(Api.devices(session)).firstOrNull { it.id == target.id } }.getOrNull()
                 val lt = latest
@@ -864,7 +899,8 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                     wentOffline -> { upPct = 0.98f; upText = "Starting the new version…" }
                 }
             }
-            note = if (done) "FileLink on ${target.name} is now v$latest." else "Still updating. It can take a few more minutes; check again soon."
+            if (failed) canRepair = true
+            note = if (failed) "Update failed: $upText" else if (done) "FileLink on ${target.name} is now v$latest." else "Still updating. It can take a few more minutes; check again soon."
             delay(2500); phase = null
         }
     }
@@ -961,6 +997,9 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
         }
         FilledTonalButton(onClick = { check() }, enabled = !busy && phase != "checking" && phase != "updating", modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Filled.SystemUpdate, null); Spacer(Modifier.width(12.dp)); Text("Check for updates", Modifier.weight(1f))
+        }
+        if (canRepair && phase == null) Button(onClick = { runUpdate(null, true) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+            Icon(Icons.Filled.Build, null); Spacer(Modifier.width(12.dp)); Text("Repair and update", Modifier.weight(1f))
         }
         FilledTonalButton(onClick = { send("restartAgent", "Restarting FileLink on ${target.name}") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
             Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(12.dp)); Text("Restart FileLink", Modifier.weight(1f))

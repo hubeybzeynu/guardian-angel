@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.24). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.25). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -10802,7 +10802,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.24";
+  if (true) return "1.9.25";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -10876,7 +10876,7 @@ async function checkForUpdate({ force = false } = {}) {
   updating = true;
   Object.assign(state, { active: true, phase: "check", pct: 0, text: "Checking for a new version\u2026", lines: [], from: cliVersion(), to: "" });
   const entry = process.argv[1];
-  const next = `${entry}.new`;
+  const next = `${entry}.next.mjs`;
   try {
     const origin = ctx.state.origin;
     step("check", 2, "Checking for a new version\u2026");
@@ -12026,8 +12026,31 @@ function handleRpc(call2) {
       throw new Error("Unsupported request");
   }
 }
+var liveChildren = /* @__PURE__ */ new Map();
+async function liveControl(call2, command) {
+  const m = /^__FL_(INPUT|KILL)__([0-9a-f-]{8,40})(?::([\s\S]*))?$/.exec(command);
+  const child = m ? liveChildren.get(m[2]) : null;
+  if (!m) return false;
+  try {
+    if (!child) throw new Error("That command is no longer running");
+    if (m[1] === "INPUT") {
+      child.stdin.write(`${m[3] ?? ""}
+`);
+    } else if (process.platform === "win32") {
+      spawn8("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    } else {
+      child.kill("SIGINT");
+    }
+    await api("rpcRespond", { callId: call2.id, result: { code: 0, done: true, stdout: "", stderr: "" } });
+  } catch (e) {
+    await api("rpcRespond", { callId: call2.id, error: e instanceof Error ? e.message : String(e) }).catch(() => {
+    });
+  }
+  return true;
+}
 async function runExecRpc(call2) {
   const command = call2.params?.command;
+  if (typeof command === "string" && command.startsWith("__FL_") && await liveControl(call2, command)) return;
   const callCwd = call2.params?.cwd || null;
   if (!command) {
     await api("rpcRespond", { callId: call2.id, error: "Missing command" }).catch(() => {
@@ -12056,6 +12079,7 @@ function runLocalCommand(command, callId = null, callCwd = null) {
       env: { ...process.env, FORCE_COLOR: "1", CLICOLOR_FORCE: "1", TERM: "xterm-256color", PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", NODE_DISABLE_COLORS: "" },
       windowsHide: true
     });
+    if (callId) liveChildren.set(callId, child);
     let pending = "";
     let sending = false;
     const flush = async () => {
@@ -12100,6 +12124,7 @@ function runLocalCommand(command, callId = null, callCwd = null) {
       resolve();
     });
     child.on("close", async (code) => {
+      if (callId) liveChildren.delete(callId);
       if (code !== 0) info(`exit code ${code}`);
       for (let i = 0; i < 40 && (sending || pending); i++) await new Promise((r) => setTimeout(r, 100));
       if (callId)
