@@ -133,6 +133,8 @@ fun RemoteFullScreen(
     onScroll: (Int, Int, Int) -> Unit,
     onKey: (String) -> Unit,
     onType: (String) -> Unit = {},
+    onCopyToPhone: () -> Unit = { onKey("ctrl+c") },
+    onPasteFromPhone: () -> Unit = { onKey("ctrl+v") },
     pcName: String = "PC",
     onExec: suspend (String, (String) -> Unit) -> String = { _, _ -> "" },
     onShell: suspend (Shell, String, String, (String) -> Unit, (String) -> Unit) -> ShellOutcome = { _, _, _, _, _ -> ShellOutcome() },
@@ -369,8 +371,8 @@ fun RemoteFullScreen(
                     add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true, short = "Up") { val a = px(cursor); onScroll(360, a.first, a.second) })
                     add(Tool(Icons.Filled.KeyboardArrowDown, "Scroll down", false, true, short = "Down") { val a = px(cursor); onScroll(-360, a.first, a.second) })
                     add(Tool(Icons.Filled.SelectAll, "Select all", false, false, short = "All") { onKey("ctrl+a") })
-                    add(Tool(Icons.Filled.ContentCopy, "Copy", false, false) { onKey("ctrl+c") })
-                    add(Tool(Icons.Filled.ContentPaste, "Paste", false, false) { onKey("ctrl+v") })
+                    add(Tool(Icons.Filled.ContentCopy, "Copy", false, false) { onCopyToPhone() })
+                    add(Tool(Icons.Filled.ContentPaste, "Paste", false, false) { onPasteFromPhone() })
                     add(Tool(Icons.Filled.KeyboardReturn, "Enter", false, false) { onKey("enter") })
                     add(Tool(Icons.Filled.Cancel, "Esc", false, false) { onKey("esc") })
                 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.26). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.27). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -10813,7 +10813,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.26";
+  if (true) return "1.9.27";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -11184,6 +11184,38 @@ function sessionProbe(run3 = runPs) {
     return null;
   }
 }
+function pasteText(text, enter, run3 = runPs) {
+  const b64 = Buffer.from(String(text ?? ""), "utf8").toString("base64");
+  const script = `
+Add-Type -AssemblyName System.Windows.Forms
+$t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))
+$old = $null; try { $old = Get-Clipboard -Raw -ErrorAction Stop } catch {}
+Set-Clipboard -Value $t
+Start-Sleep -Milliseconds 60
+[System.Windows.Forms.SendKeys]::SendWait('^v${enter ? "{ENTER}" : ""}')
+Start-Sleep -Milliseconds 250
+if ($null -ne $old -and $old -ne '') { Set-Clipboard -Value $old }
+Write-Output ('pasted:' + $t.Length)`;
+  const out = String(run3(script, 15e3)).trim();
+  if (!/pasted:\d+/.test(out)) throw new Error(`Paste gave no confirmation from Windows (${out || "empty answer"}).`);
+  return { chars: String(text ?? "").length };
+}
+function copySelection(all, run3 = runPs) {
+  const script = `
+Add-Type -AssemblyName System.Windows.Forms
+$old = $null; try { $old = Get-Clipboard -Raw -ErrorAction Stop } catch {}
+Set-Clipboard -Value ''
+${all ? "[System.Windows.Forms.SendKeys]::SendWait('^a'); Start-Sleep -Milliseconds 120" : ""}
+[System.Windows.Forms.SendKeys]::SendWait('^c')
+Start-Sleep -Milliseconds 250
+$got = ''; try { $got = Get-Clipboard -Raw -ErrorAction Stop } catch {}
+if ($null -ne $old -and $old -ne '') { Set-Clipboard -Value $old }
+if ($null -eq $got) { $got = '' }
+Write-Output ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($got)))`;
+  const out = String(run3(script, 15e3)).trim();
+  const text = Buffer.from(out.split(/\s+/).pop() || "", "base64").toString("utf8");
+  return { text: text.slice(0, 2e5), chars: text.length, truncated: text.length > 2e5 };
+}
 
 // filelink-cli/src/agent/control.mjs
 function handleControl(params) {
@@ -11262,6 +11294,11 @@ function handleControl(params) {
         if (!String(params?.text ?? "") && !params?.enter) throw new Error("Nothing to type: the text was empty.");
         const probe2 = probeInputTarget();
         assertInputAllowed(probe2);
+        const longText = String(params?.text ?? "");
+        if (params?.method !== "type" && (longText.length > 24 || /[\r\n]/.test(longText))) {
+          const r2 = pasteText(longText, params?.enter);
+          return { ok: true, typed: longText.length, how: "paste", target: describeTarget(probe2), verified: true, chars: r2.chars };
+        }
         const r = typeText(params?.text, params?.enter);
         return { ok: true, typed: String(params?.text ?? "").length, events: r.events, target: describeTarget(probe2), verified: true };
       }
@@ -11271,6 +11308,42 @@ function handleControl(params) {
       const ps3 = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys.replace(/'/g, "''")}')`;
       runPs(ps3, 5e3);
       return { ok: true, sent: keys, target: describeTarget(probe), verified: !!probe };
+    }
+    case "paste": {
+      const text = String(params?.text ?? "");
+      if (!text) throw new Error("Nothing to paste: the text was empty.");
+      const probe = probeInputTarget();
+      assertInputAllowed(probe);
+      const r = pasteText(text, params?.enter);
+      return { ok: true, pasted: r.chars, target: describeTarget(probe), verified: true };
+    }
+    case "copyText": {
+      const probe = probeInputTarget();
+      assertInputAllowed(probe);
+      return { ok: true, ...copySelection(params?.all === true), target: describeTarget(probe) };
+    }
+    case "batch": {
+      const steps = Array.isArray(params?.steps) ? params.steps.slice(0, 60) : [];
+      const allowed = /* @__PURE__ */ new Set(["cursorMove", "cursorClick", "cursorDrag", "cursorScroll", "keyboardType", "keyboardShortcut", "paste", "copyText", "focusApp", "wait"]);
+      const results = [];
+      for (let i = 0; i < steps.length; i++) {
+        const st2 = steps[i] || {};
+        const c2 = String(st2.command || "");
+        try {
+          if (!allowed.has(c2)) throw new Error(`"${c2}" cannot run inside a batch`);
+          if (c2 === "wait") {
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(Math.max(Number(st2.ms) || 0, 0), 3e3));
+            results.push({ i, command: c2, ok: true });
+          } else {
+            const r = handleControl(st2);
+            results.push({ i, command: c2, ok: true, ...c2 === "copyText" ? { text: r.text } : {} });
+          }
+        } catch (e) {
+          results.push({ i, command: c2, ok: false, error: e instanceof Error ? e.message : String(e) });
+          if (params?.continueOnError !== true) break;
+        }
+      }
+      return { ok: results.every((r) => r.ok), results, ran: results.length, of: steps.length };
     }
     case "focusApp": {
       const title = String(params?.title ?? "").trim();

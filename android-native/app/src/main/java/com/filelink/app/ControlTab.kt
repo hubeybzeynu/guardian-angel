@@ -70,6 +70,7 @@ private val MOVE_KEYS = listOf(
 @Composable
 fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMode: PanelMode = PanelMode.Cursor) {
     val scope = rememberCoroutineScope()
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
     var frame by remember { mutableStateOf<Bitmap?>(null) }
     var screen by remember { mutableStateOf(1920 to 1080) }
     var live by remember { mutableStateOf(false) }
@@ -231,6 +232,23 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         onScroll = { amount, x, y -> scrollBy(amount, x to y) },
         onKey = { key(it) },
         onType = { text -> act { Api.control(session, target.id, "keyboardType", mapOf("text" to text, "enter" to false)) } },
+        // Copy takes what is selected on the PC (all at once) onto the phone's clipboard; Paste puts the phone's clipboard into the PC in one go.
+        onCopyToPhone = {
+            act {
+                val got = Api.control(session, target.id, "copyText", emptyMap()).optJSONObject("result")?.optString("text").orEmpty()
+                val cm = appCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                if (got.isNotEmpty()) cm.setPrimaryClip(android.content.ClipData.newPlainText("FileLink", got))
+                android.widget.Toast.makeText(appCtx, if (got.isEmpty()) "Nothing was selected on ${target.name}" else "Copied ${got.length} characters to your phone", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        onPasteFromPhone = {
+            act {
+                val cm = appCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(appCtx)?.toString().orEmpty()
+                if (t.isEmpty()) android.widget.Toast.makeText(appCtx, "Your phone clipboard is empty", android.widget.Toast.LENGTH_SHORT).show()
+                else Api.control(session, target.id, "paste", mapOf("text" to t.take(20000), "enter" to false))
+            }
+        },
         onOpenLink = { openLinkSheet = true },
         onAlert = { remoteAlert = true },
         onSendFile = { remoteSend = true },
