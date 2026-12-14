@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.27). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.9.28). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -7285,9 +7285,9 @@ var ctx = {
   /** The upload in flight (if any), so Ctrl+C can cancel it instead of leaving a half-finished record. */
   activeUpload: null
 };
-function shellAllowed(now = Date.now()) {
+function shellAllowed(now2 = Date.now()) {
   if (!ctx.shellEnabled) return false;
-  if (ctx.controlUntil && now >= ctx.controlUntil) {
+  if (ctx.controlUntil && now2 >= ctx.controlUntil) {
     ctx.shellEnabled = false;
     ctx.controlUntil = 0;
     return false;
@@ -7518,7 +7518,7 @@ function linkRestored() {
   ok(`reconnected after ${secs(Date.now() - linkState.since)}`);
   return true;
 }
-async function waitForServer(deadline) {
+async function waitForServer(deadline2) {
   for (let attempt = 0; ; attempt++) {
     await sleep(reconnectDelay(attempt));
     try {
@@ -7526,11 +7526,11 @@ async function waitForServer(deadline) {
       if (![502, 503, 504].includes(r.status)) return true;
     } catch {
     }
-    if (Date.now() >= deadline) return false;
+    if (Date.now() >= deadline2) return false;
   }
 }
 async function withRetry(fn2, tries = 5) {
-  const deadline = Date.now() + TRANSFER_WAIT_MS;
+  const deadline2 = Date.now() + TRANSFER_WAIT_MS;
   let waited = false;
   for (; ; ) {
     let last;
@@ -7545,12 +7545,12 @@ async function withRetry(fn2, tries = 5) {
         await sleep(Math.min(8e3, RETRY_BASE_MS * 2 ** i));
       }
     }
-    if (!isOffline(last) || Date.now() >= deadline) throw last;
+    if (!isOffline(last) || Date.now() >= deadline2) throw last;
     if (!waited) {
       waited = true;
       info(`connection lost \u2014 waiting for FileLink, retrying every ${secs(RECONNECT_MS)}`);
     }
-    if (!await waitForServer(deadline)) throw last;
+    if (!await waitForServer(deadline2)) throw last;
   }
 }
 
@@ -9439,7 +9439,7 @@ function randomSerial() {
   return b;
 }
 var fingerprintOf = (der) => crypto8.createHash("sha256").update(der).digest("hex");
-function generateSelfSignedCert({ commonName = "FileLink Local Room", days = 1, now = /* @__PURE__ */ new Date(), serial = null } = {}) {
+function generateSelfSignedCert({ commonName = "FileLink Local Room", days = 1, now: now2 = /* @__PURE__ */ new Date(), serial = null } = {}) {
   const { publicKey, privateKey } = crypto8.generateKeyPairSync("ec", { namedCurve: "P-256" });
   const name = seq(set(seq(oid("2.5.4.3"), utf8(commonName))));
   const tbs = seq(
@@ -9448,7 +9448,7 @@ function generateSelfSignedCert({ commonName = "FileLink Local Room", days = 1, 
     int(serial ?? randomSerial()),
     seq(OID_ECDSA_SHA256),
     name,
-    seq(utc(new Date(now.getTime() - 5 * 6e4)), utc(new Date(now.getTime() + days * 864e5))),
+    seq(utc(new Date(now2.getTime() - 5 * 6e4)), utc(new Date(now2.getTime() + days * 864e5))),
     name,
     publicKey.export({ type: "spki", format: "der" })
   );
@@ -9541,7 +9541,7 @@ async function startLocalHost({
   maxFileBytes = 64 * 1024 ** 3,
   maxConnections = 64,
   onApprove,
-  now = () => Date.now(),
+  now: now2 = () => Date.now(),
   onEvent = () => {
   }
 }) {
@@ -9550,20 +9550,20 @@ async function startLocalHost({
   const root = await fs11.promises.realpath(dir);
   const tls2 = generateSelfSignedCert({ commonName: "FileLink Local Room" });
   let creds = newPairingCredentials();
-  const expiresAt = now() + ttlMs;
+  const expiresAt = now2() + ttlMs;
   let failuresTotal = 0, stopped = false, approving = false;
   const failuresByIp = /* @__PURE__ */ new Map();
   const pending = /* @__PURE__ */ new Map();
   const sessions = /* @__PURE__ */ new Map();
-  const pairingOpen = (ip2) => !stopped && now() < expiresAt && failuresTotal < maxFailuresTotal && (failuresByIp.get(ip2) ?? 0) < maxFailuresPerIp;
+  const pairingOpen = (ip2) => !stopped && now2() < expiresAt && failuresTotal < maxFailuresTotal && (failuresByIp.get(ip2) ?? 0) < maxFailuresPerIp;
   const pendingFor = (ip2) => [...pending.values()].filter((p) => p.ip === ip2).length;
   const purge = () => {
-    for (const [k, p] of pending) if (now() - p.at > pendingTtlMs) pending.delete(k);
+    for (const [k, p] of pending) if (now2() - p.at > pendingTtlMs) pending.delete(k);
   };
   const sessionOf = (req) => {
     const m = /^Bearer (\S{20,100})$/.exec(String(req.headers.authorization ?? ""));
     if (!m) return null;
-    for (const [tok, s] of sessions) if (tokenEq(tok, m[1])) return now() - s.created > sessionTtlMs ? (sessions.delete(tok), null) : s;
+    for (const [tok, s] of sessions) if (tokenEq(tok, m[1])) return now2() - s.created > sessionTtlMs ? (sessions.delete(tok), null) : s;
     return null;
   };
   const server = https.createServer({ cert: tls2.certPem, key: tls2.keyPem, minVersion: "TLSv1.2", honorCipherOrder: true }, async (req, res) => {
@@ -9580,7 +9580,7 @@ async function startLocalHost({
         const clientNonce = fromB64u(b.clientNonce);
         if (clientNonce.length < 8 || clientNonce.length > 64) return send(res, 400, { error: "bad request" });
         const hostNonce = crypto10.randomBytes(16), sid = crypto10.randomBytes(12).toString("hex");
-        pending.set(sid, { hostNonce, clientNonce, clientName: String(b.clientName ?? "device").replace(/[\u0000-\u001f]/g, "").slice(0, 60) || "device", kind: b.kind === "qr" ? "qr" : "code", ip: ip2, at: now() });
+        pending.set(sid, { hostNonce, clientNonce, clientName: String(b.clientName ?? "device").replace(/[\u0000-\u001f]/g, "").slice(0, 60) || "device", kind: b.kind === "qr" ? "qr" : "code", ip: ip2, at: now2() });
         return send(res, 200, { sid, hostNonce: b64u(hostNonce), hostName: name });
       }
       if (req.method === "POST" && p === "/v1/proof") {
@@ -9588,7 +9588,7 @@ async function startLocalHost({
         const b = await readJson2(req);
         const pend = pending.get(String(b.sid));
         pending.delete(String(b.sid));
-        if (!pend || pend.ip !== ip2 || now() - pend.at > pendingTtlMs) return send(res, 404, { error: "Unknown pairing" });
+        if (!pend || pend.ip !== ip2 || now2() - pend.at > pendingTtlMs) return send(res, 404, { error: "Unknown pairing" });
         const tr2 = transcript({ fingerprint: tls2.fingerprint, hostNonce: pend.hostNonce, clientNonce: pend.clientNonce, clientName: pend.clientName });
         const key = await pairingKey(pend.kind, pend.kind === "qr" ? creds.secret : creds.code, tr2);
         let good = false;
@@ -9621,7 +9621,7 @@ async function startLocalHost({
           return send(res, 403, { error: "Host did not approve this device" });
         }
         const token2 = newToken();
-        sessions.set(token2, { clientName: pend.clientName, created: now(), uploads: /* @__PURE__ */ new Map(), used: /* @__PURE__ */ new Set() });
+        sessions.set(token2, { clientName: pend.clientName, created: now2(), uploads: /* @__PURE__ */ new Map(), used: /* @__PURE__ */ new Set() });
         onEvent({ type: "paired", clientName: pend.clientName });
         return send(res, 200, { token: token2, hostProof: b64u(proof(key, "host", tr2)), sas: code });
       }
@@ -10602,9 +10602,9 @@ function getTasklist() {
 }
 function notifyOnScreen(title, message) {
   if (process.platform !== "win32") return;
-  const now = Date.now();
-  if (now - ctx.lastNotifyAt < 8e3) return;
-  ctx.lastNotifyAt = now;
+  const now2 = Date.now();
+  if (now2 - ctx.lastNotifyAt < 8e3) return;
+  ctx.lastNotifyAt = now2;
   const q = (v) => String(v).replace(/'/g, "''");
   const script = `
 Add-Type -AssemblyName System.Windows.Forms
@@ -10792,8 +10792,8 @@ function recordStop() {
     child.stdin.write("q");
   } catch {
   }
-  const deadline = Date.now() + 5e3;
-  while (ctx.activeRecording && Date.now() < deadline) {
+  const deadline2 = Date.now() + 5e3;
+  while (ctx.activeRecording && Date.now() < deadline2) {
     try {
       process.kill(child.pid, 0);
     } catch {
@@ -10813,7 +10813,7 @@ function recordStop() {
 // filelink-cli/src/config/version.mjs
 import fs17 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.27";
+  if (true) return "1.9.28";
   try {
     return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
@@ -10929,9 +10929,9 @@ async function checkForUpdate({ force = false } = {}) {
     for await (const chunk of res.body) {
       chunks.push(chunk);
       got += chunk.length;
-      const now = Date.now();
-      if (now - lastPrint > 700) {
-        lastPrint = now;
+      const now2 = Date.now();
+      if (now2 - lastPrint > 700) {
+        lastPrint = now2;
         const frac = total ? got / total : 0;
         step("download", 10 + frac * 60, `Downloading v${m.version}  ${humanSize(got)}${total ? " / " + humanSize(total) : ""}`);
       }
@@ -11189,6 +11189,8 @@ function pasteText(text, enter, run3 = runPs) {
   const script = `
 Add-Type -AssemblyName System.Windows.Forms
 $t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))
+# Windows editors expect CRLF line ends; bare LF made some of them drop the last character of each line.
+$t = [regex]::Replace($t, '\\r?\\n', [Environment]::NewLine)
 $old = $null; try { $old = Get-Clipboard -Raw -ErrorAction Stop } catch {}
 Set-Clipboard -Value $t
 Start-Sleep -Milliseconds 60
@@ -11551,68 +11553,76 @@ function localList(rel) {
 function localTree(rel, limit = 4e3) {
   const out = [];
   let truncated = false;
-  const walk = (relDir, depth) => {
-    if (out.length >= limit || depth > 14) {
-      if (out.length >= limit) truncated = true;
-      return;
-    }
-    let entries = [];
-    try {
-      entries = fs20.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      if (!e.isDirectory()) continue;
-      if (e.name.startsWith(".")) continue;
-      if (out.length >= limit) {
-        truncated = true;
-        return;
-      }
-      const childRel = (relDir === "/" ? "" : relDir) + "/" + e.name;
-      out.push({ path: childRel, dir: true });
-      walk(childRel, depth + 1);
-    }
-  };
-  walk(rel || "/", 0);
-  return { entries: out, truncated };
-}
-function localSearch(rel, query, limit = 80, budgetMs = 2e4, now = Date.now) {
-  const q = String(query || "").toLowerCase();
-  const wild = /[*?]/.test(q) ? new RegExp("^" + q.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i") : null;
-  const matches = (name) => wild ? wild.test(name) : name.toLowerCase().includes(q);
-  const out = [];
-  const deadline = now() + budgetMs;
-  let scanned = 0;
-  let timedOut = false;
-  const walk = (relDir, depth) => {
-    if (out.length >= limit || depth > 6 || timedOut) return;
+  const SKIP2 = /* @__PURE__ */ new Set(["node_modules", "$recycle.bin", "winsxs", "system volume information"]);
+  let depthCut = false;
+  const queue = [[rel || "/", 0]];
+  while (queue.length && out.length < limit && !timedOut) {
+    const [relDir, depth] = queue.shift();
     if (now() > deadline) {
       timedOut = true;
-      return;
+      break;
     }
     scanned++;
     let entries = [];
     try {
       entries = fs20.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
     } catch {
-      return;
+      continue;
     }
     for (const e of entries) {
-      if (out.length >= limit) return;
+      if (out.length >= limit) break;
       if (e.name.startsWith(".")) continue;
       const childRel = (relDir === "/" ? "" : relDir) + "/" + e.name;
       if (matches(e.name)) out.push({ path: childRel, dir: e.isDirectory() });
-      if (e.isDirectory()) walk(childRel, depth + 1);
+      if (e.isDirectory() && !SKIP2.has(e.name.toLowerCase())) {
+        if (depth >= 8) depthCut = true;
+        else queue.push([childRel, depth + 1]);
+      }
     }
-  };
-  walk(rel || "/", 0);
-  const partial = timedOut || out.length >= limit;
+  }
+  return { entries: out, truncated };
+}
+function localSearch(rel, query, limit = 80, budgetMs = 2e4, now2 = Date.now) {
+  const q = String(query || "").toLowerCase();
+  const wild = /[*?]/.test(q) ? new RegExp("^" + q.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i") : null;
+  const matches2 = (name) => wild ? wild.test(name) : name.toLowerCase().includes(q);
+  const out = [];
+  const deadline2 = now2() + budgetMs;
+  let scanned2 = 0;
+  let timedOut2 = false;
+  const SKIP2 = /* @__PURE__ */ new Set(["node_modules", "$recycle.bin", "winsxs", "system volume information"]);
+  let depthCut = false;
+  const queue = [[rel || "/", 0]];
+  while (queue.length && out.length < limit && !timedOut2) {
+    const [relDir, depth] = queue.shift();
+    if (now2() > deadline2) {
+      timedOut2 = true;
+      break;
+    }
+    scanned2++;
+    let entries = [];
+    try {
+      entries = fs20.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      if (out.length >= limit) break;
+      if (e.name.startsWith(".")) continue;
+      const childRel = (relDir === "/" ? "" : relDir) + "/" + e.name;
+      if (matches2(e.name)) out.push({ path: childRel, dir: e.isDirectory() });
+      if (e.isDirectory() && !SKIP2.has(e.name.toLowerCase())) {
+        if (depth >= 8) depthCut = true;
+        else queue.push([childRel, depth + 1]);
+      }
+    }
+  }
+  const partial = timedOut2 || out.length >= limit || depthCut;
   return {
     matches: out,
-    scannedFolders: scanned,
+    scannedFolders: scanned2,
     partial,
-    note: timedOut ? `Stopped after ${Math.round(budgetMs / 1e3)}s having looked in ${scanned} folders. Search a narrower folder, or run the search as a background task with start_background_task.` : out.length >= limit ? `Showing the first ${limit} matches; narrow the query for more.` : void 0
+    note: timedOut2 ? `Stopped after ${Math.round(budgetMs / 1e3)}s having looked in ${scanned2} folders. Search a narrower folder, or run the search as a background task with start_background_task.` : out.length >= limit ? `Showing the first ${limit} matches; narrow the query for more.` : void 0
   };
 }
 function localRead({ path: rel, offset = 0, length = 262144 }) {
