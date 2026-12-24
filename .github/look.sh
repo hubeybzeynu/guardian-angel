@@ -1,22 +1,30 @@
 mkdir -p look; rm -f look/*
 adb install -r android/FileLink.apk
 shot() { adb exec-out screencap -p > "look/$1.png"; }
-# Taps the centre of the element whose text is $1.
-tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml /tmp/u.xml >/dev/null; python3 - "$1" <<'P'
+# Taps the centre of the n-th element (from 0) whose text or description starts with $1.
+tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml /tmp/u.xml >/dev/null; python3 - "$1" "${2:-0}" <<'P'
 import re,sys,subprocess
-m=re.search(r'text="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%re.escape(sys.argv[1]),open('/tmp/u.xml').read())
-print(sys.argv[1],bool(m))
-if m:
-  a,b,c,d=map(int,m.groups());subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
+t=open('/tmp/u.xml').read(); w=re.escape(sys.argv[1]); n=int(sys.argv[2])
+m=re.findall(r'<node[^>]*?(?:text|content-desc)="%s[^"]*"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%w,t)
+print(sys.argv[1],len(m))
+if len(m)>n:
+  a,b,c,d=map(int,m[n]);subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
 P
 }
-P=$(aapt2 dump badging android/FileLink.apk 2>/dev/null | grep -oP "package: name='\K[^']+" || true); P=${P:-com.filelink.app}
-adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 2; shot 0-splash; sleep 5; shot 1-intro
-W=$(adb shell wm size | grep -oP '\d+x\d+' | tail -1); X=$((${W%x*}*65/100)); 
-for n in 2 3 4 5 6; do tap Next; sleep 3; shot $n-intro; done
-tap "Start using FileLink"; sleep 3; adb shell dumpsys window | grep mCurrentFocus
-for i in 1 2 3 4 5 6; do adb shell input keyevent 4; sleep 1; adb shell dumpsys window | grep -q "$P/" && break; done
-adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6; shot 7-login
-tap "No account yet? Create one"; sleep 2; shot 8-signup
-adb shell input swipe 500 1700 500 500; sleep 1; shot 9-legal; tap "Refund Policy"; sleep 2; shot 10-refunds
-adb logcat -d | grep -E "FATAL|AndroidRuntime" | head -40 > look/crash.txt || true
+up() { adb shell input swipe 500 1800 500 500 300; sleep 2; }
+P=com.filelink.app
+adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 9; shot 01-intro
+tap Skip; sleep 5; adb shell dumpsys window | grep mCurrentFocus
+for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocus | grep -q "$P/" && break; adb shell input keyevent 4; sleep 1; done
+adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6; shot 02-login
+tap "Try the demo"; sleep 12; shot 03-rooms
+tap "Computer Lab"; sleep 7; shot 04-files
+tap "LAB-PC-04"; sleep 6; shot 05-pc-files
+tap "Menu"; sleep 2; tap "Open menu"; sleep 2; shot 06-menu
+tap "Devices"; sleep 4; shot 07-devices
+tap "LAB-PC-04"; sleep 9; shot 08-pc-page; up; shot 09-pc-page
+tap "Last 7 days"; sleep 4; shot 10-week; up; up; shot 11-pc-page; up; shot 12-recordings
+tap "Play"; sleep 5; shot 13-playing
+adb shell input keyevent 4; sleep 2; shot 14-back
+cp /tmp/u.xml look/last.xml
+adb logcat -d | grep -E "FATAL|AndroidRuntime: |FileLink|chromium" | tail -80 > look/crash.txt || true
