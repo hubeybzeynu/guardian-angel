@@ -656,9 +656,9 @@ fun RoomScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 private val HAS_PICTURE = Regex("\\.(png|jpe?g|jfif|gif|webp|bmp|heic|avif|tiff?|ico|mp4|mov|mkv|avi|webm|m4v|wmv|3gp|mp3|m4a|flac|exe|msi|lnk|url|pdf|docx?|xlsx?|pptx?|psd|apk)$", RegexOption.IGNORE_CASE)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?) {
     val scope = rememberCoroutineScope()
