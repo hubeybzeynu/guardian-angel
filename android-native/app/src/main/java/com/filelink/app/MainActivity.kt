@@ -88,6 +88,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val store = Store(applicationContext)
         Api.store = store
+        // The demo ends with the app: next time it starts at the sign-in screen again.
+        if (!Demo.active && store.cacheGet("demo") != null) { store.clearBg(); store.setUser(null); store.cachePut("introSeen", "1") }
         Notifier.ensureChannel(this)
         Notifier.schedule(this)
         // Someone new sees what the app does before Android asks for permissions.
@@ -148,7 +150,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
                 askLogout = false; loggingOut = true
                 scope.launch {
                     kotlinx.coroutines.delay(700)
-                    leave(session); store.clearBg(); store.setUser(null); session = null; user = null
+                    leave(session); store.clearBg(); store.setUser(null); session = null; user = null; Demo.stop()
                     loggingOut = false
                 }
             }) { Text("Log out") }
@@ -171,8 +173,17 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
         if (s != null) store.saveBg(s)
         while (true) { runCatching { Notifier.check(appCtx, store) }; kotlinx.coroutines.delay(20_000) }
     }
-    when {
-        u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); user = nu })
+    Column(Modifier.fillMaxSize()) {
+    if (Demo.active && u != null) {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Demo. The PCs are not real.", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { MainActivity.live = null; store.clearBg(); store.setUser(null); session = null; user = null; Demo.stop() }) { Text("Leave demo") }
+            }
+        }
+    }
+    Box(if (Demo.active && u != null) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) { when {
+        u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); if (Demo.active) store.cachePut("demo", "1"); user = nu })
         s == null -> RoomsScreen(
             user = u, store = store,
             onEnter = { session = it; MainActivity.live = it; store.saveBg(it) },
@@ -183,6 +194,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
         else -> {
             RoomScreen(session = s, user = u, store = store, onTheme = onTheme, onUser = { nu -> store.setUser(nu); user = nu }, onExit = { leave(s); session = null }, onLogout = { askLogout = true })
         }
+    } }
     }
 }
 

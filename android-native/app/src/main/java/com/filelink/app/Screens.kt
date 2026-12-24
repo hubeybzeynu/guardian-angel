@@ -151,6 +151,16 @@ fun LoginScreen(onDone: (User) -> Unit) {
         TextButton(onClick = { creating = !creating; error = null }) {
             Text(if (creating) "I already have an account" else "No account yet? Create one")
         }
+        if (!creating) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            OutlinedButton(enabled = !busy && !joined, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp), onClick = {
+                busy = true; error = null
+                scope.launch {
+                    try { finish(Demo.start(ctx)) } catch (e: Exception) { error = "The demo could not start. Update Android System WebView and try again." }
+                    busy = false
+                }
+            }) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Try the demo") }
+        }
         if (!creating) TextButton(onClick = { forgot = true; rErr = null; rCode = ""; rPass = "" }) { Text("Forgot password?") }
         LegalRow { legal = it }
         }

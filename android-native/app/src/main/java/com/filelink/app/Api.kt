@@ -105,6 +105,7 @@ class Store(ctx: Context) {
 
     /** Sessions kept for the background watcher (they survive leaving a room). */
     fun saveBg(s: RoomSession) {
+        if (Demo.active) return // the background check looks at real rooms only
         val j = JSONObject().put("code", s.code).put("name", s.name).put("deviceId", s.deviceId)
             .put("deviceToken", s.deviceToken).put("deviceName", s.deviceName)
         p.edit().putString("bg:${s.code}", j.toString()).apply()
@@ -170,7 +171,7 @@ class Store(ctx: Context) {
 /** Talks to the FileLink service. Tries the main site, then the backup one, when the first does not answer properly. */
 object Api {
     // Lovable only: the Vercel site is a different backend (and is paused), so failing over to it breaks sign-in.
-    val sites = listOf("https://filelinkpro1.lovable.app")
+    val sites get() = listOf(Demo.site ?: "https://filelinkpro1.lovable.app")
     var store: Store? = null
 
     private fun post(base: String, body: JSONObject, readTimeoutMs: Int): JSONObject {
@@ -359,7 +360,7 @@ object Api {
     }
 
     suspend fun downloadUrl(s: RoomSession, id: String, user: User?): String =
-        call("download", mapOf("transferId" to id), session = s, user = user).getString("url")
+        call("download", mapOf("transferId" to id), session = s, user = user).getString("url").replace(" ", "%20")
 
     // ---- control ----
 
