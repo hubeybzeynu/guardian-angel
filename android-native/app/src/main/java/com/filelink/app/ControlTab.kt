@@ -115,17 +115,39 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         }
     }
 
-    // Live view: one picture after another, never two at once.
+    // Live view: five requests are on the way at once and each brings a frame, so the picture stays smooth on a slow connection.
+    // A PC with an older agent gets one picture after another, as before.
     LaunchedEffect(live, target?.id) {
-        if (!live) frame = null
-        while (live && target != null) {
-            try {
-                grab(); note = null
-            } catch (e: Exception) {
-                fail(e)
-                delay(2500)
+        if (!live) { frame = null; return@LaunchedEffect }
+        val t = target ?: return@LaunchedEffect
+        var last = 0; var old = false; var bad = 0
+        kotlinx.coroutines.coroutineScope {
+            repeat(5) { n ->
+                launch {
+                    delay(n * 110L)
+                    while (true) {
+                        if (old) {
+                            if (n > 0) return@launch
+                            try { grab(); note = null } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { fail(e); delay(2500) }
+                            delay(300); continue
+                        }
+                        try {
+                            val f = Api.liveFrame(session, t.id)
+                            bad = 0
+                            if (f.seq < last && last - f.seq < 60) continue
+                            last = f.seq
+                            if (f.width > 0) screen = f.width to f.height
+                            val img = f.image ?: continue
+                            val bmp = withContext(Dispatchers.Default) { val b = Base64.decode(img, Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size) }
+                            if (bmp != null && f.seq >= last) { frame = bmp; note = null }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                            val m = e.message ?: ""
+                            if (m.contains("nsupported") || m.contains("Unknown request")) old = true
+                            else { if (++bad > 6) fail(e); delay(700) }
+                        }
+                    }
+                }
             }
-            delay(900)
         }
     }
 

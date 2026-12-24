@@ -385,6 +385,16 @@ object Api {
     /** Live picture quality: 0 = Fast (small), 1 = Balanced, 2 = Sharp. Older agents ignore it. */
     @Volatile var liveQuality = 1
 
+    /** One frame of the live view. `image` is null when nothing changed on the screen since the last frame. */
+    class LiveFrame(val seq: Int, val width: Int, val height: Int, val px: Int, val py: Int, val image: String?)
+
+    suspend fun liveFrame(s: RoomSession, target: String): LiveFrame {
+        val (scale, q, fps) = when (liveQuality) { 0 -> Triple(0.45, 50, 12); 2 -> Triple(1.0, 80, 6); else -> Triple(0.62, 62, 10) }
+        val r = rpc(s, target, "liveFrame", mapOf("scale" to scale, "quality" to q, "fps" to fps))
+        val p = r.optJSONObject("pointer")
+        return LiveFrame(r.optInt("seq"), r.optInt("width"), r.optInt("height"), p?.optInt("x", -1) ?: -1, p?.optInt("y", -1) ?: -1, r.optString("image").ifBlank { null })
+    }
+
     suspend fun screenshot(s: RoomSession, target: String): String {
         val (scale, q) = when (liveQuality) { 0 -> 0.5 to 60; 2 -> 1.0 to 90; else -> 0.72 to 78 }
         val r = rpc(s, target, "screenshot", mapOf("preview" to true, "scale" to scale, "quality" to q))

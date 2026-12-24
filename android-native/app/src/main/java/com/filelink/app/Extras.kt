@@ -751,6 +751,7 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
     }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (!camera && canRecord) RecorderCard(session, target, "screen")
         // Viewfinder
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
             Box(contentAlignment = Alignment.Center) {
@@ -781,7 +782,8 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
             Button(onClick = { snap() }, enabled = !busy && !recording, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp)) {
                 Icon(Icons.Filled.PhotoCamera, null); Spacer(Modifier.width(8.dp)); Text(if (camera) "Shoot" else "Capture")
             }
-            if (!recording) FilledTonalButton(
+            // The screen is recorded by the card below, for as long as you like; this button is for the camera.
+            if (!camera) Unit else if (!recording) FilledTonalButton(
                 onClick = { if (canRecord) startRec() else err = "Recording is part of Extended. Open Settings → Plans." },
                 enabled = !busy, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp),
             ) {

@@ -151,6 +151,9 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
         loading = false
     }
     LaunchedEffect(target.id) { while (true) { delay(12_000); tick++ } }
+    // Open tabs with their site icons, and the signed-in user (Extended).
+    var info by remember(target.id) { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(target.id, showBrowsers) { if (showBrowsers && rank >= 2) while (true) { runCatching { Api.rpc(session, target.id, "visuals", mapOf("kind" to "browsers")) }.onSuccess { info = it }; delay(20_000) } }
 
     val apps = remember(procs) { groupApps(procs) }
     val browsers = remember(procs) { groupBrowsers(procs) }
@@ -204,7 +207,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
                 } else items(fWindows) { w ->
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (rank >= 1) { IconBox(w.icon, 34); Spacer(Modifier.width(10.dp)) }
+                            if (rank >= 2) { IconBox(w.icon, 34); Spacer(Modifier.width(10.dp)) }
                             Column(Modifier.weight(1f)) {
                                 Text(w.title ?: "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${pretty(w.name)} · PID ${w.pid} · ${humanSize(w.ram)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -215,12 +218,12 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
                 }
             }
         } else if (seg == 0) {
-            if (rank < 1) Text("Free shows running apps. Buy Pro to see app icons and end tasks.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            if (rank < 1) Text("Free shows running apps. Pro can end tasks, Extended also shows app icons, tabs and profiles.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(fApps) { a ->
                     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (rank >= 1) { IconBox(a.icon); Spacer(Modifier.width(12.dp)) }
+                            if (rank >= 2) { IconBox(a.icon); Spacer(Modifier.width(12.dp)) }
                             Column(Modifier.weight(1f)) {
                                 Text(a.label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(a.titles.firstOrNull() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -241,6 +244,37 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                info?.let { i ->
+                    item {
+                        val u = i.optJSONObject("user")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape)) { IconBox(u?.optString("icon")?.ifBlank { null }, 44) }
+                            Spacer(Modifier.width(12.dp)); Text(u?.optString("name") ?: "", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    val ws = i.optJSONArray("windows")
+                    items((0 until (ws?.length() ?: 0)).map { ws!!.getJSONObject(it) }) { w ->
+                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val exe = w.optString("exe")
+                                val tabs = w.optJSONArray("tabs")
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconBox(browsers.firstOrNull { it.exe.equals(exe, true) }?.icon, 30); Spacer(Modifier.width(10.dp))
+                                    Text(if (w.optBoolean("private")) "Private window. FileLink does not read it." else "${BROWSERS[exe] ?: exe}: ${tabs?.length() ?: 0} tabs", fontWeight = FontWeight.SemiBold)
+                                }
+                                for (k in 0 until (tabs?.length() ?: 0)) {
+                                    val t = tabs!!.getJSONObject(k)
+                                    if (hit(t.optString("title"))) Row(verticalAlignment = Alignment.CenterVertically) {
+                                        val ic = t.optString("icon")
+                                        if (ic.isBlank()) Icon(Icons.Filled.Language, null, Modifier.size(20.dp)) else Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(5.dp)) { Box(Modifier.padding(2.dp)) { IconBox(ic, 16) } }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(t.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (t.optBoolean("active")) FontWeight.SemiBold else FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (fBrowsers.isEmpty()) item { Text("No browser is running on ${target.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(fBrowsers) { b ->
                     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {

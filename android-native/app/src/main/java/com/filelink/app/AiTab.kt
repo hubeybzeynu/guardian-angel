@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -86,7 +88,7 @@ private sealed interface Item {
     data class Msg(val role: String, val text: String) : Item
     data class Run(val steps: List<Step>) : Item
     data class Pic(val device: String, val caption: String, val bmp: Bitmap) : Item
-    data class Lines(val title: String, val rows: List<String>) : Item
+    data class Lines(val title: String, val rows: List<String>, val folders: Int = -1) : Item
     data class Confirm(val question: String, val details: Map<String, String>, var done: Boolean = false) : Item
     data class Choices(val question: String, val options: List<String>) : Item
 }
@@ -175,9 +177,9 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                                 }
                                 "files" -> {
                                     val fo = ui.optJSONArray("folders") ?: JSONArray(); val fi = ui.optJSONArray("files") ?: JSONArray()
-                                    val rows = (0 until minOf(fo.length(), 15)).map { "📁 " + fo.getJSONObject(it).optString("name") } +
-                                        (0 until minOf(fi.length(), 25)).map { "📄 " + fi.getJSONObject(it).optString("name") }
-                                    pending.add(Item.Lines("${ui.optString("device")} · ${ui.optString("path")}", rows))
+                                    val rows = (0 until minOf(fo.length(), 15)).map { fo.getJSONObject(it).optString("name") } +
+                                        (0 until minOf(fi.length(), 25)).map { fi.getJSONObject(it).optString("name") }
+                                    pending.add(Item.Lines("${ui.optString("device")} · ${ui.optString("path")}", rows, minOf(fo.length(), 15)))
                                 }
                                 "confirm" -> {
                                     val det = ui.optJSONObject("details")
@@ -310,7 +312,9 @@ private fun ItemView(item: Item, onSend: (String) -> Unit) {
                     color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.widthIn(max = 320.dp),
                 ) {
-                    Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    val pad = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    if (mine) Text(item.text.removePrefix("✅ ").removePrefix("❌ "), pad, color = MaterialTheme.colorScheme.onPrimary) // the marks are for the server
+                    else RichText(item.text, pad)
                 }
             }
         }
@@ -328,7 +332,15 @@ private fun ItemView(item: Item, onSend: (String) -> Unit) {
         is Item.Lines -> Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.title, fontWeight = FontWeight.SemiBold)
-                item.rows.forEach { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                item.rows.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (item.folders >= 0) {
+                            Icon(if (i < item.folders) Icons.Outlined.Folder else Icons.Outlined.Description, null, Modifier.size(18.dp), tint = if (i < item.folders) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(r, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (item.rows.isEmpty()) Text("Nothing to show", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

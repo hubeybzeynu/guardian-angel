@@ -657,6 +657,8 @@ fun RoomScreen(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+private val HAS_PICTURE = Regex("\\.(png|jpe?g|jfif|gif|webp|bmp|heic|avif|tiff?|ico|mp4|mov|mkv|avi|webm|m4v|wmv|3gp|mp3|m4a|flac|exe|msi|lnk|url|pdf|docx?|xlsx?|pptx?|psd|apk)$", RegexOption.IGNORE_CASE)
+
 @Composable
 fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?) {
     val scope = rememberCoroutineScope()
@@ -684,7 +686,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
             val fo = j.optJSONArray("folders") ?: org.json.JSONArray()
             val fi = j.optJSONArray("files") ?: org.json.JSONArray()
             folders = (0 until fo.length()).map { val n = fo.getJSONObject(it).optString("name"); FolderRow(n, join(path, n)) }
-            files = (0 until fi.length()).map { val o = fi.getJSONObject(it); FileRow(join(path, o.optString("name")), o.optString("name"), o.optLong("size"), "", "") }
+            files = (0 until fi.length()).map { val o = fi.getJSONObject(it); FileRow(join(path, o.optString("name")), o.optString("name"), o.optLong("size"), "", o.optLong("mtime").toString()) }
         } else {
             val (fo, fi) = Api.filesFrom(j)
             folders = fo; files = fi
@@ -708,6 +710,17 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                 cachedJson(store, key)?.let { apply(it) } ?: run { folders = emptyList(); files = emptyList() }
             }
             loading = false
+        }
+    }
+    // The real pictures of the PC's files and apps, from the room's saved copy or fresh from the PC.
+    var pictures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(files, pcMode, target?.id) {
+        pictures = emptyMap()
+        if (!pcMode || target == null) return@LaunchedEffect
+        files.filter { HAS_PICTURE.containsMatchIn(it.name) }.take(400).chunked(24).forEach { part ->
+            val r = runCatching { Api.call("fileIcons", mapOf("target" to target.id, "path" to path, "files" to part.map { mapOf("name" to it.name, "size" to it.size, "mtime" to (it.created.toLongOrNull() ?: 0L)) }), session = session) }.getOrNull() ?: return@LaunchedEffect
+            r.optJSONObject("icons")?.let { o -> pictures = pictures + o.keys().asSequence().associateWith { k -> o.getString(k) } }
+            if (!r.optBoolean("supported", true)) return@LaunchedEffect
         }
     }
     val appCtx = androidx.compose.ui.platform.LocalContext.current
@@ -883,7 +896,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                             supportingContent = { Text(if (pcMode) size(f.size) else "${size(f.size)}  ·  ${f.from}", maxLines = 1) },
                             leadingContent = {
                                 if (selecting) Checkbox(picked, { if (it) selected.add(f.id) else selected.remove(f.id) })
-                                else Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                else pictures[f.name]?.let { IconBox(it, 40) } ?: Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             },
                             trailingContent = {
                                 if (!selecting) IconButton(onClick = {
@@ -1035,6 +1048,8 @@ fun DevicesTab(
 ) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf<DeviceRow?>(null) }
+    var storage by remember { mutableStateOf<String?>(null) }
+    storage?.let { DeviceStorageSheet(session, it) { storage = null } }
     var rename by remember { mutableStateOf<DeviceRow?>(null) }
     var delete by remember { mutableStateOf<DeviceRow?>(null) }
     var newName by remember { mutableStateOf("") }
@@ -1085,6 +1100,7 @@ fun DevicesTab(
                         Box {
                             IconButton(onClick = { menu = d }) { Icon(Icons.Filled.MoreVert, "Device options") }
                             DropdownMenu(expanded = menu?.id == d.id, onDismissRequest = { menu = null }) {
+                                if (d.kind != "web") DropdownMenuItem(text = { Text("Recordings and pictures") }, leadingIcon = { Icon(Icons.Filled.VideoLibrary, null) }, onClick = { menu = null; storage = d.name })
                                 if (!mine && d.kind != "web") DropdownMenuItem(text = { Text("Select for control") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, null) }, onClick = { menu = null; onPick(d) })
                                 DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = null; newName = d.name; rename = d })
                                 if (!mine) DropdownMenuItem(text = { Text("Remove from room") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = null; delete = d })
@@ -1255,13 +1271,13 @@ private fun PropertiesSheet(
             }
             if (busy) LoadingRow()
             if (pc) {
-                if (!p.folder) action(Icons.Filled.Send, if (rank < 1) "Send to… 🔒 Pro" else "Send to…") { gate(1, "Sending files between devices") { sendTo = true } }
+                if (!p.folder) action(Icons.Filled.Send, if (rank < 1) "Send to… (Pro plan)" else "Send to…") { gate(1, "Sending files between devices") { sendTo = true } }
                 if (!p.folder) action(Icons.Filled.Download, "Download to phone") {
                     Transfers.downloadPc(ctx, session, target!!, p.path); onChanged("Added to transfers")
                 }
                 if (!p.folder) action(Icons.Filled.CheckCircle, "Select several") { onSelect() }
             } else if (!p.folder) {
-                action(Icons.Filled.Send, if (rank < 1) "Send to another device… 🔒 Pro" else "Send to another device…") { gate(1, "Sending files between devices") { sendTo = true } }
+                action(Icons.Filled.Send, if (rank < 1) "Send to another device… (Pro plan)" else "Send to another device…") { gate(1, "Sending files between devices") { sendTo = true } }
                 action(Icons.Filled.Download, "Download") {
                     Transfers.downloadRoom(ctx, session, user, p.id, p.name); onChanged("Added to transfers")
                 }
@@ -1269,8 +1285,8 @@ private fun PropertiesSheet(
             action(Icons.Filled.ContentCopy, "Copy ${if (pc) "path" else "name"}") {
                 clip.setText(androidx.compose.ui.text.AnnotatedString(if (pc) p.path else p.name)); onChanged("Copied")
             }
-            action(Icons.Filled.Edit, if (pc && rank < 2) "Rename 🔒 Extended" else "Rename") { if (pc) gate(2, "Renaming files on a PC") { renaming = true } else renaming = true }
-            action(Icons.Filled.Delete, if (pc && rank < 2) "Delete 🔒 Extended" else "Delete", danger = true) { if (pc) gate(2, "Deleting files on a PC") { deleting = true } else deleting = true }
+            action(Icons.Filled.Edit, if (pc && rank < 2) "Rename (Extended plan)" else "Rename") { if (pc) gate(2, "Renaming files on a PC") { renaming = true } else renaming = true }
+            action(Icons.Filled.Delete, if (pc && rank < 2) "Delete (Extended plan)" else "Delete", danger = true) { if (pc) gate(2, "Deleting files on a PC") { deleting = true } else deleting = true }
         }
     }
 
