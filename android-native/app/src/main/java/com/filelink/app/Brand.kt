@@ -54,38 +54,27 @@ fun FileLinkLogo(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Opening screen, like the website's: the logo with a soft pulsing glow, the name, and a pinging dot beside "PC TO PC TRANSFER". */
+/** Opening screen: the phone and the PC join, then the app opens. */
 @Composable
 fun SplashScreen(onDone: () -> Unit) {
-    val scale = remember { Animatable(0.7f) }
-    val fade = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { scale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 200f)) }
-    LaunchedEffect(Unit) { fade.animateTo(1f, tween(400)) }
-    LaunchedEffect(Unit) { delay(2400); onDone() }
-    val inf = rememberInfiniteTransition(label = "splash")
-    val glow by inf.animateFloat(0.25f, 0.6f, infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
-    val ping by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "ping")
-    val blue = Color(0xFF2982F3)
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(fade.value)) {
-            Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(180.dp)) {
-                    drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = glow), Color.Transparent)))
-                }
-                FileLinkLogo(96.dp, Modifier.scale(scale.value))
-            }
-            Spacer(Modifier.height(20.dp))
-            Text("FileLink", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold, fontSize = 26.sp)
-            Spacer(Modifier.height(8.dp))
+    val enter = remember { Animatable(0f) }
+    val leave = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 160f))
+    }
+    LaunchedEffect(Unit) { delay(1700); leave.animateTo(1f, tween(320, easing = FastOutLinearInEasing)); onDone() }
+    StageBackground {
+        Column(
+            Modifier.align(Alignment.Center).padding(horizontal = 32.dp).scale((0.86f + 0.14f * enter.value) * (1f + 0.5f * leave.value))
+                .alpha((enter.value * (1f - leave.value)).coerceIn(0f, 1f)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            LinkScene("linked", Modifier.fillMaxWidth())
+            Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(blue.copy(alpha = 0.6f * (1f - ping)), radius = size.minDimension / 2 * (0.5f + ping * 0.5f))
-                        drawCircle(blue, radius = size.minDimension * 0.18f)
-                    }
-                }
-                Spacer(Modifier.width(7.dp))
-                Text("PC TO PC TRANSFER", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 2.sp)
+                FileLinkLogo(48.dp)
+                Spacer(Modifier.width(14.dp))
+                Text("FileLink", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 32.sp)
             }
         }
     }

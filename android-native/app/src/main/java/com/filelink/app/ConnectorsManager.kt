@@ -540,7 +540,7 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                         Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
                         Text(p.tagline.ifBlank { tagline[p.key] ?: "" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
-                        Text(p.price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(p.price, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                         Text(p.billing.ifBlank { if (p.rank == 0) "Free forever" else "Billed monthly" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
                         when {
@@ -550,7 +550,7 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                                 if (busy == p.key) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Get ${p.name} plan", fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        if (p.rank > 0 && !mine && !lower) Text("Cancel anytime", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (p.rank > 0 && !mine && !lower) Text("Pay with Mastercard, Visa or Google Pay on Stripe's secure page. Cancel anytime.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

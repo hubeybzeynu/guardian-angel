@@ -46,6 +46,9 @@ object Content {
         }
     }
 
+    /** The text that came with the app: used for pages an older downloaded copy does not have. */
+    fun bundled(ctx: Context): JSONObject? = runCatching { JSONObject(ctx.assets.open("content.json").bufferedReader().use { it.readText() }) }.getOrNull()
+
     /** Downloads the newest text. Returns it when it is valid, otherwise null. */
     suspend fun refresh(store: Store): JSONObject? = withContext(Dispatchers.IO) {
         for (site in Api.sites) {
@@ -110,6 +113,7 @@ fun SettingsScreen(
     val title = when (page) {
         "profile" -> "Profile"; "plans" -> "Plans & pricing"; "rooms" -> "Rooms"; "connectors" -> "Connectors"; "aiproviders" -> "AI providers"
         "appearance" -> "Appearance"; "help" -> "Help"; "privacy" -> "Privacy Policy"; "terms" -> "Terms of Service"
+        "refunds" -> "Refund Policy"; "cookies" -> "Cookie Policy"; "delete-data" -> "Delete my data"
         "about" -> "About"; else -> "Settings"
     }
     Scaffold(
@@ -164,6 +168,9 @@ fun SettingsScreen(
                         Row3(Icons.Filled.HelpOutline, "Help", "Questions and contact") { page = "help" }
                         Row3(Icons.Filled.PrivacyTip, "Privacy Policy", "") { page = "privacy" }
                         Row3(Icons.Filled.Description, "Terms of Service", "") { page = "terms" }
+                        Row3(Icons.Filled.Payments, "Refund Policy", "") { page = "refunds" }
+                        Row3(Icons.Filled.Cookie, "Cookie Policy", "") { page = "cookies" }
+                        Row3(Icons.Filled.DeleteForever, "Delete my data", "How to remove your account and files") { page = "delete-data" }
                         Row3(Icons.Filled.Info, "About", "FileLink for Android") { page = "about" }
                     }
                     OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
@@ -193,6 +200,7 @@ fun SettingsScreen(
                 "help" -> HelpPage(content.optJSONObject("help"))
                 "privacy" -> LegalPage(content.optJSONObject("privacy"))
                 "terms" -> LegalPage(content.optJSONObject("terms"))
+                "refunds", "cookies", "delete-data" -> LegalPage(content.optJSONObject(page!!) ?: Content.bundled(ctx)?.optJSONObject(page!!))
                 "about" -> AboutPage()
             }
         }
@@ -262,6 +270,18 @@ private fun HelpPage(help: JSONObject?) {
             onClick = { open(ctx, "mailto:$email") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
         ) { Icon(Icons.Filled.Email, null); Spacer(Modifier.width(8.dp)); Text("Still stuck? Email $email") }
     }
+}
+
+/** A legal page over the sign-in screen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LegalOverlay(key: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    BackHandler { onClose() }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text(LEGAL_PAGES.firstOrNull { it.first == key }?.second ?: "FileLink", fontWeight = FontWeight.SemiBold) },
+            navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Back") } })
+    }) { pad -> Box(Modifier.padding(pad)) { LegalPage(Content.bundled(ctx)?.optJSONObject(key)) } }
 }
 
 @Composable

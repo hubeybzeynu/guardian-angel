@@ -26,34 +26,36 @@ private val Blue = Color(0xFF6AA7FF)
 @Composable
 fun FileLinkTheme(mode: String = "system", content: @Composable () -> Unit) {
     val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    // Warm, quiet palette: cream canvas, white cards, near-black primary, one blue accent for selection.
+    // The website's colours (src/styles.css): black or near-white ground, graphite or white cards, FileLink blue.
     val scheme = if (dark) {
         darkColorScheme(
-            primary = Color(0xFFF5F4EE), onPrimary = Color(0xFF1A1918),
-            primaryContainer = Color(0xFF3A3936), onPrimaryContainer = Color(0xFFF5F4EE),
-            secondary = Color(0xFF9DBBF2), onSecondary = Color(0xFF0B1B36),
-            secondaryContainer = Color(0xFF3A3936), onSecondaryContainer = Color(0xFFF5F4EE),
-            background = Color(0xFF262624), onBackground = Color(0xFFF5F4EE),
-            surface = Color(0xFF262624), onSurface = Color(0xFFF5F4EE),
-            surfaceVariant = Color(0xFF30302E), onSurfaceVariant = Color(0xFFA9A79F),
-            surfaceContainerLowest = Color(0xFF1F1E1D), surfaceContainerLow = Color(0xFF2B2A28),
-            surfaceContainer = Color(0xFF30302E), surfaceContainerHigh = Color(0xFF383836), surfaceContainerHighest = Color(0xFF42413E),
-            outline = Color(0xFF6B6963), outlineVariant = Color(0xFF42413E),
-            error = Color(0xFFFF8A80),
+            primary = Color(0xFF2383FF), onPrimary = Color.White,
+            primaryContainer = Color(0xFF12305C), onPrimaryContainer = Color(0xFFD6E6FF),
+            secondary = Color(0xFF7DB4FF), onSecondary = Color(0xFF06182F),
+            secondaryContainer = Color(0xFF12305C), onSecondaryContainer = Color(0xFFD6E6FF),
+            tertiary = Color(0xFF4AD86B), onTertiary = Color(0xFF04210C),
+            background = Color(0xFF000000), onBackground = Color(0xFFF1F2F4),
+            surface = Color(0xFF000000), onSurface = Color(0xFFF1F2F4),
+            surfaceVariant = Color(0xFF29292B), onSurfaceVariant = Color(0xFFADADB1),
+            surfaceContainerLowest = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF121214),
+            surfaceContainer = Color(0xFF18181A), surfaceContainerHigh = Color(0xFF202022), surfaceContainerHighest = Color(0xFF29292B),
+            outline = Color(0xFF6B6B70), outlineVariant = Color(0xFF38383A),
+            error = Color(0xFFFF6B6B),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF141413), onPrimary = Color.White,
-            primaryContainer = Color(0xFFE9E6DE), onPrimaryContainer = Color(0xFF141413),
-            secondary = Color(0xFF2F6BC6), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFE6E3DA), onSecondaryContainer = Color(0xFF141413),
-            background = Color(0xFFF0EEE8), onBackground = Color(0xFF141413),
-            surface = Color(0xFFF0EEE8), onSurface = Color(0xFF141413),
-            surfaceVariant = Color(0xFFE9E6DE), onSurfaceVariant = Color(0xFF6B6963),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAF9F6),
-            surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFFAF9F6), surfaceContainerHighest = Color(0xFFE9E6DE),
-            outline = Color(0xFFB9B6AD), outlineVariant = Color(0xFFDDDAD1),
-            error = Color(0xFFB3261E),
+            primary = Color(0xFF1B74E8), onPrimary = Color.White,
+            primaryContainer = Color(0xFFDCEAFF), onPrimaryContainer = Color(0xFF0A3470),
+            secondary = Color(0xFF1B74E8), onSecondary = Color.White,
+            secondaryContainer = Color(0xFFDCEAFF), onSecondaryContainer = Color(0xFF0A3470),
+            tertiary = Color(0xFF1E9E45), onTertiary = Color.White,
+            background = Color(0xFFF9FAFB), onBackground = Color(0xFF0D1117),
+            surface = Color(0xFFF9FAFB), onSurface = Color(0xFF0D1117),
+            surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF4F545C),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+            surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF5F6F8), surfaceContainerHighest = Color(0xFFF0F1F4),
+            outline = Color(0xFF9AA0A8), outlineVariant = Color(0xFFDEDFE2),
+            error = Color(0xFFC62828),
         )
     }
     val shapes = androidx.compose.material3.Shapes(
@@ -88,13 +90,16 @@ class MainActivity : ComponentActivity() {
         Api.store = store
         Notifier.ensureChannel(this)
         Notifier.schedule(this)
-        askPermissions()
+        // Someone new sees what the app does before Android asks for permissions.
+        if (store.getUser() != null || store.cacheGet("introSeen") != null) askPermissions()
         setContent {
             var mode by remember { mutableStateOf(store.theme()) }
             var splash by rememberSaveable { mutableStateOf(true) }
+            var intro by rememberSaveable { mutableStateOf(store.getUser() == null && store.cacheGet("introSeen") == null) }
             FileLinkTheme(mode) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     if (splash) SplashScreen { splash = false }
+                    else if (intro) IntroScreen { store.cachePut("introSeen", "1"); intro = false; askPermissions() }
                     else FileLinkApp(store, onTheme = { mode = store.theme() })
                 }
             }

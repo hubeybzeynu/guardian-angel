@@ -23,8 +23,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -78,16 +81,27 @@ fun LoginScreen(onDone: (User) -> Unit) {
     var rPass by remember { mutableStateOf("") }
     var rBusy by remember { mutableStateOf(false) }
     var rErr by remember { mutableStateOf<String?>(null) }
+    var ageOk by remember { mutableStateOf(false) }
+    var legal by remember { mutableStateOf<String?>(null) }
+    var joined by remember { mutableStateOf(false) }
+    // Signed in: the entrance plays backwards, then the rooms open.
+    val leave = remember { androidx.compose.animation.core.Animatable(0f) }
+    fun finish(u: User) {
+        joined = true
+        scope.launch { leave.animateTo(1f, androidx.compose.animation.core.tween(750, easing = androidx.compose.animation.core.FastOutLinearInEasing)); onDone(u) }
+    }
 
-    Column(
+    legal?.let { LegalOverlay(it) { legal = null }; return }
+    StageBackground { Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        FileLinkLogo(84.dp)
+        ConnectStory(joined, Modifier.fillMaxWidth().padding(horizontal = 12.dp).scale(1f + 0.6f * leave.value).alpha(1f - leave.value * leave.value))
         Spacer(Modifier.height(18.dp))
-        Text("FileLink", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().scale(1f - 0.35f * leave.value).alpha((1f - 1.6f * leave.value).coerceAtLeast(0f)), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("FileLink", fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Text(
             if (creating) "Create your account" else "Log in to continue",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -111,31 +125,36 @@ fun LoginScreen(onDone: (User) -> Unit) {
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(20.dp))
-        Button(
-            enabled = !busy && username.isNotEmpty() && password.length >= 6,
+        if (creating) Row(Modifier.fillMaxWidth().clickable { ageOk = !ageOk }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(ageOk, { ageOk = it })
+            Text("I am 13 or older and agree to the Terms of Service and Privacy Policy, linked below.", style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(6.dp))
+        BigButton(
+            if (busy) (if (creating) "Creating your account" else "Logging in") else if (creating) "Create account" else "Log in",
+            busy = busy || joined,
+            enabled = username.isNotEmpty() && password.length >= 6 && (!creating || ageOk),
             onClick = {
                 busy = true; error = null
                 scope.launch {
                     try {
                         if (creating) recovery = Api.signup(username, password)
-                        else onDone(Api.login(username, password))
+                        else finish(Api.login(username, password))
                     } catch (e: Exception) {
                         error = msg(e)
                     }
                     busy = false
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(26.dp),
-        ) {
-            if (busy) ClaudeSpinner(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-            else Text(if (creating) "Create account" else "Log in", fontWeight = FontWeight.SemiBold)
-        }
+            modifier = Modifier.fillMaxWidth(),
+        )
         TextButton(onClick = { creating = !creating; error = null }) {
             Text(if (creating) "I already have an account" else "No account yet? Create one")
         }
         if (!creating) TextButton(onClick = { forgot = true; rErr = null; rCode = ""; rPass = "" }) { Text("Forgot password?") }
-    }
+        LegalRow { legal = it }
+        }
+    } }
 
     if (forgot) AlertDialog(
         onDismissRequest = { if (!rBusy) forgot = false },
@@ -171,7 +190,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
                     Text(code, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             },
-            confirmButton = { TextButton(onClick = { recovery = null; onDone(u) }) { Text("I saved it") } },
+            confirmButton = { TextButton(onClick = { recovery = null; finish(u) }) { Text("I saved it") } },
         )
     }
 }
@@ -549,7 +568,10 @@ fun RoomScreen(
                 }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) {
+            // A new section rises into place instead of jumping in.
+            val rise = remember(tab) { androidx.compose.animation.core.Animatable(0f) }
+            LaunchedEffect(tab) { rise.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+            Box(Modifier.padding(pad).fillMaxSize().graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 28.dp.toPx() }) {
                 when (tab) {
                     Tab.Files -> FilesTab(session, user, store, target)
                     Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
