@@ -1049,7 +1049,7 @@ fun DevicesTab(
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf<DeviceRow?>(null) }
     var details by remember { mutableStateOf<DeviceRow?>(null) }
-    details?.let { d -> DevicePage(session, d.name, d.online, if (d.id == session.deviceId) null else ({ details = null; onPick(d) })) { details = null }; return }
+    details?.let { d -> DevicePage(session, d.name, d.online, if (d.id == session.deviceId) null else ({ details = null; onPick(d) })) { details = null } }
     var rename by remember { mutableStateOf<DeviceRow?>(null) }
     var delete by remember { mutableStateOf<DeviceRow?>(null) }
     var newName by remember { mutableStateOf("") }

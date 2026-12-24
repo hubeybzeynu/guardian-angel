@@ -400,9 +400,9 @@ internal fun DevicePage(session: RoomSession, pc: String, online: Boolean, onCon
     val fmt = remember(days) { java.text.SimpleDateFormat(if (days == 1) "HH:mm" else "EEE HH:mm", java.util.Locale.getDefault()) }
     @Composable fun Head(t: String) = Text(t, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
     val about by produceState<List<Pair<String, String>>?>(null, pc, online) { if (online) value = runCatching { pcRows(Api.rpc(session, pc, "sysinfo")) }.getOrNull() }
-    androidx.activity.compose.BackHandler { onClose() }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // Over the whole app, so the list behind it keeps its place.
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to all devices") }
                 Spacer(Modifier.width(4.dp))
@@ -485,5 +485,5 @@ internal fun DevicePage(session: RoomSession, pc: String, online: Boolean, onCon
                 CaptureList(session, saved.filter { tab == "all" || kindOf(it.name) == tab }, { note = it }) { round++ }
             }
         }
-    }
+    } }
 }
