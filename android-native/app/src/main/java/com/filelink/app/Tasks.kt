@@ -365,3 +365,37 @@ private fun BrowserUserCard(u: BrowserUser, browserIcon: String?, hit: (String) 
         }
     }
 }
+
+/** What is open on a PC at this moment: its apps, and each browser user with their tabs. */
+@Composable
+internal fun OpenNow(session: RoomSession, pc: String) {
+    var apps by remember(pc) { mutableStateOf<List<AppGroup>?>(null) }
+    var info by remember(pc) { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(pc) {
+        while (true) {
+            runCatching { groupApps(parseProcs(Api.rpc(session, pc, "tasklist"))) }.onSuccess { apps = it }.onFailure { if (apps == null) apps = emptyList() }
+            runCatching { Api.rpc(session, pc, "visuals", mapOf("kind" to "browsers")) }.onSuccess { info = it } // Extended
+            delay(30_000)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Open now", Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+        val l = apps
+        if (l == null) LoadingRow() else if (l.isEmpty()) Text("No app has a window open.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        l?.forEach { a ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBox(a.icon, 36); Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(a.label, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.titles.firstOrNull() ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(humanSize(a.ram), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val users = info?.let { browserUsers(it) }.orEmpty()
+        if (users.isNotEmpty()) {
+            Text("Browser users and tabs", Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
+            users.forEach { u -> BrowserUserCard(u, null) { true } }
+        }
+    }
+}

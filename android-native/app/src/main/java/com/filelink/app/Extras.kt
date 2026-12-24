@@ -554,7 +554,7 @@ fun fmtBytes(b: Double): String {
 }
 
 /** System details, with memory and disks in MB / GB / TB instead of raw byte counts. */
-private fun pcRows(o: JSONObject): List<Pair<String, String>> {
+internal fun pcRows(o: JSONObject): List<Pair<String, String>> {
     val out = mutableListOf<Pair<String, String>>()
     fun put(k: String, v: String?) { if (!v.isNullOrBlank()) out.add(k to v) }
     put("Computer", o.optString("hostname"))

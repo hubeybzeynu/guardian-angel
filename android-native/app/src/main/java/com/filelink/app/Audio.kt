@@ -103,6 +103,7 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
     val volumeNow = remember { java.util.concurrent.atomic.AtomicReference(1f) }
     var myVolume by remember { mutableStateOf(1f) }
 
+    var stopped by remember { mutableStateOf(false) }
     var recRound by remember { mutableStateOf(0) }
 
     fun begin(m: String) {
@@ -111,7 +112,6 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
         if ((m == "talk" || m == "call") && !hasMic(ctx)) { askMic.launch(Manifest.permission.RECORD_AUDIO); return }
         note = null; secs = 0; stopped = false; mode = m
     }
-    var stopped by remember { mutableStateOf(false) }
     fun end() { stopped = true; mode = null }
 
     // One job per active mode. It receives (PC microphone) and/or sends (phone microphone), and saves recordings when it ends.

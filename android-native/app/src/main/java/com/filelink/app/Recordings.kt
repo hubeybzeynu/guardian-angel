@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -378,10 +379,10 @@ internal fun RecorderCard(session: RoomSession, target: DeviceRow, kind: String,
 private val EVENTS = mapOf("Clipboard" to Icons.Filled.ContentPaste, "Command" to Icons.Filled.Terminal, "Power" to Icons.Filled.PowerSettingsNew, "File/Link" to Icons.Filled.UploadFile, "Display" to Icons.Filled.DesktopWindows, "Alert" to Icons.Filled.Warning)
 private val QUIET = Regex("helper|update|service|host|agent|crash|broker|daemon|tray|launcher|container|watchdog|runtime|webview|^cmd\\.exe|^node\\.exe|^powershell|^(system|registry|idle|smss|csrss|wininit|winlogon|lsass|dwm|sihost|taskhostw|ctfmon|spoolsv|memory compression|fontdrvhost|searchindexer|lsaiso|securityhealth\\w*)(\\.exe)?$", RegexOption.IGNORE_CASE)
 
-/** Everything about one PC: the apps that ran today or this week, what was done from FileLink, and its recordings and pictures. */
+/** The page of one PC: what it is, what is open now, the apps that ran today or this week, what was done from FileLink, and its recordings and pictures. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DeviceSheet(session: RoomSession, pc: String, online: Boolean, onControl: (() -> Unit)?, onClose: () -> Unit) {
+internal fun DevicePage(session: RoomSession, pc: String, online: Boolean, onControl: (() -> Unit)?, onClose: () -> Unit) {
     var files by remember { mutableStateOf<List<FileRow>?>(null) }
     var tab by remember { mutableStateOf("all") }
     var note by remember { mutableStateOf<String?>(null) }
@@ -398,15 +399,24 @@ internal fun DeviceSheet(session: RoomSession, pc: String, online: Boolean, onCo
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     val fmt = remember(days) { java.text.SimpleDateFormat(if (days == 1) "HH:mm" else "EEE HH:mm", java.util.Locale.getDefault()) }
     @Composable fun Head(t: String) = Text(t, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(true)) {
+    val about by produceState<List<Pair<String, String>>?>(null, pc, online) { if (online) value = runCatching { pcRows(Api.rpc(session, pc, "sysinfo")) }.getOrNull() }
+    androidx.activity.compose.BackHandler { onClose() }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to all devices") }
+                Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     Text(pc, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text(if (online) "Online" else "Offline", color = if (online) Color(0xFF34C759) else grey, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (onControl != null) Button(onClick = onControl) { Text("Control") }
             }
+            about?.let { rows ->
+                Head("About this PC")
+                rows.forEach { (k, v) -> Row { Text(k, Modifier.weight(0.4f), color = grey, style = MaterialTheme.typography.bodyMedium); Text(v, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium) } }
+            }
+            if (online) OpenNow(session, pc) else Text("This PC is off. What it did before is below.", color = grey)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(1 to "Last 24 hours", 7 to "Last 7 days").forEachIndexed { i, (d, l) -> SegmentedButton(days == d, { days = d }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } }
             }
@@ -434,7 +444,7 @@ internal fun DeviceSheet(session: RoomSession, pc: String, online: Boolean, onCo
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Head("Apps") }; FilterChip(all, { all = !all }, label = { Text("Background too") }) }
                 val apps = a.optJSONObject("apps") ?: JSONObject(); val icons = a.optJSONObject("icons")
-                val names = remember(a, all) { apps.keys().asSequence().filter { all || !QUIET.containsMatchIn(it) }.sortedByDescending { apps.getJSONObject(it).optDouble("seconds") }.take(40).toList() }
+                val names = remember(a, all) { apps.keys().asSequence().filter { all || !QUIET.containsMatchIn(it) }.sortedByDescending { apps.getJSONObject(it).optDouble("seconds") }.take(80).toList() }
                 if (names.isEmpty()) Text("Nothing yet. It fills in while the PC is on, once its FileLink agent is up to date.", color = grey)
                 val top = names.maxOfOrNull { apps.getJSONObject(it).optDouble("seconds") }?.coerceAtLeast(1.0) ?: 1.0
                 names.forEach { n ->

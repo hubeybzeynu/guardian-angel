@@ -1049,7 +1049,7 @@ fun DevicesTab(
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf<DeviceRow?>(null) }
     var details by remember { mutableStateOf<DeviceRow?>(null) }
-    details?.let { d -> DeviceSheet(session, d.name, d.online, if (d.id == session.deviceId) null else ({ details = null; onPick(d) })) { details = null } }
+    details?.let { d -> DevicePage(session, d.name, d.online, if (d.id == session.deviceId) null else ({ details = null; onPick(d) })) { details = null }; return }
     var rename by remember { mutableStateOf<DeviceRow?>(null) }
     var delete by remember { mutableStateOf<DeviceRow?>(null) }
     var newName by remember { mutableStateOf("") }
@@ -1100,7 +1100,7 @@ fun DevicesTab(
                         Box {
                             IconButton(onClick = { menu = d }) { Icon(Icons.Filled.MoreVert, "Device options") }
                             DropdownMenu(expanded = menu?.id == d.id, onDismissRequest = { menu = null }) {
-                                if (d.kind != "web") DropdownMenuItem(text = { Text("Activity and recordings") }, leadingIcon = { Icon(Icons.Filled.Insights, null) }, onClick = { menu = null; details = d })
+                                if (d.kind != "web") DropdownMenuItem(text = { Text("Details, activity and recordings") }, leadingIcon = { Icon(Icons.Filled.Insights, null) }, onClick = { menu = null; details = d })
                                 if (!mine && d.kind != "web") DropdownMenuItem(text = { Text("Select for control") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, null) }, onClick = { menu = null; onPick(d) })
                                 DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = null; newName = d.name; rename = d })
                                 if (!mine) DropdownMenuItem(text = { Text("Remove from room") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = null; delete = d })
