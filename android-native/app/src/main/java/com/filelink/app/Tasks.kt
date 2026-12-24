@@ -46,13 +46,13 @@ private val SYSTEM = setOf(
 )
 private val FRIENDLY = mapOf(
     "explorer.exe" to "Windows Explorer", "code.exe" to "Visual Studio Code", "winword.exe" to "Microsoft Word", "excel.exe" to "Microsoft Excel",
-    "powerpnt.exe" to "Microsoft PowerPoint", "outlook.exe" to "Microsoft Outlook", "teams.exe" to "Microsoft Teams", "notepad.exe" to "Notepad",
+    "powerpnt.exe" to "Microsoft PowerPoint", "outlook.exe" to "Microsoft Outlook", "teams.exe" to "Microsoft Teams", "notepad.exe" to "Notepad", "filelink.exe" to "FileLink",
     "calculatorapp.exe" to "Calculator", "windowsterminal.exe" to "Windows Terminal", "cmd.exe" to "Command Prompt", "powershell.exe" to "Windows PowerShell",
     "telegram.exe" to "Telegram", "whatsapp.exe" to "WhatsApp", "discord.exe" to "Discord", "spotify.exe" to "Spotify", "vlc.exe" to "VLC media player",
 )
 
 internal fun pretty(exe: String): String {
-    FRIENDLY[exe.lowercase()]?.let { return it }
+    (FRIENDLY[exe.lowercase()] ?: BROWSERS[exe.lowercase()])?.let { return it }
     val base = exe.removeSuffix(".exe").removeSuffix(".EXE").replace('_', ' ').replace('-', ' ').trim()
     if (base.isEmpty()) return exe
     return if (base.any { it.isUpperCase() }) base else base.replaceFirstChar { it.uppercase() }
