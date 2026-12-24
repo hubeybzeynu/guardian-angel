@@ -103,19 +103,28 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
     val volumeNow = remember { java.util.concurrent.atomic.AtomicReference(1f) }
     var myVolume by remember { mutableStateOf(1f) }
 
+    var recRound by remember { mutableStateOf(0) }
+
     fun begin(m: String) {
         val rec = when (m) { "listen" -> recListen; "talk" -> recSpeak; else -> recCall }
         if (rec && !mayStore(ctx)) { askStore.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE); return }
         if ((m == "talk" || m == "call") && !hasMic(ctx)) { askMic.launch(Manifest.permission.RECORD_AUDIO); return }
-        note = null; secs = 0; mode = m
+        note = null; secs = 0; stopped = false; mode = m
     }
-    fun end() { mode = null }
+    var stopped by remember { mutableStateOf(false) }
+    fun end() { stopped = true; mode = null }
 
     // One job per active mode. It receives (PC microphone) and/or sends (phone microphone), and saves recordings when it ends.
     LaunchedEffect(mode, target.id) {
         val m = mode ?: return@LaunchedEffect
         val wantRec = when (m) { "listen" -> recListen; "talk" -> recSpeak; else -> recCall }
         val incoming = Sink(); val outgoing = Sink()
+        // The PC records straight to the cloud and goes on when the app is closed. Only an older agent makes the phone do it.
+        var onPc = false
+        if (wantRec && m != "talk") {
+            onPc = try { Api.rpc(session, target.id, "recorder", mapOf("op" to "start", "kind" to "sound")).optBoolean("recording") } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+            recRound++
+        }
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val oldMode = am.mode; val oldSpeaker = am.isSpeakerphoneOn
         if (m == "call") { am.mode = AudioManager.MODE_IN_COMMUNICATION; am.isSpeakerphoneOn = speaker }
@@ -141,7 +150,7 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
                         val wav = r.optString("wav")
                         if (wav.isBlank()) { note = "⚠ " + r.optString("error").ifBlank { "The PC sent no sound. Is a microphone connected and allowed in Windows privacy settings?" }; end(); break }
                         val bytes = android.util.Base64.decode(wav, android.util.Base64.DEFAULT)
-                        if (wantRec) incoming.addWav(bytes)
+                        if (wantRec && !onPc) incoming.addWav(bytes)
                         if (bytes.size > 100) pieces.send(bytes)
                     }
                 }
@@ -189,6 +198,8 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
         finally {
             tick.cancel()
             if (m == "call") { am.mode = oldMode; am.isSpeakerphoneOn = oldSpeaker }
+            // Stopped by hand: the recording ends too. When the app is closed, it goes on in the cloud.
+            if (onPc && stopped) withContext(NonCancellable) { runCatching { Api.rpc(session, target.id, "recorder", mapOf("op" to "stop", "kind" to "sound")) }; recRound++; note = "The recording is saved in the cloud." }
             if (wantRec) withContext(NonCancellable) {
                 val a = saveRecording(ctx, "PC-audio", incoming); val b = saveRecording(ctx, "my-voice", outgoing)
                 val saved = listOfNotNull(a, b)
@@ -247,7 +258,7 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
                 })
             }
         }
-        RecorderCard(session, target, "sound")
+        RecorderCard(session, target, "sound", recRound)
         PlayFileCard(session, target) { note = it }
 
         Text("Listen", fontWeight = FontWeight.SemiBold)

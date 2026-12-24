@@ -135,25 +135,79 @@ internal suspend fun captures(session: RoomSession, pc: String, folders: List<St
         .filter { it.from == pc || it.name.startsWith("$pc ") }.sortedByDescending { it.created }
 }
 
+/** One recording as the person made it. Long ones are stored in parts of 10 minutes. */
+internal class Capture(val key: String, val name: String, val ext: String, val parts: List<FileRow>) {
+    val size = parts.sumOf { it.size }
+    val kind = kindOf("x.$ext")
+    /** Sound from a PC is 16000 bytes a second after a 58 byte header. */
+    val fromPc = " sound " in name && ext == "wav"
+    fun partMs(i: Int): Long = if (fromPc) (parts[i].size - 58).coerceAtLeast(0) * 1000 / 16000 else 600_000
+    val seconds = if (fromPc) parts.indices.sumOf { partMs(it) } / 1000 else 0
+}
+
+private val PART = Regex("^(.*?)(?: part (\\d+))?\\.(\\w+)$")
+internal fun groupCaptures(files: List<FileRow>): List<Capture> = files.groupBy { f ->
+    val m = PART.find(f.name)
+    if (m != null && m.groupValues[2].isNotEmpty()) m.groupValues[1] + "." + m.groupValues[3] else f.id
+}.map { (key, l) ->
+    val m = PART.find(l[0].name)
+    Capture(key, m?.groupValues?.get(1) ?: l[0].name, m?.groupValues?.get(3) ?: "", l.sortedBy { it.name })
+}
+
+/** All parts of a sound recording written as one WAV file. */
+private suspend fun saveJoined(ctx: Context, session: RoomSession, c: Capture, onPart: (Float) -> Unit): String {
+    val urls = c.parts.map { Api.downloadUrl(session, it.id, null) }
+    return withContext(Dispatchers.IO) {
+        val total = c.size - 58L * c.parts.size
+        storeOnPhone(ctx, "${c.name}.${c.ext}") { out ->
+            var done = 0L; val buf = ByteArray(64 * 1024)
+            urls.forEachIndexed { i, u ->
+                val h = URL(u).openConnection() as HttpURLConnection
+                h.connectTimeout = 20_000; h.readTimeout = 60_000
+                try {
+                    if (h.responseCode !in 200..299) throw ApiException("Download failed (${h.responseCode})", h.responseCode)
+                    java.io.DataInputStream(h.inputStream).use { inp ->
+                        val head = ByteArray(58); inp.readFully(head)
+                        if (head[20].toInt() != 7) throw ApiException("The parts of this recording do not fit together", 500)
+                        if (i == 0) {
+                            val b = java.nio.ByteBuffer.wrap(head).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                            b.putInt(4, (50 + total).toInt()); b.putInt(46, total.toInt()); b.putInt(54, total.toInt()); out.write(head)
+                        }
+                        while (true) { ensureActive(); val n = inp.read(buf); if (n < 0) break; out.write(buf, 0, n); done += n; onPart((done.toFloat() / total).coerceIn(0f, 1f)) }
+                    }
+                } finally { h.disconnect() }
+            }
+            done + 58
+        }
+    }
+}
+
 private fun oops(e: Throwable) = if (e is ApiException) e.message ?: "That did not work" else "No connection."
 
-/** Saved sounds, videos and pictures: play, save on the phone, delete. */
+/** Saved sounds, videos and pictures: play, save on the phone, delete. A long recording is one row. */
 @Composable
 internal fun CaptureList(session: RoomSession, files: List<FileRow>, onNote: (String) -> Unit, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val list = remember(files) { groupCaptures(files) }
     var open by remember { mutableStateOf<String?>(null) }
-    var url by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var part by remember { mutableStateOf(0f) }
-    var sure by remember { mutableStateOf<FileRow?>(null) }
-    var waiting by remember { mutableStateOf<FileRow?>(null) }
+    var sure by remember { mutableStateOf<Capture?>(null) }
+    var waiting by remember { mutableStateOf<Capture?>(null) }
 
-    fun save(f: FileRow) {
+    fun save(c: Capture) {
         scope.launch {
-            busy = f.id; part = 0f
-            try { onNote("Saved in " + saveFromUrl(ctx, Api.downloadUrl(session, f.id, null), f.name, f.size) { part = it }) }
-            catch (e: CancellationException) { throw e } catch (e: Exception) { onNote(oops(e)) }
+            busy = c.key; part = 0f
+            try {
+                val where = if (c.parts.size > 1 && c.fromPc && c.size < 4_000_000_000L) saveJoined(ctx, session, c) { part = it }
+                else {
+                    var dir = ""
+                    c.parts.forEachIndexed { i, f -> dir = saveFromUrl(ctx, Api.downloadUrl(session, f.id, null), if (c.parts.size == 1) "${c.name}.${c.ext}" else f.name, f.size) { part = (i + it) / c.parts.size } }
+                    dir
+                }
+                onNote("Saved in $where")
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { onNote(oops(e)) }
             busy = null
         }
     }
@@ -163,45 +217,60 @@ internal fun CaptureList(session: RoomSession, files: List<FileRow>, onNote: (St
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        files.forEach { f ->
-            val kind = kindOf(f.name); val on = open == f.id
+        list.forEach { c ->
+            val on = open == c.key
             Surface(shape = RoundedCornerShape(18.dp), color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().animateContentSize()) {
                 Column(Modifier.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilledIconButton(onClick = {
-                            if (on) { open = null; url = null } else scope.launch {
-                                busy = f.id; part = 0f
-                                try { url = Api.downloadUrl(session, f.id, null); open = f.id } catch (e: Exception) { onNote(oops(e)) }
-                                busy = null
-                            }
-                        }) { Icon(if (on) Icons.Filled.Close else if (kind == "picture") Icons.Filled.Image else Icons.Filled.PlayArrow, if (on) "Close" else "Play") }
+                        FilledIconButton(onClick = { open = if (on) null else c.key }) { Icon(if (on) Icons.Filled.Close else if (c.kind == "picture") Icons.Filled.Image else Icons.Filled.PlayArrow, if (on) "Close" else "Play") }
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(f.name.substringBeforeLast('.'), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
-                            Text((if (" sound " in f.name) clock(f.size / 16000) + ", " else "") + sizeText(f.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(c.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
+                            Text((if (c.seconds > 0) clock(c.seconds) + ", " else "") + sizeText(c.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(enabled = busy == null, onClick = { if (mayStore(ctx)) save(f) else { waiting = f; ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) } }) { Icon(Icons.Filled.Download, "Save on this phone") }
-                        IconButton(onClick = { sure = f }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        IconButton(enabled = busy == null, onClick = { if (mayStore(ctx)) save(c) else { waiting = c; ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) } }) { Icon(Icons.Filled.Download, "Save on this phone") }
+                        IconButton(onClick = { sure = c }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    if (busy == f.id) { if (part > 0f) LinearProgressIndicator({ part }, Modifier.fillMaxWidth().padding(8.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp)) }
-                    val u = url
-                    if (on && u != null) when (kind) {
-                        "sound" -> SoundPlayer(u, onNote)
-                        "video" -> AndroidView({ c -> VideoView(c).apply { setMediaController(MediaController(c).also { it.setAnchorView(this) }); setVideoURI(Uri.parse(u)); setOnErrorListener { _, _, _ -> onNote("This video could not be played here. Save it and open it with your gallery."); true }; setOnPreparedListener { start() } } },
-                            Modifier.fillMaxWidth().padding(top = 8.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), onRelease = { it.stopPlayback() })
-                        else -> NetPicture(u)
-                    }
+                    if (busy == c.key) { if (part > 0f) LinearProgressIndicator({ part }, Modifier.fillMaxWidth().padding(8.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(8.dp)) }
+                    if (on) PartPlayer(session, c, onNote)
                 }
             }
         }
     }
-    sure?.let { f ->
-        AlertDialog(onDismissRequest = { sure = null }, title = { Text("Delete this recording?") }, text = { Text("${f.name} is removed from the room for everyone.") },
+    sure?.let { c ->
+        AlertDialog(onDismissRequest = { sure = null }, title = { Text("Delete this recording?") }, text = { Text("${c.name} is removed from the room for everyone.") },
             confirmButton = { TextButton(onClick = {
                 sure = null
-                scope.launch { try { Api.call("rm", mapOf("items" to listOf(mapOf("kind" to "file", "name" to f.name, "id" to f.id))), session = session); if (open == f.id) open = null; onChanged() } catch (e: Exception) { onNote(oops(e)) } }
+                scope.launch { try { Api.call("rm", mapOf("items" to c.parts.map { JSONObject().put("kind", "file").put("name", it.name).put("id", it.id) }), session = session); if (open == c.key) open = null; onChanged() } catch (e: Exception) { onNote(oops(e)) } }
             }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { sure = null }) { Text("Cancel") } })
+    }
+}
+
+/** Plays the parts of a recording one after the other, as if it were one file. */
+@Composable
+private fun PartPlayer(session: RoomSession, c: Capture, onNote: (String) -> Unit) {
+    var at by remember(c.key) { mutableStateOf(0 to 0) } // part, milliseconds into it
+    val url by produceState<Pair<Int, String>?>(null, c.key, at.first) {
+        val n = at.first
+        value = try { n to Api.downloadUrl(session, c.parts[n].id, null) } catch (e: CancellationException) { throw e } catch (e: Exception) { onNote(oops(e)); null }
+    }
+    val u = url?.takeIf { it.first == at.first }?.second
+    val next = { if (at.first + 1 < c.parts.size) at = at.first + 1 to 0 }
+    when (c.kind) {
+        "sound" -> SoundPlayer(u, c, at.first, at.second, onNote, next) { p, ms -> at = p to ms }
+        "video" -> {
+            if (u == null) LoadingRow() else key(u) {
+                AndroidView({ x -> VideoView(x).apply { setMediaController(MediaController(x).also { it.setAnchorView(this) }); setVideoURI(Uri.parse(u)); setOnErrorListener { _, _, _ -> onNote("This video could not be played here. Save it and open it with your gallery."); true }; setOnCompletionListener { next() }; setOnPreparedListener { start() } } },
+                    Modifier.fillMaxWidth().padding(top = 8.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), onRelease = { it.stopPlayback() })
+            }
+            if (c.parts.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(enabled = at.first > 0, onClick = { at = at.first - 1 to 0 }) { Icon(Icons.Filled.SkipPrevious, "10 minutes back") }
+                Text("Part ${at.first + 1} of ${c.parts.size}", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                IconButton(enabled = at.first + 1 < c.parts.size, onClick = next) { Icon(Icons.Filled.SkipNext, "10 minutes on") }
+            }
+        }
+        else -> if (u == null) LoadingRow() else NetPicture(u)
     }
 }
 
@@ -212,32 +281,41 @@ private fun NetPicture(url: String) {
 }
 
 @Composable
-private fun SoundPlayer(url: String, onNote: (String) -> Unit) {
-    val mp = remember(url) { MediaPlayer() }
+private fun SoundPlayer(url: String?, c: Capture, part: Int, startMs: Int, onNote: (String) -> Unit, onEnd: () -> Unit, onJump: (Int, Int) -> Unit) {
     var ready by remember(url) { mutableStateOf(false) }
     var playing by remember(url) { mutableStateOf(false) }
-    var pos by remember(url) { mutableStateOf(0) }
-    var drag by remember(url) { mutableStateOf<Float?>(null) }
-    DisposableEffect(url) {
-        mp.setOnPreparedListener { ready = true; it.start(); playing = true }
-        mp.setOnCompletionListener { playing = false }
-        mp.setOnErrorListener { _, _, _ -> onNote("This recording could not be played here. Save it and open it with your music app."); playing = false; true }
-        runCatching { mp.setDataSource(url); mp.prepareAsync() }.onFailure { onNote("This recording could not be opened.") }
-        onDispose { mp.release() }
+    var pos by remember(url) { mutableStateOf(startMs) }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val mp = remember(url) { url?.let { MediaPlayer() } }
+    val ended by rememberUpdatedState(onEnd)
+    DisposableEffect(mp) {
+        mp?.setOnPreparedListener { ready = true; if (startMs > 0) it.seekTo(startMs); it.start(); playing = true }
+        mp?.setOnCompletionListener { playing = false; ended() }
+        mp?.setOnErrorListener { _, _, _ -> onNote("This recording could not be played here. Save it and open it with your music app."); playing = false; true }
+        if (mp != null && url != null) runCatching { mp.setDataSource(url); mp.prepareAsync() }.onFailure { onNote("This recording could not be opened.") }
+        onDispose { mp?.release() }
     }
-    LaunchedEffect(playing) { while (playing) { pos = runCatching { mp.currentPosition }.getOrDefault(pos); delay(300) } }
-    val length = if (ready) runCatching { mp.duration }.getOrDefault(0).coerceAtLeast(1) else 1
+    LaunchedEffect(playing) { while (playing) { pos = runCatching { mp!!.currentPosition }.getOrDefault(pos); delay(300) } }
+    val own = if (ready) runCatching { mp!!.duration }.getOrDefault(0).coerceAtLeast(1).toLong() else 1L
+    val before = (0 until part).sumOf { c.partMs(it) }
+    val length = (if (c.fromPc) c.seconds * 1000 else own).coerceAtLeast(1)
+    val now = drag?.let { (it * length).toLong() } ?: (before + pos)
     Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(enabled = ready, onClick = { if (playing) mp.pause() else mp.start(); playing = !playing }) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play") }
-        Slider(drag ?: (pos.toFloat() / length).coerceIn(0f, 1f), { drag = it }, Modifier.weight(1f), enabled = ready, onValueChangeFinished = { drag?.let { d -> pos = (d * length).toInt(); mp.seekTo(pos) }; drag = null })
+        IconButton(enabled = ready, onClick = { if (playing) mp?.pause() else mp?.start(); playing = !playing }) { Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing) "Pause" else "Play") }
+        Slider(drag ?: (now.toFloat() / length).coerceIn(0f, 1f), { drag = it }, Modifier.weight(1f), enabled = ready, onValueChangeFinished = {
+            var ms = ((drag ?: 0f) * length).toLong(); var p = 0
+            while (p < c.parts.size - 1 && ms >= c.partMs(p)) ms -= c.partMs(p++)
+            if (p == part) { pos = ms.toInt(); mp?.seekTo(pos) } else onJump(p, ms.toInt())
+            drag = null
+        })
         Spacer(Modifier.width(8.dp))
-        Text(if (ready) "${clock(pos / 1000L)} / ${clock(length / 1000L)}" else "Loading", style = MaterialTheme.typography.labelSmall)
+        Text(if (ready) "${clock(now / 1000)} / ${clock(length / 1000)}" else "Loading", style = MaterialTheme.typography.labelSmall)
     }
 }
 
 /** Records the PC's microphone, or its screen with the voice, for as long as you like. The PC records: the app and the phone may be closed. */
 @Composable
-internal fun RecorderCard(session: RoomSession, target: DeviceRow, kind: String) {
+internal fun RecorderCard(session: RoomSession, target: DeviceRow, kind: String, changed: Int = 0) {
     val scope = rememberCoroutineScope()
     var state by remember(target.id, kind) { mutableStateOf<JSONObject?>(null) }
     var files by remember(target.id, kind) { mutableStateOf<List<FileRow>>(emptyList()) }
@@ -249,7 +327,7 @@ internal fun RecorderCard(session: RoomSession, target: DeviceRow, kind: String)
     val recording = state?.optBoolean("recording") == true
 
     fun take(s: JSONObject) { state = s; seconds = s.optLong("seconds") }
-    LaunchedEffect(target.id, kind) {
+    LaunchedEffect(target.id, kind, changed) {
         while (true) {
             runCatching { Api.rpc(session, target.id, "recorder", mapOf("op" to "status", "kind" to kind)) }.onSuccess { s ->
                 val before = state?.optJSONArray("saved")?.toString(); take(s)
@@ -287,7 +365,7 @@ internal fun RecorderCard(session: RoomSession, target: DeviceRow, kind: String)
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(clock(seconds), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (busy && recording) "Saving the recording" else if (recording) "Recording. You can close the app, it goes on." else "Records on the PC until you stop, even for days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (busy && recording) "Saving the recording" else if (recording) "Recording to the cloud. You can close everything, it goes on." else "Goes straight to the cloud until you stop, even for days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (kind == "screen") Row(verticalAlignment = Alignment.CenterVertically) { Text("Record voice", Modifier.weight(1f)); Switch(if (recording) state?.optBoolean("voice") ?: voice else voice, { voice = it }, enabled = !recording) }
@@ -297,30 +375,104 @@ internal fun RecorderCard(session: RoomSession, target: DeviceRow, kind: String)
     }
 }
 
-/** What one PC has in the room's storage. */
+private val EVENTS = mapOf("Clipboard" to Icons.Filled.ContentPaste, "Command" to Icons.Filled.Terminal, "Power" to Icons.Filled.PowerSettingsNew, "File/Link" to Icons.Filled.UploadFile, "Display" to Icons.Filled.DesktopWindows, "Alert" to Icons.Filled.Warning)
+private val QUIET = Regex("helper|update|service|host|agent|crash|broker|daemon|tray|launcher|container|watchdog|runtime|webview|^cmd\\.exe|^node\\.exe|^powershell|^(system|registry|idle|smss|csrss|wininit|winlogon|lsass|dwm|sihost|taskhostw|ctfmon|spoolsv|memory compression|fontdrvhost|searchindexer|lsaiso|securityhealth\\w*)(\\.exe)?$", RegexOption.IGNORE_CASE)
+
+/** Everything about one PC: the apps that ran today or this week, what was done from FileLink, and its recordings and pictures. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DeviceStorageSheet(session: RoomSession, pc: String, onClose: () -> Unit) {
+internal fun DeviceSheet(session: RoomSession, pc: String, online: Boolean, onControl: (() -> Unit)?, onClose: () -> Unit) {
     var files by remember { mutableStateOf<List<FileRow>?>(null) }
     var tab by remember { mutableStateOf("all") }
     var note by remember { mutableStateOf<String?>(null) }
     var round by remember { mutableStateOf(0) }
+    var days by remember { mutableStateOf(1) }
+    var all by remember { mutableStateOf(false) }
+    var data by remember { mutableStateOf<JSONObject?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(pc, round) { files = captures(session, pc) }
+    LaunchedEffect(pc, days) {
+        data = null; problem = null
+        try { data = Api.call("deviceActivity", mapOf("target" to pc, "days" to days), session = session) } catch (e: CancellationException) { throw e } catch (e: Exception) { problem = oops(e) }
+    }
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val fmt = remember(days) { java.text.SimpleDateFormat(if (days == 1) "HH:mm" else "EEE HH:mm", java.util.Locale.getDefault()) }
+    @Composable fun Head(t: String) = Text(t, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(true)) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(pc, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            val all = files
-            if (all == null) LoadingRow()
-            else if (all.isEmpty()) Text("Nothing saved yet. Record this PC in Control Center, under Audio or Display.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else {
-                Text(sizeText(all.sumOf { it.size }) + " in the room", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("all" to "All", "sound" to "Sound", "video" to "Screen", "picture" to "Pictures").forEach { (k, l) ->
-                        FilterChip(tab == k, { tab = k }, label = { Text("$l ${all.count { k == "all" || kindOf(it.name) == k }}") })
+        Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(pc, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (online) "Online" else "Offline", color = if (online) Color(0xFF34C759) else grey, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (onControl != null) Button(onClick = onControl) { Text("Control") }
+            }
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(1 to "Last 24 hours", 7 to "Last 7 days").forEachIndexed { i, (d, l) -> SegmentedButton(days == d, { days = d }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } }
+            }
+            problem?.let { Text(it, color = grey) }
+            val a = data
+            if (a == null && problem == null) LoadingRow()
+            if (a != null) {
+                val per = a.optJSONArray("perDay")
+                if (days == 7 && per != null && per.length() > 0) {
+                    Head("PC in use")
+                    val rows = (0 until per.length()).map { per.getJSONObject(it) }; val most = rows.maxOf { it.optDouble("seconds") }.coerceAtLeast(1.0)
+                    Row(Modifier.fillMaxWidth().height(130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                        rows.forEach { d ->
+                            val s = d.optDouble("seconds"); val grow = remember(d) { Animatable(0f) }
+                            LaunchedEffect(d) { grow.animateTo((s / most).toFloat(), tween(450)) }
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text((if (s < 36000) "%.1f h" else "%.0f h").format(s / 3600), style = MaterialTheme.typography.labelSmall, color = grey, maxLines = 1)
+                                Spacer(Modifier.height(4.dp))
+                                Box(Modifier.widthIn(max = 40.dp).fillMaxWidth().height((4 + 84 * grow.value).dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.primary))
+                                Spacer(Modifier.height(4.dp))
+                                Text(runCatching { java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(d.optString("day"))!!) }.getOrDefault(""), style = MaterialTheme.typography.labelSmall, color = grey)
+                            }
+                        }
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Head("Apps") }; FilterChip(all, { all = !all }, label = { Text("Background too") }) }
+                val apps = a.optJSONObject("apps") ?: JSONObject(); val icons = a.optJSONObject("icons")
+                val names = remember(a, all) { apps.keys().asSequence().filter { all || !QUIET.containsMatchIn(it) }.sortedByDescending { apps.getJSONObject(it).optDouble("seconds") }.take(40).toList() }
+                if (names.isEmpty()) Text("Nothing yet. It fills in while the PC is on, once its FileLink agent is up to date.", color = grey)
+                val top = names.maxOfOrNull { apps.getJSONObject(it).optDouble("seconds") }?.coerceAtLeast(1.0) ?: 1.0
+                names.forEach { n ->
+                    val o = apps.getJSONObject(n)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBox(icons?.optString(n)?.ifBlank { null }, 36); Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row { Text(pretty(n), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium); Text(clock(o.optLong("seconds")), color = grey, style = MaterialTheme.typography.bodyMedium) }
+                            LinearProgressIndicator({ (o.optDouble("seconds") / top).toFloat() }, Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                            Text("${fmt.format(java.util.Date(o.optLong("first")))} to ${fmt.format(java.util.Date(o.optLong("last")))}", color = grey, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Head("Done from FileLink")
+                val ev = a.optJSONArray("events")
+                if (ev == null || ev.length() == 0) Text("Nothing in this time.", color = grey)
+                for (i in 0 until minOf(ev?.length() ?: 0, 60)) {
+                    val e = ev!!.getJSONObject(i)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(EVENTS[e.optString("category")] ?: Icons.Filled.Settings, null, Modifier.size(18.dp), tint = if (e.optString("status") == "ERROR") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp)); Text(e.optString("details"), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                        Text(runCatching { fmt.format(java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(e.optString("created_at"))!!) }.getOrDefault(""), color = grey, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+            Head("Recordings and pictures")
+            val saved = files
+            if (saved == null) LoadingRow()
+            else if (saved.isEmpty()) Text("Nothing saved yet. Record this PC in Control Center, under Audio or Display.", color = grey)
+            else {
+                Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("all" to "All", "sound" to "Sound", "video" to "Screen", "picture" to "Pictures").forEach { (k, l) ->
+                        FilterChip(tab == k, { tab = k }, label = { Text("$l ${groupCaptures(saved.filter { k == "all" || kindOf(it.name) == k }).size}") })
+                    }
+                }
+                Text(sizeText(saved.sumOf { it.size }) + " in the room", color = grey, style = MaterialTheme.typography.bodySmall)
                 note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                CaptureList(session, all.filter { tab == "all" || kindOf(it.name) == tab }, { note = it }) { round++ }
+                CaptureList(session, saved.filter { tab == "all" || kindOf(it.name) == tab }, { note = it }) { round++ }
             }
         }
     }

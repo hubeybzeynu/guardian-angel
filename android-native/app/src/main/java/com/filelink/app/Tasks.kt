@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ private val FRIENDLY = mapOf(
     "telegram.exe" to "Telegram", "whatsapp.exe" to "WhatsApp", "discord.exe" to "Discord", "spotify.exe" to "Spotify", "vlc.exe" to "VLC media player",
 )
 
-private fun pretty(exe: String): String {
+internal fun pretty(exe: String): String {
     FRIENDLY[exe.lowercase()]?.let { return it }
     val base = exe.removeSuffix(".exe").removeSuffix(".EXE").replace('_', ' ').replace('-', ' ').trim()
     if (base.isEmpty()) return exe
@@ -252,31 +253,10 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
                             Spacer(Modifier.width(12.dp)); Text(u?.optString("name") ?: "", fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    val ws = i.optJSONArray("windows")
-                    items((0 until (ws?.length() ?: 0)).map { ws!!.getJSONObject(it) }) { w ->
-                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                val exe = w.optString("exe")
-                                val tabs = w.optJSONArray("tabs")
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconBox(browsers.firstOrNull { it.exe.equals(exe, true) }?.icon, 30); Spacer(Modifier.width(10.dp))
-                                    Text(if (w.optBoolean("private")) "Private window. FileLink does not read it." else "${BROWSERS[exe] ?: exe}: ${tabs?.length() ?: 0} tabs", fontWeight = FontWeight.SemiBold)
-                                }
-                                for (k in 0 until (tabs?.length() ?: 0)) {
-                                    val t = tabs!!.getJSONObject(k)
-                                    if (hit(t.optString("title"))) Row(verticalAlignment = Alignment.CenterVertically) {
-                                        val ic = t.optString("icon")
-                                        if (ic.isBlank()) Icon(Icons.Filled.Language, null, Modifier.size(20.dp)) else Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(5.dp)) { Box(Modifier.padding(2.dp)) { IconBox(ic, 16) } }
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(t.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (t.optBoolean("active")) FontWeight.SemiBold else FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    items(browserUsers(i), key = { it.key }) { u -> BrowserUserCard(u, browsers.firstOrNull { it.exe.equals(u.exe, true) }?.icon) { hit(it) } }
                 }
                 if (fBrowsers.isEmpty()) item { Text("No browser is running on ${target.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                items(fBrowsers) { b ->
+                if (info == null) items(fBrowsers) { b ->
                     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -331,5 +311,57 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
             },
             dismissButton = { TextButton(onClick = { end = null }) { Text("Cancel") } },
         )
+    }
+}
+
+private class BrowserUser(val key: String, val exe: String, val name: String, val icon: String?, val private: Boolean, val windows: Int, val tabs: List<JSONObject>)
+
+/** The windows of each browser by the browser user they belong to. Private windows are counted, never read. */
+private fun browserUsers(i: JSONObject): List<BrowserUser> {
+    val ws = i.optJSONArray("windows") ?: return emptyList(); val profiles = i.optJSONObject("profiles")
+    return (0 until ws.length()).map { ws.getJSONObject(it) }.groupBy { w ->
+        val exe = w.optString("exe"); val known = profiles?.optJSONArray(exe)
+        exe to if (w.optBoolean("private")) "private" else w.optString("profile").ifBlank { if (known?.length() == 1) known.getJSONObject(0).optString("dir") else if (known != null && known.length() > 0) "Default" else "" }
+    }.map { (k, l) ->
+        val (exe, dir) = k; val known = profiles?.optJSONArray(exe); val secret = dir == "private"
+        val p = (0 until (known?.length() ?: 0)).map { known!!.getJSONObject(it) }.firstOrNull { it.optString("dir") == dir }
+        BrowserUser("$exe|$dir", exe, if (secret) "Private windows" else p?.optString("name")?.ifBlank { null } ?: dir.ifBlank { "Browser" }, p?.optString("icon")?.ifBlank { null }, secret, l.size,
+            if (secret) emptyList() else l.flatMap { w -> w.optJSONArray("tabs")?.let { t -> (0 until t.length()).map { t.getJSONObject(it) } } ?: emptyList() })
+    }
+}
+
+/** One browser user: tap to see that user's open tabs with their site icons. */
+@Composable
+private fun BrowserUserCard(u: BrowserUser, browserIcon: String?, hit: (String) -> Boolean) {
+    var open by remember(u.key) { mutableStateOf(false) }
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "turn")
+    Surface(onClick = { if (!u.private) open = !open }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box {
+                    if (u.icon != null) Box(Modifier.clip(androidx.compose.foundation.shape.CircleShape)) { IconBox(u.icon, 44) }
+                    else Icon(if (u.private) Icons.Filled.VisibilityOff else Icons.Filled.AccountCircle, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+                    if (browserIcon != null) Box(Modifier.align(Alignment.BottomEnd)) { IconBox(browserIcon, 18) }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(u.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text((BROWSERS[u.exe] ?: u.exe) + if (u.private) ", ${u.windows} open, not read" else ", ${u.tabs.size} tab${if (u.tabs.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!u.private) Icon(Icons.Filled.ExpandMore, if (open) "Hide tabs" else "Show tabs", Modifier.graphicsLayer { rotationZ = turn })
+            }
+            androidx.compose.animation.AnimatedVisibility(open) {
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    u.tabs.filter { hit(it.optString("title")) }.forEach { t ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val ic = t.optString("icon")
+                            if (ic.isBlank()) Icon(Icons.Filled.Language, null, Modifier.size(24.dp)) else Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(6.dp)) { Box(Modifier.padding(3.dp)) { IconBox(ic, 18) } }
+                            Spacer(Modifier.width(12.dp))
+                            Text(t.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (t.optBoolean("active")) FontWeight.SemiBold else FontWeight.Normal, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
