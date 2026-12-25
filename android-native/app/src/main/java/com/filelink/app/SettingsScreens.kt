@@ -101,7 +101,7 @@ internal fun Group(content: @Composable ColumnScope.() -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    user: User, store: Store, rooms: List<RoomRow>, onClose: () -> Unit, onLogout: () -> Unit, onTheme: () -> Unit,
+    user: User, store: Store, known: List<RoomRow>, onClose: () -> Unit, onLogout: () -> Unit, onTheme: () -> Unit,
     onUser: (User) -> Unit = {}, onRoomsChanged: () -> Unit = {}, startPage: String? = null,
 ) {
     val ctx = LocalContext.current
@@ -109,7 +109,12 @@ fun SettingsScreen(
     var content by remember { mutableStateOf(Content.load(ctx, store)) }
     LaunchedEffect(Unit) { Content.refresh(store)?.let { content = it } }
 
-    BackHandler(enabled = page != null) { page = null }
+    // Asked here, because Settings also opens from inside a room, where the list of rooms is not at hand.
+    var rooms by remember(known) { mutableStateOf(known) }
+    var again by remember { mutableIntStateOf(0) }
+    LaunchedEffect(again, page) { runCatching { rooms = Api.myRooms(user) } }
+
+    BackHandler { if (page != null) page = null else onClose() }
     val title = when (page) {
         "profile" -> "Profile"; "plans" -> "Plans & pricing"; "rooms" -> "Rooms"; "connectors" -> "Connectors"; "pcpasswords" -> "PC passwords"; "aiproviders" -> "AI providers"
         "appearance" -> "Appearance"; "help" -> "Help"; "privacy" -> "Privacy Policy"; "terms" -> "Terms of Service"
@@ -148,7 +153,7 @@ fun SettingsScreen(
                         Row3(Icons.Filled.CreditCard, "Plans & pricing", "${user.tierLabel.ifBlank { "Free" }} plan") { page = "plans" }
                     }
                     Group {
-                        Row3(Icons.Filled.MeetingRoom, "Rooms", "${rooms.size} rooms") { page = "rooms" }
+                        Row3(Icons.Filled.MeetingRoom, "Rooms", if (rooms.size == 1) "1 room" else "${rooms.size} rooms") { page = "rooms" }
                         Row3(Icons.Filled.Key, "PC passwords", "Unlock the settings on your PCs") { page = "pcpasswords" }
                         Row3(OwnIcons.Plug, "Connectors", "Links for AI assistants") { page = "connectors" }
                         Row3(OwnIcons.AiKey, "AI providers", "Your own keys, next one used when credit ends") { page = "aiproviders" }
@@ -181,7 +186,7 @@ fun SettingsScreen(
                 } }
                 "profile" -> LoadGate(user, onUser, "profile") { ProfilePage(user, onUser, onLogout) }
                 "plans" -> LoadGate(user, onUser, "plans") { PlansPage(user, onUser) }
-                "rooms" -> LoadGate(user, onUser, "rooms") { RoomsManagePage(user, rooms, onRoomsChanged) }
+                "rooms" -> LoadGate(user, onUser, "rooms") { RoomsManagePage(user, rooms) { again++; onRoomsChanged() } }
                 "pcpasswords" -> Column(Modifier.verticalScroll(rememberScrollState())) { PcPasswordsPage(user) }
                 "connectors" -> LoadGate(user, onUser, "connectors") { ConnectorsPage(user) }
                 "aiproviders" -> AiProvidersPage(user)

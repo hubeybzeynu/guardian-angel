@@ -404,7 +404,7 @@ private fun RoomMenu(
         ) {
             val c = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
             IconSpot(icon, 38.dp, if (on) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primaryContainer, if (on) c else MaterialTheme.colorScheme.primary)
-            Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 17.sp, letterSpacing = (-0.2).sp, maxLines = 2)
+            Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = if (label.split(" ").any { it.length > 9 }) 12.sp else 14.sp, lineHeight = 17.sp, letterSpacing = (-0.3).sp, maxLines = 2)
         }
     }
 
