@@ -95,11 +95,18 @@ private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 private fun way(at: Float, i: Int) = clamp((at - i - 0.22f) / 0.56f)
 
 private suspend fun picture(ctx: Context, name: String): ImageBitmap? = withContext(Dispatchers.IO) {
-    runCatching { ctx.assets.open("story/$name.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+    runCatching { ctx.assets.open(if (name.startsWith("desk")) "story/$name.webp" else "story3d/$name.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+}
+
+/** What FileLink does, once, before the first sign-in: in 3D, or with pictures where a phone cannot do that. */
+@Composable
+fun IntroScreen(onDone: () -> Unit) {
+    var flat by remember { mutableStateOf(false) }
+    if (flat) PictureStory(onDone) else Story3D(onDone) { flat = true }
 }
 
 @Composable
-fun IntroScreen(onDone: () -> Unit) {
+private fun PictureStory(onDone: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val still = remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
