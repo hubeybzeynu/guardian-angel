@@ -23,9 +23,10 @@ import androidx.compose.ui.graphics.vector.PathParser
  */
 private fun shape(d: String): Path = PathParser().parsePathString(d).toPath()
 
-private val ARROW by lazy { shape("M5 5L39 20L22 25L14 42Z") }
-private val SHINE by lazy { shape("M12 10.5L25 16.2M29.5 18.2L31 18.9") }
-private val RINGS by lazy { shape("M-2.9 23.8A24 24 0 1 1 23.8 -2.9M-3.4 14.6A15 15 0 1 1 8.6 -12.3M11.8 -9.2A15 15 0 0 1 14.8 -2.6") }
+private val ARROW by lazy { shape("M5 5L42 24.5L26.5 28.8Q22.8 29.8 21 33.2L13.5 47Z") }
+private val SHADE by lazy { shape("M5 5L13.5 47L17.6 39.4Z") }
+private val SHINE by lazy { shape("M12 11L31 21M35.4 23.4L36.8 24.1") }
+private val RINGS by lazy { shape("M-2.3 18.9A19 19 0 1 1 18.7 3.6M-3.7 12A12.5 12.5 0 1 1 9.3 -8.4M11.5 -4.9A12.5 12.5 0 0 1 12.5 0.2") }
 private val UP by lazy { shape("M-9 -8L0 -16L9 -8M-9 -18L0 -26L9 -18") }
 private val DOWN by lazy { shape("M-9 8L0 16L9 8M-9 18L0 26L9 18") }
 
@@ -57,7 +58,7 @@ fun DrawScope.livePointer(tip: Offset, unit: Float, mark: PointerMark) {
             val out = 1f - (1f - t) * (1f - t) * (1f - t)
             val c = if (mark.kind == PointerMark.Kind.RightClick) Color(0xFFFFB547) else blue
             withTransform({ rotate(-40f * (1f - out), Offset.Zero); scale(0.3f + 0.95f * out, 0.3f + 0.95f * out, Offset.Zero) }) {
-                line(RINGS, Color.White, 5.4f, fade * 0.9f); line(RINGS, c, 3.2f, fade)
+                line(RINGS, Color.White, 5f, fade); line(RINGS, c, 3f, fade)
             }
         }
         if (t < 1f && wheel) {
@@ -71,7 +72,8 @@ fun DrawScope.livePointer(tip: Offset, unit: Float, mark: PointerMark) {
         val s = if (t < 0.4f && !wheel) 1f - 0.28f * (1f - kotlin.math.abs(t / 0.2f - 1f)) else 1f
         withTransform({ scale(s, s, Offset.Zero) }) {
             line(ARROW, Color.White, 12f); line(ARROW, Color(0xFF06182F), 9f); line(ARROW, blue, 3f)
-            drawPath(ARROW, blue, style = Fill); line(SHINE, Color.White, 2.4f)
+            drawPath(ARROW, blue, style = Fill)
+            line(SHADE, Color(0xFF1263D6), 2.4f); drawPath(SHADE, Color(0xFF1263D6), style = Fill); line(SHINE, Color.White, 2.4f)
         }
     }
 }

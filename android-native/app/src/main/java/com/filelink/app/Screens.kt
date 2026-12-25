@@ -398,13 +398,13 @@ private fun RoomMenu(
     @Composable
     fun RowScope.Tile(icon: ImageVector, label: String, on: Boolean = false, action: () -> Unit) {
         Column(
-            Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClick = action).padding(12.dp),
+            Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.primary else if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
+                .clickable(onClick = action).padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             val c = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
             Icon(icon, null, Modifier.size(25.dp), tint = c)
-            Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 18.sp, maxLines = 2)
+            Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 17.sp, letterSpacing = (-0.2).sp, maxLines = 2)
         }
     }
 
