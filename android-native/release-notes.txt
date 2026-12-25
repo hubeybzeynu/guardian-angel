@@ -1,1 +1,1 @@
-A new opening with a real PC and phone. Adding a PC is two steps with a code. Files that open can always be closed, also without a connection.
+New blue look in light and dark, and a menu on the left. Live screen: rotate it, make the pointer bigger or smaller, slide on the picture to move it, and the typing box stays above the keyboard. Change who may control each PC, its colour and its password from your phone. Allow or refuse an AI from your phone. A clear notice when a PC is offline.
