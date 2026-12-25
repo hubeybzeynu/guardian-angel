@@ -20,6 +20,8 @@ data class User(
     val username: String,
     val nickname: String?,
     val tierLabel: String,
+    /** The picture of the account as a small data URL; null = the first letter of the name. */
+    val picture: String? = null,
 )
 
 data class RoomSession(
@@ -61,7 +63,7 @@ class Store(ctx: Context) {
             val j = JSONObject(it)
             User(
                 j.getString("userId"), j.getString("userToken"), j.getString("username"),
-                j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""),
+                j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""), j.optString("picture").ifBlank { null },
             )
         }.getOrNull()
     }
@@ -75,7 +77,7 @@ class Store(ctx: Context) {
         }
         val j = JSONObject()
             .put("userId", u.userId).put("userToken", u.userToken).put("username", u.username)
-            .put("nickname", u.nickname ?: "").put("tierLabel", u.tierLabel)
+            .put("nickname", u.nickname ?: "").put("tierLabel", u.tierLabel).put("picture", u.picture ?: "")
         p.edit().putString("user", j.toString()).apply()
     }
 

@@ -146,6 +146,15 @@ fun RemoteFullScreen(
     onExplorer: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val mark = remember { PointerMark() }
+    fun click(x: Int, y: Int, button: String, double: Boolean) {
+        scope.launch { mark.show(if (button == "right") PointerMark.Kind.RightClick else PointerMark.Kind.Click) }
+        onClick(x, y, button, double)
+    }
+    fun wheel(amount: Int, x: Int, y: Int) {
+        scope.launch { mark.show(if (amount >= 0) PointerMark.Kind.Up else PointerMark.Kind.Down) }
+        onScroll(amount, x, y)
+    }
     var typing by remember { mutableStateOf(false) }
     var term by remember { mutableStateOf(false) }          // terminal mode: admin shell on this PC
     var termIn by remember { mutableStateOf("") }
@@ -234,10 +243,10 @@ fun RemoteFullScreen(
         val at = px(cursor)
         if (now - lastTapAt < 320) {
             pendingTap?.cancel(); pendingTap = null; lastTapAt = 0
-            onClick(at.first, at.second, "left", true)
+            click(at.first, at.second, "left", true)
         } else {
             lastTapAt = now
-            pendingTap = scope.launch { delay(300); onClick(at.first, at.second, "left", false); pendingTap = null }
+            pendingTap = scope.launch { delay(300); click(at.first, at.second, "left", false); pendingTap = null }
         }
     }
     fun move(d: Offset, widthPx: Float, heightPx: Float, gain: Float) {
@@ -368,8 +377,8 @@ fun RemoteFullScreen(
                     add(Tool(Icons.Filled.UploadFile, "Send", false, false, short = "Send") { uiTouch(); onSendFile() })
                     add(Tool(Icons.Filled.Terminal, "Terminal (admin)", term, false, short = "Terminal") { term = !term; typing = false; if (term) immersive = false })
                     add(Tool(Icons.Filled.OpenInBrowser, "Open file / link", false, false, short = "Open") { onOpenLink() })
-                    add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true, short = "Up") { val a = px(cursor); onScroll(360, a.first, a.second) })
-                    add(Tool(Icons.Filled.KeyboardArrowDown, "Scroll down", false, true, short = "Down") { val a = px(cursor); onScroll(-360, a.first, a.second) })
+                    add(Tool(Icons.Filled.KeyboardArrowUp, "Scroll up", false, true, short = "Up") { val a = px(cursor); wheel(360, a.first, a.second) })
+                    add(Tool(Icons.Filled.KeyboardArrowDown, "Scroll down", false, true, short = "Down") { val a = px(cursor); wheel(-360, a.first, a.second) })
                     add(Tool(Icons.Filled.SelectAll, "Select all", false, false, short = "All") { onKey("ctrl+a") })
                     add(Tool(Icons.Filled.ContentCopy, "Copy", false, false) { onCopyToPhone() })
                     add(Tool(Icons.Filled.ContentPaste, "Paste", false, false) { onPasteFromPhone() })
@@ -426,19 +435,7 @@ fun RemoteFullScreen(
                             // Arrow cursor, drawn at a constant size whatever the zoom
                             val cx = cursor.x * size.width
                             val cy = cursor.y * size.height
-                            val k = 1f / zoom
-                            val arrow = Path().apply {
-                                moveTo(cx, cy)
-                                lineTo(cx, cy + 34f * k)
-                                lineTo(cx + 9f * k, cy + 26f * k)
-                                lineTo(cx + 16f * k, cy + 40f * k)
-                                lineTo(cx + 22f * k, cy + 37f * k)
-                                lineTo(cx + 15f * k, cy + 24f * k)
-                                lineTo(cx + 26f * k, cy + 24f * k)
-                                close()
-                            }
-                            drawPath(arrow, Color.White)
-                            drawPath(arrow, Color.Black, style = Stroke(width = 2f * k, join = StrokeJoin.Round))
+                            livePointer(Offset(cx, cy), 0.95f * density / zoom, mark)
                         }
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
@@ -604,7 +601,7 @@ fun RemoteFullScreen(
                     Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF2C2C2E))
-                                .pointerInput(Unit) { detectTapGestures { val a = px(cursor); onClick(a.first, a.second, "left", false) } },
+                                .pointerInput(Unit) { detectTapGestures { val a = px(cursor); click(a.first, a.second, "left", false) } },
                             contentAlignment = Alignment.Center,
                         ) { Text("Left", color = Color.White) }
                         Box(
@@ -618,7 +615,7 @@ fun RemoteFullScreen(
                                             if (kotlin.math.abs(acc) >= 24f) {
                                                 val a = px(cursor)
                                                 // Finger down = page moves down = wheel up (positive).
-                                                onScroll((acc * 4).toInt().coerceIn(-1200, 1200), a.first, a.second)
+                                                wheel((acc * 4).toInt().coerceIn(-1200, 1200), a.first, a.second)
                                                 acc = 0f
                                             }
                                         },
@@ -633,7 +630,7 @@ fun RemoteFullScreen(
                         }
                         Box(
                             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF2C2C2E))
-                                .pointerInput(Unit) { detectTapGestures { val a = px(cursor); onClick(a.first, a.second, "right", false) } },
+                                .pointerInput(Unit) { detectTapGestures { val a = px(cursor); click(a.first, a.second, "right", false) } },
                             contentAlignment = Alignment.Center,
                         ) { Text("Right", color = Color.White) }
                     }

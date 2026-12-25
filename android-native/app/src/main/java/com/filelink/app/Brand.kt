@@ -113,7 +113,10 @@ fun LoadGate(user: User, onUser: (User) -> Unit, key: Any?, content: @Composable
         runCatching {
             val j = Api.call("userMe", user = user, readTimeoutMs = 12_000)
             val tier = j.optString("tierLabel", "")
-            if (tier.isNotBlank() && tier != user.tierLabel) onUser(user.copy(tierLabel = tier))
+            // An older server does not send a picture at all: keep the one we have.
+            val picture = if (!j.has("picture")) user.picture else if (j.isNull("picture")) null else j.optString("picture").ifBlank { null }
+            val now = user.copy(tierLabel = tier.ifBlank { user.tierLabel }, picture = picture)
+            if (now != user) onUser(now)
         }
         val left = 350 - (System.currentTimeMillis() - started)
         if (left > 0) delay(left)

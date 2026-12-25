@@ -133,7 +133,7 @@ fun SettingsScreen(
                         ListItem(
                             headlineContent = { Text(user.nickname ?: user.username, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) },
                             supportingContent = { Text("@${user.username}") },
-                            leadingContent = { FileLinkLogo(40.dp) },
+                            leadingContent = { UserFace(user, 44.dp) },
                             trailingContent = {
                                 Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                     Text(user.tierLabel.ifBlank { "Free" }, Modifier.padding(horizontal = 12.dp, vertical = 5.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)

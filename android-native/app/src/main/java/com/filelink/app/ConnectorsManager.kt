@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
@@ -120,14 +123,14 @@ fun ConnectorsPage(user: User) {
         }
 
         Button(onClick = { create = true }, enabled = data != null && data?.optBoolean("needsMigration") != true && activeCount < maxCount, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) {
-            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Generate a new connector")
+            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("New connector")
         }
-        if (data != null && activeCount >= maxCount) Text("You reached the connector limit of your plan. Revoke or delete one, or upgrade.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (data != null && activeCount >= maxCount) Text("You reached the connector limit of your plan. Delete one, or upgrade.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         for (i in 0 until links.length()) {
             val l = links.getJSONObject(i)
             val revoked = l.optBoolean("revoked"); val expired = l.optBoolean("expired")
-            val state = when { revoked -> "Revoked"; expired -> "Expired"; else -> "Active" }
+            val state = when { revoked -> "Turned off"; expired -> "Expired"; else -> "Active" }
             var open by remember(l.optString("id")) { mutableStateOf(false) }
             Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().animateContentSize()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -169,10 +172,10 @@ fun ConnectorsPage(user: User) {
                                 usageFor = l; usage = null
                                 scope.launch { usage = try { Api.call("connectorUsage", mapOf("id" to id), user = user) } catch (e: Exception) { JSONObject().put("error", errText(e)) } }
                             }, label = { Text("Usage") }, leadingIcon = { Icon(Icons.Filled.BarChart, null, Modifier.size(18.dp)) })
-                            if (!revoked) AssistChip(onClick = { confirm = Triple("rotate", l, "Generate a new link? The old link stops working at once.") }, label = { Text("New link") }, leadingIcon = { Icon(Icons.Filled.Autorenew, null, Modifier.size(18.dp)) })
-                            if (!revoked) AssistChip(onClick = { confirm = Triple("revoke", l, "Revoke this connector? The assistant loses access immediately.") }, label = { Text("Revoke") }, leadingIcon = { Icon(Icons.Filled.Block, null, Modifier.size(18.dp)) })
-                            AssistChip(onClick = { confirm = Triple("delete", l, "Delete this connector for good?") }, label = { Text("Delete") }, leadingIcon = { Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)) })
+                            if (!revoked) AssistChip(onClick = { confirm = Triple("rotate", l, "The connector stays, with a new link. The old link stops working at once, so paste the new one into your assistant.") }, label = { Text("Change link") }, leadingIcon = { Icon(Icons.Filled.Autorenew, null, Modifier.size(18.dp)) })
+                            AssistChip(onClick = { confirm = Triple("delete", l, "The link stops working at once, and the connector goes from this list.") }, label = { Text("Delete") }, leadingIcon = { Icon(Icons.Filled.Delete, null, Modifier.size(18.dp)) })
                         }
+                        Text(if (revoked) "This link was turned off. Delete it, or make a new connector." else "Change link: the connector stays, the old link stops working. Delete: the connector is gone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -182,7 +185,7 @@ fun ConnectorsPage(user: User) {
     if (create) CreateConnectorDialog(maxLevel, onDismiss = { create = false }) { name, client, level, days ->
         create = false
         scope.launch {
-            working = "Generating connector…"
+            working = "Creating the connector…"
             try {
                 val f = mutableMapOf<String, Any?>("name" to name, "client" to client, "scope" to level)
                 if (days > 0) f["expiresInDays"] = days
@@ -195,43 +198,29 @@ fun ConnectorsPage(user: User) {
 
     working?.let { BusyDialog(it) { working = null } }
     shown?.let { (name, url) ->
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text("Copy the link for $name") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("This link is shown only once. Paste it into your AI assistant as a custom connector.")
-                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Text(url, Modifier.padding(12.dp), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                    }
-                    OutlinedButton(onClick = { copy(ctx, "FileLink connector", url); note = "Link copied" }) { Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Copy link") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { shown = null }) { Text("Done") } },
-        )
+        LinkDialog(name, url, onCopy = { copy(ctx, "FileLink connector", url) }) { shown = null }
     }
 
     confirm?.let { (kind, l, msgText) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text(l.optString("name")) }, text = { Text(msgText) },
+            title = { Text(if (kind == "rotate") "Change the link of ${l.optString("name")}?" else "Delete ${l.optString("name")}?") }, text = { Text(msgText) },
             confirmButton = {
                 TextButton(onClick = {
                     confirm = null
                     val id = l.optString("id")
                     scope.launch {
-                        working = when (kind) { "rotate" -> "Making a new link…"; "revoke" -> "Revoking…"; else -> "Deleting…" }
+                        working = when (kind) { "rotate" -> "Making a new link…"; else -> "Deleting…" }
                         try {
                             when (kind) {
                                 "rotate" -> { val j = Api.call("connectorRotate", mapOf("id" to id), user = user); shown = l.optString("name") to j.optString("url") }
-                                "revoke" -> { Api.call("connectorRevoke", mapOf("id" to id), user = user); note = "Revoked" }
                                 else -> { Api.call("connectorDelete", mapOf("id" to id), user = user); note = "Deleted" }
                             }
                             load()
                         } catch (e: Exception) { note = errText(e) }
                         working = null
                     }
-                }) { Text("Yes") }
+                }) { Text(if (kind == "rotate") "Change link" else "Delete", color = if (kind == "rotate") Color.Unspecified else MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
@@ -270,6 +259,44 @@ fun ConnectorsPage(user: User) {
     detailFor?.let { l -> detail?.let { u -> UsageDetailScreen(l.optString("name"), u) { detailFor = null; detail = null } } }
 }
 
+/** The new link: a box with the link on one line, one big button, and what to do next. */
+@Composable
+private fun LinkDialog(name: String, url: String, onCopy: () -> Unit, onDone: () -> Unit) {
+    var copied by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(Modifier.padding(22.dp).verticalScroll(rememberScrollState())) {
+                Text("The link for $name", fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(6.dp))
+                Text("It is shown only once. Whoever has it can use this connector, so keep it to yourself.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.background)
+                        .border(1.dp, if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                        .clickable { onCopy(); copied = true }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Link, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp))
+                    Text(url.removePrefix("https://"), fontFamily = FontFamily.Monospace, fontSize = 14.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { onCopy(); copied = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Icon(if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(if (copied) "Copied" else "Copy link", fontSize = 16.sp)
+                }
+                Spacer(Modifier.height(18.dp))
+                listOf("In Claude, open Settings, then Connectors", "Choose Add custom connector and paste the link", "Ask for something in a chat. It happens on your PC").forEachIndexed { i, t ->
+                    Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(24.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) { Text("${i + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.width(10.dp)); Text(t, fontSize = 15.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onDone, modifier = Modifier.align(Alignment.End)) { Text("Done") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CreateConnectorDialog(maxLevel: String, onDismiss: () -> Unit, onCreate: (String, String, String, Int) -> Unit) {
     var name by remember { mutableStateOf("") }
@@ -292,7 +319,7 @@ private fun CreateConnectorDialog(maxLevel: String, onDismiss: () -> Unit, onCre
             Checkbox(checked, onChange, enabled = enabled)
             Column(Modifier.weight(1f)) {
                 Text(label, fontWeight = FontWeight.Medium)
-                Text(if (enabled) sub else "$sub (needs a higher plan)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (enabled || checked) sub else "$sub (needs a higher plan)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -308,7 +335,7 @@ private fun CreateConnectorDialog(maxLevel: String, onDismiss: () -> Unit, onCre
                     CLIENTS.forEach { (k, l) -> FilterChip(client == k, { client = k }, label = { Text(l) }) }
                 }
                 Text("Permissions", style = MaterialTheme.typography.labelMedium)
-                Perm("View", "See rooms, devices and files", true, false) { }
+                Perm("View", "See rooms, devices and files. Always on", true, false) { }
                 Perm("Files", "Copy, send and manage files", files || control, allowFiles) { v -> files = v; if (!v) control = false }
                 Perm("Full control", "Run commands, power and input", control, allowControl) { v -> control = v; if (v) files = true }
                 Text("Expires", style = MaterialTheme.typography.labelMedium)
@@ -330,7 +357,7 @@ private fun CreateConnectorDialog(maxLevel: String, onDismiss: () -> Unit, onCre
         confirmButton = {
             TextButton(enabled = valid && (!custom || customText.isNotEmpty()), onClick = {
                 onCreate(name.trim().ifBlank { CLIENTS.first { it.first == client }.second }, client, level, if (custom) (customDays ?: 0) else days)
-            }) { Text("Generate") }
+            }) { Text("Create") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

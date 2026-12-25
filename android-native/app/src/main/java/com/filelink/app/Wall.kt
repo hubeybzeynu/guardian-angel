@@ -155,7 +155,7 @@ fun rememberPcPictures(session: RoomSession): Map<String, ImageBitmap> {
             delay(60_000)
         }
     }
-    val got by produceState<Map<String, ImageBitmap>>(emptyMap(), session.code) {
+    val got by produceState<Map<String, ImageBitmap>>(emptyMap(), session.code, facesAt) {
         value = withContext(Dispatchers.Default) {
             runCatching {
                 val o = Api.call("deviceIcons", session = session).optJSONObject("icons") ?: return@runCatching emptyMap()
@@ -258,9 +258,13 @@ fun PcRail(pcs: List<DeviceRow>, chosen: String?, room: Boolean?, pictures: Map<
 
 /** A device as a small lit or dark screen, for lists. */
 @Composable
-fun DeviceFace(name: String, on: Boolean, size: Dp = 44.dp) =
-    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (on) Lamp else Color(0xFF2B2D33)), contentAlignment = Alignment.Center) {
-        Text(screenLabel(name), color = if (on) Color.White else Color(0xFFADADB1), fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.38f).sp)
+fun DeviceFace(name: String, on: Boolean, size: Dp = 44.dp, picture: ImageBitmap? = null) =
+    Box {
+        Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (on) Lamp else Color(0xFF2B2D33)), contentAlignment = Alignment.Center) {
+            Text(screenLabel(name), color = if (on) Color.White else Color(0xFFADADB1), fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.38f).sp)
+        }
+        // Whose PC it is.
+        if (picture != null) UserFace(name, picture, size * 0.46f, Modifier.align(Alignment.BottomEnd).offset(4.dp, 4.dp).border(1.5.dp, MaterialTheme.colorScheme.background, androidx.compose.foundation.shape.CircleShape))
     }
 
 /* The app's own buttons: squared, with one shape everywhere. They stand in for Material's pills in this package. */

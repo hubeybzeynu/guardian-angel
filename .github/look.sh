@@ -30,12 +30,13 @@ tap "Add a PC"; sleep 4; shot 04c-add; tap Next; sleep 7; shot 04d-code; tap Clo
 adb shell input swipe 500 500 500 1800 300; sleep 1
 tap "LAB-PC-04, on"; sleep 7; shot 05-pc-files
 tap "Room storage"; sleep 4; shot 05b-room-files; tap "Project_Report"; sleep 1; shot 05b2-opening; sleep 4; shot 05b3-opened; adb shell input keyevent 4; sleep 2; settle
-tap "LAB-PC-08"; sleep 3; tap "Control"; sleep 5; shot 05c-control
-tap "Ask AI"; sleep 4; shot 05d-ai; tap "Tasks"; sleep 7; shot 05e-tasks
+tap "LAB-PC-08"; sleep 3; tap "Menu"; sleep 2; shot 05b4-menu; tap "Control"; sleep 5; shot 05c-control
+tap "Menu"; sleep 2; tap "Ask AI"; sleep 4; shot 05d-ai; tap "Menu"; sleep 2; tap "Tasks"; sleep 7; shot 05e-tasks
 tap "Menu"; sleep 2; shot 06-menu
 tap "Devices"; sleep 4; shot 07-devices
 adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "Plans"; sleep 5; shot 07b-plans
-adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "Devices"; sleep 4; tap "LAB-PC-04"; sleep 9; shot 08-pc-page; up; shot 09-pc-page
+adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "Settings"; sleep 3; tap "Profile"; sleep 6; shot 07c-profile; tap "Icon graduation cap"; sleep 5; shot 07d-picked; adb shell input keyevent 4; sleep 2; tap "Connectors"; sleep 6; shot 07e-connectors; tap "New connector"; sleep 3; shot 07f-new; tap "Create"; sleep 5; shot 07g-link; tap "Copy link"; sleep 2; shot 07h-copied; tap "Done"; sleep 2; adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 2
+tap "Menu"; sleep 2; shot 07i-menu; tap "Devices"; sleep 4; tap "LAB-PC-04"; sleep 9; shot 08-pc-page; up; shot 09-pc-page
 tap "Last 7 days"; sleep 4; up; up; up; shot 12-recordings
 tap "Play"; sleep 5; shot 13-playing
 adb shell input keyevent 4; sleep 2; shot 14-back

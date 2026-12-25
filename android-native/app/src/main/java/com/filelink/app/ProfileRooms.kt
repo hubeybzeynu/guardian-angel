@@ -63,6 +63,7 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
         dismissButton = { TextButton(onClick = { deleteOpen = false }) { Text("Cancel") } },
     )
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ProfilePicture(user, onUser)
         Text("Display name", fontWeight = FontWeight.SemiBold)
         OutlinedTextField(nickname, { nickname = it.take(24) }, singleLine = true, label = { Text("Nickname") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Button(
