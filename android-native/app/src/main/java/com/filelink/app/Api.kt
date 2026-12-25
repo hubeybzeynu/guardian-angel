@@ -42,6 +42,8 @@ data class DeviceRow(
     val osInfo: String = "",
     /** Every FileLink client running on this PC right now (CLI and desktop app can run together): kind to version. */
     val clients: List<Pair<String, String>> = emptyList(),
+    /** When it was last on (ISO time). */
+    val seen: String = "",
 )
 
 data class FolderRow(val name: String, val path: String)
