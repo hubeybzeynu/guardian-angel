@@ -9,6 +9,10 @@ m=re.findall(r'<node[^>]*?(?:text|content-desc)="%s[^"]*"[^>]*?bounds="\[(\d+),(
 print(sys.argv[1],len(m))
 if len(m)>n:
   a,b,c,d=map(int,m[n]);subprocess.run(['adb','shell','input','tap',str((a+c)//2),str((b+d)//2)])
+elif sys.argv[1] in ('Skip','Next') and 'Story' not in t:
+  # the moving 3D story cannot always be read: its two buttons are always at the same place
+  w,h=map(int,re.findall(r'(\d+)x(\d+)',subprocess.run(['adb','shell','wm','size'],capture_output=True,text=True).stdout)[-1])
+  if sys.argv[1]=='Skip': subprocess.run(['adb','shell','input','tap',str(int(w*.9)),str(int(h*.065))])
 P
 }
 up() { adb shell input swipe 500 1800 500 500 300; sleep 2; }
@@ -20,6 +24,7 @@ settle() { for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocu
 sleep 25
 P=com.filelink.app; open_app; sleep 9; shot 01-real-intro
 tap Next; sleep 1; shot 01a-story-moving; sleep 3; shot 01b-story; tap Next; sleep 4; shot 01c-story; tap Next; sleep 4; shot 01d-story; adb shell input swipe 500 1500 500 700 200; sleep 1; shot 01e-story-moving; sleep 4; shot 01f-story
+adb shell input swipe 300 700 800 760 500; sleep 2; shot 01g-turned; adb shell input tap 540 700; adb shell input tap 540 700; sleep 3; shot 01h-near; adb logcat -d | grep -iE 'chromium|webgl' | tail -30 > look/web.txt
 tap Skip; sleep 5; settle; shot 02-real-login; tap "Try the demo"
 adb shell am force-stop $P
 # FileLink Demo, next to it: opens by itself.
