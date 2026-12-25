@@ -19,45 +19,45 @@ Daemon will be stopped at the end of the build
 > Task :app:javaPreCompileDemoRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeDemoReleaseJniLibFolders
+> Task :app:processDemoReleaseManifestForPackage
 > Task :app:mergeDemoReleaseNativeLibs
-> Task :app:mergeDemoReleaseArtProfile
 
 > Task :app:stripDemoReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :app:desugarDemoReleaseFileDependencies
+> Task :app:mergeDemoReleaseArtProfile
 > Task :app:extractDemoReleaseNativeSymbolTables
+> Task :app:processDemoReleaseResources
+> Task :app:desugarDemoReleaseFileDependencies
 > Task :app:mergeDemoReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeDemoReleaseStartupProfile
 > Task :app:mergeDemoReleaseShaders
-> Task :app:checkDemoReleaseDuplicateClasses
 > Task :app:compileDemoReleaseShaders NO-SOURCE
 > Task :app:generateDemoReleaseAssets UP-TO-DATE
+> Task :app:checkDemoReleaseDuplicateClasses
 > Task :app:mergeDemoReleaseAssets
-> Task :app:processDemoReleaseManifestForPackage
 > Task :app:compressDemoReleaseAssets
 > Task :app:extractDemoReleaseVersionControlInfo
-> Task :app:processDemoReleaseResources
 > Task :app:collectDemoReleaseDependencies
 > Task :app:sdkDemoReleaseDependencyData
+> Task :app:optimizeDemoReleaseResources
 > Task :app:writeDemoReleaseAppMetadata
 > Task :app:writeDemoReleaseSigningConfigVersions
 > Task :app:preRealReleaseBuild UP-TO-DATE
 > Task :app:generateRealReleaseBuildConfig
-> Task :app:optimizeDemoReleaseResources
-> Task :app:checkRealReleaseAarMetadata
 > Task :app:generateRealReleaseResValues
+> Task :app:checkRealReleaseAarMetadata
 > Task :app:mapRealReleaseSourceSetPaths
 > Task :app:generateRealReleaseResources
 > Task :app:packageRealReleaseResources
 > Task :app:parseRealReleaseLocalResources
+> Task :app:mergeRealReleaseResources
 > Task :app:createRealReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRealRelease
-> Task :app:mergeRealReleaseResources
 > Task :app:processRealReleaseMainManifest
 > Task :app:processRealReleaseManifest
-> Task :app:processRealReleaseManifestForPackage
 > Task :app:javaPreCompileRealRelease
+> Task :app:processRealReleaseManifestForPackage
 > Task :app:mergeRealReleaseJniLibFolders
 > Task :app:mergeRealReleaseNativeLibs
 > Task :app:processRealReleaseResources
@@ -200,9 +200,9 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:generateRealReleaseLintVitalReportModel
 > Task :app:mergeDemoReleaseJavaResource
 > Task :app:mergeDexDemoRelease
+> Task :app:lintVitalAnalyzeDemoRelease
 > Task :app:dexBuilderRealRelease
 > Task :app:compileDemoReleaseArtProfile
-> Task :app:lintVitalAnalyzeDemoRelease
 > Task :app:mergeDexRealRelease
 > Task :app:mergeRealReleaseGlobalSynthetics
 > Task :app:compileRealReleaseArtProfile
@@ -220,7 +220,7 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:lintVitalRealRelease
 > Task :app:assembleRealRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798170852401.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798173867756.json
 
-BUILD SUCCESSFUL in 2m 18s
+BUILD SUCCESSFUL in 2m 47s
 96 actionable tasks: 96 executed
