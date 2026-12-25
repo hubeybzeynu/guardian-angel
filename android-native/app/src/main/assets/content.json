@@ -394,7 +394,7 @@
   "faq": [
    {
     "q": "How do I use a connector with my AI assistant?",
-    "a": "Click your avatar, open Settings, choose Connectors, choose what the assistant may do and press Generate link. In your AI assistant add a custom connector and paste the link. Revoke the link in Settings at any time."
+    "a": "Click your avatar, open Settings, choose Connectors, choose what the assistant may do and press Create link. In your AI assistant add a custom connector and paste the link. You can change or delete the link in Settings at any time."
    },
    {
     "q": "How do I approve people who join my room?",
