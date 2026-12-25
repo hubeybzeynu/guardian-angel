@@ -33,6 +33,7 @@ object OnTop {
             // Everything ends above the phone's keyboard, so the box that is typed in is never behind it.
             Box(Modifier.fillMaxSize().imePadding()) { app() }
             layers.forEach { l -> key(l) { Box(Modifier.fillMaxSize().pointerInput(Unit) { }) { l.content() } } }
+            FailNotice()
         }
     }
 }

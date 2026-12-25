@@ -231,6 +231,7 @@ object Api {
                 if (i != first) store?.setPreferredSite(i)
                 return@withContext r
             } catch (e: ApiException) {
+                Fails.check(action, fields, e)
                 throw e
             } catch (e: Exception) {
                 last = e
