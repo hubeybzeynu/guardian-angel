@@ -571,7 +571,7 @@ fun RemoteFullScreen(
                   } else if (typing) {
                     // Type mode: the mouse board becomes a text box with a round send button on the right
                     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
-                        PillInput(typed, { typed = it }, "Type here, then press send", { if (typed.isNotEmpty()) { onType(typed); typed = "" } }, Modifier.fillMaxWidth(), focus = typeFocus)
+                        PillInput(typed, { typed = it }, "Type here, then press send", { if (typed.isNotEmpty()) { onType(typed); typed = ""; typing = false /* sent: the keyboard goes and the mouse is back */ } }, Modifier.fillMaxWidth(), focus = typeFocus)
                     }
                   } else {
                     Box(

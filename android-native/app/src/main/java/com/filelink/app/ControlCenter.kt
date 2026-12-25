@@ -105,10 +105,10 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     Text(sec.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Select PC", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
                 }
-                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Terminal, Section.Wake, Section.Audit), devices.any { it.online && it.kind != "web" }, onChoose, Modifier.weight(1f)) {
+                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Screen, Section.Keyboard, Section.Terminal, Section.Wake, Section.Audit), devices.any { it.online && it.kind != "web" }, onChoose, Modifier.weight(1f)) {
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
-                        Section.Screen -> ControlTab(session, store, pc, PanelMode.Cursor)
-                        Section.Keyboard -> ControlTab(session, store, pc, PanelMode.Keyboard)
+                        Section.Screen -> ControlTab(session, store, pc, PanelMode.Cursor, devices.any { it.online && it.kind != "web" }, onChoose)
+                        Section.Keyboard -> ControlTab(session, store, pc, PanelMode.Keyboard, devices.any { it.online && it.kind != "web" }, onChoose)
                         Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, pc, rank, team) } }
                         Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, pc, team) } }
                         Section.Clipboard -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, pc, team) } }
@@ -234,22 +234,29 @@ private fun NeedPc(need: Boolean, anyOn: Boolean, onChoose: () -> Unit, modifier
                 Button(onClick = onChoose, shape = RoundedCornerShape(8.dp)) { Text("Select PC") }
             }
         }
-        Box(
-            Modifier.weight(1f).alpha(if (need) 0.55f else 1f).pointerInput(need) {
-                if (!need) return@pointerInput
-                awaitPointerEventScope {
-                    var from = androidx.compose.ui.geometry.Offset.Zero
-                    while (true) {
-                        // Before the section sees it: a finger that is lifted without having scrolled would be a tap.
-                        for (c in awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes) {
-                            if (c.changedToDown()) from = c.position
-                            else if (c.changedToUp()) { if ((c.position - from).getDistance() < viewConfiguration.touchSlop) asked++; c.consume() }
-                        }
+        NotNow(need, Modifier.weight(1f), { asked++ }, content)
+    }
+}
+
+/** While [off], everything in it is shown and can be scrolled, but a tap does nothing except [onTap]. */
+@Composable
+internal fun NotNow(off: Boolean, modifier: Modifier = Modifier, onTap: () -> Unit = {}, content: @Composable () -> Unit) {
+    val tapped by rememberUpdatedState(onTap)
+    Box(
+        modifier.alpha(if (off) 0.55f else 1f).pointerInput(off) {
+            if (!off) return@pointerInput
+            awaitPointerEventScope {
+                var from = androidx.compose.ui.geometry.Offset.Zero
+                while (true) {
+                    // Before the section sees it: a finger that is lifted without having scrolled would be a tap.
+                    for (c in awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes) {
+                        if (c.changedToDown()) from = c.position
+                        else if (c.changedToUp()) { if ((c.position - from).getDistance() < viewConfiguration.touchSlop) tapped(); c.consume() }
                     }
                 }
-            },
-        ) { content() }
-    }
+            }
+        },
+    ) { content() }
 }
 
 @Composable
@@ -266,11 +273,6 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
     var note by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, ImageVector>?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf<String?>(null) }
-    var failMsg by remember { mutableStateOf<String?>(null) }
-    var fuse by remember { mutableStateOf<Pair<String, Long>?>(null) } // label and the moment the PC acts
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(fuse) { while (fuse != null) { nowMs = System.currentTimeMillis(); if (nowMs > fuse!!.second) fuse = null; delay(250) } }
     val names = if (team.size > 1) "${team.size} PCs" else target.name
     fun send(cmd: String, extra: Map<String, Any?> = emptyMap(), done: String) {
         scope.launch {
@@ -294,7 +296,7 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
                 enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(8.dp),
             ) { Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, Modifier.weight(1f)); }
         }
-        OutlinedButton(onClick = { PowerUi.banner = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
+        OutlinedButton(onClick = { PowerUi.job = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
         }
         if (rank >= 2) SchedulePowerCard(session, target, team) { note = it }
@@ -309,46 +311,32 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
         }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
-    sending?.let { what ->
-        BusyDialog(what) { sending = null }
-    }
-    failMsg?.let { m ->
-        AlertDialog(
-            onDismissRequest = { failMsg = null },
-            icon = { Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Failed") }, text = { Text(m) },
-            confirmButton = { TextButton(onClick = { failMsg = null }) { Text("OK") } },
-        )
-    }
     confirm?.let { (cmd, label, _) ->
+        var together by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("$label $names?") },
-            text = { Text(if (cmd == "logout") "The person using it will be signed out." else "It starts in 5 seconds, and a Cancel button stays on screen until then.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = null
-                    if (cmd == "logout") send(cmd, emptyMap(), "$label started on $names")
-                    else scope.launch {
-                        sending = "$label $names"
-                        val ok = mutableListOf<DeviceRow>(); val bad = mutableListOf<String>()
-                        team.forEach { d ->
-                            try { Api.control(session, d.id, cmd, mapOf("seconds" to 5)); ok.add(d) }
-                            catch (e: Exception) { bad.add("${d.name}: ${if (e is ApiException) e.message ?: "failed" else "no connection"}") }
-                        }
-                        sending = null
-                        if (bad.isNotEmpty()) failMsg = bad.joinToString("\n")
-                        if (ok.isNotEmpty()) {
-                            val s0 = System.currentTimeMillis()
-                            PowerUi.banner = PowerBannerState(cmd, ok.size, if (ok.size > 1) "${ok.size} PCs" else ok.first().name, s0, s0 + 5_000, onCancel = { scope.launch { ok.forEach { runCatching { Api.control(session, it.id, "cancelShutdown") } } } })
+            text = {
+                Column {
+                    Text(if (cmd == "logout") "The person using it will be signed out." else "Open work on ${if (team.size > 1) "them" else "it"} that is not saved is lost.")
+                    if (cmd != "logout" && team.size > 1) {
+                        Spacer(Modifier.height(12.dp))
+                        listOf(false to ("One by one" to "In the order of the list"), true to ("All at once" to "Every PC at the same moment")).forEach { (v, t) ->
+                            Row(Modifier.fillMaxWidth().clickable { together = v }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(together == v, { together = v }); Spacer(Modifier.width(6.dp))
+                                Column { Text(t.first, fontWeight = FontWeight.SemiBold); Text(t.second, style = MaterialTheme.typography.bodySmall) }
+                            }
                         }
                     }
-                }) { Text(label) }
+                }
             },
+            confirmButton = { TextButton(onClick = { confirm = null; if (cmd == "logout") send(cmd, emptyMap(), "$label started on $names") else startPower(POWER, session, cmd, team, together) }) { Text(label) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
 }
+/** Goes on when the section that started it is closed. */
+private val POWER = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
 private fun psQ(v: String, max: Int) = v.take(max).replace("'", "''")
 

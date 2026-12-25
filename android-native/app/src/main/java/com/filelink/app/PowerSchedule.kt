@@ -1,9 +1,5 @@
 package com.filelink.app
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -13,8 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,55 +75,9 @@ data class PowerGroup(val action: String, val fireAtMs: Long, val items: List<Po
 fun groupScheds(l: List<PowerSched>): List<PowerGroup> =
     l.groupBy { it.action to it.fireAtMs / 60_000 }.map { (_, v) -> PowerGroup(v.first().action, v.minOf { it.fireAtMs }, v) }.sortedBy { it.fireAtMs }
 
-/** What the top banner shows. Set by the Power screen (immediate) or PowerWatch (scheduled). */
-class PowerBannerState(val action: String, val count: Int, val label: String, val startMs: Long, val endMs: Long, val onCancel: () -> Unit)
-object PowerUi { var banner by mutableStateOf<PowerBannerState?>(null) }
+object PowerUi { var job by mutableStateOf<PowerJob?>(null) }
 
 private fun use24(): Boolean = Api.store?.getString("clock24") != "0"
-
-/** Slides down from the top over any section: a circle that fills until the moment, then spins while the PC goes down. */
-@Composable
-fun PowerBanner(b: PowerBannerState, onHide: () -> Unit) {
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(b) { while (true) { now = System.currentTimeMillis(); delay(200) } }
-    val left = b.endMs - now
-    val ing = if (b.action == "restart") "Restarting" else "Shutting down"
-    val state = remember { MutableTransitionState(false).apply { targetState = true } }
-    Popup(alignment = Alignment.TopCenter, properties = PopupProperties(focusable = false)) {
-        AnimatedVisibility(visibleState = state, enter = slideInVertically { -it * 2 }, exit = slideOutVertically { -it * 2 }) {
-            Surface(
-                shape = RoundedCornerShape(8.dp), tonalElevation = 8.dp, shadowElevation = 12.dp,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.statusBarsPadding().padding(12.dp).fillMaxWidth(),
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                        if (left > 0) {
-                            val total = (b.endMs - b.startMs).coerceAtLeast(1)
-                            CircularProgressIndicator(progress = { (1f - left.toFloat() / total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxSize(), strokeWidth = 5.dp, color = MaterialTheme.colorScheme.error)
-                            Text("${(left / 1000 + 1).coerceAtLeast(1)}", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                        } else {
-                            CircularProgressIndicator(modifier = Modifier.fillMaxSize(), strokeWidth = 5.dp, color = MaterialTheme.colorScheme.error)
-                            Icon(Icons.Filled.PowerSettingsNew, null, tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (left > 0) "$ing ${b.label} in ${countdown(left)}" else "$ing ${b.label}…", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (b.count > 1) "${b.count} devices" + if (left > 0) "" else " · the command was sent" else if (left > 0) "Cancel to keep it on." else "The command was sent.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (left > 0) TextButton(onClick = { b.onCancel(); onHide() }) { Text("Cancel") }
-                    else TextButton(onClick = onHide) { Text("Hide") }
-                }
-            }
-        }
-    }
-    // After the moment passes, keep the circle for a while, then go away.
-    LaunchedEffect(b) { delay((b.endMs - System.currentTimeMillis()).coerceAtLeast(0) + 90_000); onHide() }
-}
 
 /** Schedule a shut down or restart at a clock time (today, or tomorrow if that time has passed). */
 @Composable
@@ -254,23 +202,20 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, team: List<Device
 }
 
 /**
- * Lives at the top of the room screen, so it shows whatever section is open: a banner slides down from the top
- * when a schedule is about to fire (or an immediate shut down just started), with a circle, the number of devices and Cancel.
+ * Lives at the top of the room screen, so it shows whatever section is open: PCs that are shut down now, one by one or all at once, and
+ * a planned one 5 minutes, 2 minutes and 30 seconds before its time.
  */
 @Composable
 fun PowerWatch(session: RoomSession) {
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<PowerSched>>(emptyList()) }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    var dismissed by remember { mutableStateOf(setOf<String>()) }
-    LaunchedEffect(session.code) { while (true) { runCatching { list = listPowerSchedules(session) }; delay(5000) } }
-    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
-    PowerUi.banner?.let { b -> PowerBanner(b, onHide = { PowerUi.banner = null }); return }
-    val due = groupScheds(list.filter { it.id !in dismissed }).filter { it.fireAtMs - now <= 60_000 && now - it.fireAtMs < 120_000 }.minByOrNull { it.fireAtMs } ?: return
-    val b = remember(due.items.map { it.id }.joinToString()) {
-        PowerBannerState(due.action, due.count, due.label, maxOf(System.currentTimeMillis() - 1000, due.fireAtMs - 60_000), due.fireAtMs, onCancel = {
-            scope.launch { due.items.forEach { runCatching { cancelPowerSchedule(session, it) } }; list = list.filter { s -> due.items.none { it.id == s.id } } }
-        })
+    var closed by remember { mutableStateOf(mapOf<Long, Int>()) } // minute of the plan to the warning that was closed
+    LaunchedEffect(session.code) { while (true) { runCatching { list = listPowerSchedules(session) }; delay(10_000) } }
+    LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(500) } }
+    PowerUi.job?.let { j -> key(j) { PowerJobNotice(j) { PowerUi.job = null } }; return }
+    val g = groupScheds(list).filter { val s = warnStep((it.fireAtMs - now + 999) / 1000); s >= 0 && now - it.fireAtMs < 60_000 && (closed[it.fireAtMs / 60_000] ?: -1) < s }.minByOrNull { it.fireAtMs } ?: return
+    key(g.action, g.fireAtMs / 60_000) {
+        PowerPlanNotice(g, now, onStop = { list = list.filter { s -> g.items.none { it.id == s.id } }; scope.launch { g.items.forEach { runCatching { cancelPowerSchedule(session, it) } } } }, onHide = { closed = closed + (g.fireAtMs / 60_000 to warnStep((g.fireAtMs - now + 999) / 1000)) })
     }
-    PowerBanner(b, onHide = { dismissed = dismissed + due.items.map { it.id } })
 }
