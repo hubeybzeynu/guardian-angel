@@ -54,49 +54,31 @@ fun FileLinkLogo(size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** Opening screen, like the website's: the logo with a soft pulsing glow, the name, and a pinging dot beside "PC TO PC TRANSFER". */
+/** Opening screen: the logo switches on, then the screen closes to a line and the app is there. */
 @Composable
 fun SplashScreen(onDone: () -> Unit) {
-    val scale = remember { Animatable(0.7f) }
-    val fade = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { scale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 200f)) }
-    LaunchedEffect(Unit) { fade.animateTo(1f, tween(400)) }
-    LaunchedEffect(Unit) { delay(2400); onDone() }
-    val inf = rememberInfiniteTransition(label = "splash")
-    val glow by inf.animateFloat(0.25f, 0.6f, infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
-    val ping by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "ping")
-    val blue = Color(0xFF2982F3)
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.alpha(fade.value)) {
-            Box(contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(180.dp)) {
-                    drawCircle(Brush.radialGradient(listOf(blue.copy(alpha = glow), Color.Transparent)))
-                }
-                FileLinkLogo(96.dp, Modifier.scale(scale.value))
-            }
-            Spacer(Modifier.height(20.dp))
-            Text("FileLink", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold, fontSize = 26.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(blue.copy(alpha = 0.6f * (1f - ping)), radius = size.minDimension / 2 * (0.5f + ping * 0.5f))
-                        drawCircle(blue, radius = size.minDimension * 0.18f)
-                    }
-                }
-                Spacer(Modifier.width(7.dp))
-                Text("PC TO PC TRANSFER", color = MaterialTheme.colorScheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 2.sp)
-            }
+    val on = remember { Animatable(0f) }
+    val off = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        on.animateTo(1f, tween(560, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)))
+        delay(650); off.animateTo(1f, tween(380, easing = CubicBezierEasing(0.6f, 0f, 0.3f, 1f))); onDone()
+    }
+    val ground = stageGround()
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).switchOn { 1f - off.value * 0.999f }.background(ground), contentAlignment = Alignment.Center) {
+        Row(Modifier.switchOn { on.value }.background(ground).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FileLinkLogo(64.dp)
+            Spacer(Modifier.width(16.dp))
+            Text("FileLink", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 46.sp, letterSpacing = (-1.6).sp)
         }
     }
 }
 
-/** The loading spinner: one blue arc turning on its own, the same blue as the website. */
+/** The loading spinner: one blue arc turning on its own, in the main colour. */
 @Composable
 fun ClaudeSpinner(
     modifier: Modifier = Modifier,
     strokeWidth: androidx.compose.ui.unit.Dp = 3.dp,
-    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF2982F3),
+    color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
 ) {
     val t = rememberInfiniteTransition(label = "spin")
     val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
@@ -120,7 +102,7 @@ fun LoadingRow() {
 }
 
 /**
- * Opens a section the way the website does: a blue spinner while the account is read from the database again
+ * Opens a section the way the website does: a spinner while the account is read from the database again
  * (so the plan and name are current), then the section. Shows the section anyway if the phone is offline.
  */
 @Composable
@@ -131,13 +113,22 @@ fun LoadGate(user: User, onUser: (User) -> Unit, key: Any?, content: @Composable
         runCatching {
             val j = Api.call("userMe", user = user, readTimeoutMs = 12_000)
             val tier = j.optString("tierLabel", "")
-            if (tier.isNotBlank() && tier != user.tierLabel) onUser(user.copy(tierLabel = tier))
+            // An older server does not send a picture at all: keep the one we have.
+            val picture = if (!j.has("picture")) user.picture else if (j.isNull("picture")) null else j.optString("picture").ifBlank { null }
+            val now = user.copy(
+                username = j.optString("username").ifBlank { user.username }, nickname = if (j.isNull("nickname")) null else j.optString("nickname").ifBlank { null },
+                tierLabel = tier.ifBlank { user.tierLabel }, picture = picture,
+            )
+            if (now != user) onUser(now)
         }
         val left = 350 - (System.currentTimeMillis() - started)
         if (left > 0) delay(left)
         ready = true
     }
-    if (ready) content() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
+    if (ready) content() else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        ClaudeSpinner(); Spacer(Modifier.height(14.dp))
+        Text("Loading from the database", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 
@@ -145,6 +136,7 @@ fun LoadGate(user: User, onUser: (User) -> Unit, key: Any?, content: @Composable
 @Composable
 fun ClaudeDots(modifier: Modifier = Modifier, dot: androidx.compose.ui.unit.Dp = 4.dp) {
     val t = rememberInfiniteTransition(label = "dots")
+    val dotColor = MaterialTheme.colorScheme.primary
     val ph by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "ph")
     Canvas(modifier.then(Modifier.size(width = dot * 5.2f, height = dot * 2.6f))) {
         val r = dot.toPx() / 2f
@@ -152,7 +144,7 @@ fun ClaudeDots(modifier: Modifier = Modifier, dot: androidx.compose.ui.unit.Dp =
             val x = (ph + (2 - i) * 0.18f) % 1f
             val wave = kotlin.math.sin(x * Math.PI.toFloat()).coerceIn(0f, 1f)
             drawCircle(
-                color = androidx.compose.ui.graphics.Color(0xFF2982F3).copy(alpha = 0.35f + 0.65f * wave),
+                color = dotColor.copy(alpha = 0.35f + 0.65f * wave),
                 radius = r * (0.8f + 0.5f * wave),
                 center = androidx.compose.ui.geometry.Offset(r * 1.3f + i * r * 3.2f, size.height / 2f - wave * r * 0.9f),
             )

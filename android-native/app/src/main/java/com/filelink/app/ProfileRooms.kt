@@ -39,7 +39,7 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
         if (uri != null && data != null) runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) } }.onSuccess { note = "Your data was saved"; bad = false }.onFailure { note = "Could not save the file"; bad = true }
         exported = null
     }
-    working?.let { BusyDialog(it) }
+    working?.let { BusyDialog(it) { working = null } }
 
     if (deleteOpen) AlertDialog(
         onDismissRequest = { deleteOpen = false },
@@ -63,11 +63,12 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
         dismissButton = { TextButton(onClick = { deleteOpen = false }) { Text("Cancel") } },
     )
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ProfilePicture(user, onUser)
         Text("Display name", fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(nickname, { nickname = it.take(24) }, singleLine = true, label = { Text("Nickname") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(nickname, { nickname = it.take(24) }, singleLine = true, label = { Text("Nickname") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Button(
             enabled = !busy && nickname.trim().length >= 2 && nickname.trim() != (user.nickname ?: ""),
-            modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(8.dp),
             onClick = {
                 scope.launch {
                     busy = true
@@ -83,15 +84,15 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
 
         Spacer(Modifier.height(8.dp))
         Text("Username (used to sign in)", fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(username, { username = it.trim().lowercase().take(32) }, singleLine = true, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(username, { username = it.trim().lowercase().take(32) }, singleLine = true, label = { Text("Username") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         OutlinedTextField(
             password, { password = it }, singleLine = true, label = { Text("Current password") }, modifier = Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(16.dp),
+            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(8.dp),
         )
         Text("3 to 32 letters, numbers, dot, dash or underscore.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
             enabled = !busy && username.length >= 3 && username != user.username && password.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(8.dp),
             onClick = {
                 scope.launch {
                     busy = true
@@ -109,7 +110,7 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
         Text("Plan: ${user.tierLabel.ifBlank { "Free" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
         Text("Your account", fontWeight = FontWeight.SemiBold)
-        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp), onClick = {
+        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(8.dp), onClick = {
             scope.launch {
                 working = "Collecting your data…"
                 try {
@@ -119,7 +120,7 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
                 working = null
             }
         }) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(8.dp)); Text("Download my data") }
-        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp), onClick = {
+        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(8.dp), onClick = {
             scope.launch {
                 working = "Opening billing…"
                 try {
@@ -129,7 +130,7 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
                 working = null
             }
         }) { Icon(Icons.Filled.CreditCard, null); Spacer(Modifier.width(8.dp)); Text("Manage subscription") }
-        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(24.dp), onClick = { delPass = ""; deleteOpen = true },
+        OutlinedButton(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(8.dp), onClick = { delPass = ""; deleteOpen = true },
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Filled.DeleteForever, null); Spacer(Modifier.width(8.dp)); Text("Delete my account") }
     }
 }
@@ -160,7 +161,7 @@ fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
     LaunchedEffect(Unit) { load() }
 
     var working by remember { mutableStateOf<String?>(null) }
-    working?.let { BusyDialog(it) }
+    working?.let { BusyDialog(it) { working = null } }
     fun save(code: String, fields: Map<String, Any?>, done: String) {
         scope.launch {
             working = when { fields.containsKey("joinApproval") -> if (fields["joinApproval"] == true) "Turning approval on…" else "Turning approval off…"; fields.containsKey("visibility") -> "Changing visibility…"; fields.containsKey("name") -> "Renaming room…"; else -> "Saving…" }
@@ -207,7 +208,7 @@ fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
         AlertDialog(
             onDismissRequest = { edit = null },
             title = { Text("Rename room") },
-            text = { OutlinedTextField(text, { text = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(14.dp)) },
+            text = { OutlinedTextField(text, { text = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(8.dp)) },
             confirmButton = {
                 TextButton(enabled = text.trim().isNotEmpty(), onClick = { edit = null; save(r.code, mapOf("name" to text.trim()), "Room renamed") }) { Text("Save") }
             },

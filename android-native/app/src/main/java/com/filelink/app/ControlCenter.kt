@@ -19,6 +19,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +51,9 @@ private enum class Section(val title: String, val sub: String, val icon: ImageVe
 fun ControlCenter(session: RoomSession, user: User, store: Store, target: DeviceRow?, onChoose: () -> Unit, devices: List<DeviceRow> = emptyList(), onTarget: (DeviceRow) -> Unit = {}) {
     var section by remember { mutableStateOf<Section?>(null) }
     var extra by remember { mutableStateOf(setOf<String>()) }
-    val team = listOfNotNull(target) + devices.filter { it.id in extra && it.id != target?.id }
+    // Without a PC every section is still shown, with NoPc in its place, but nothing in it can be pressed.
+    val pc = target ?: NoPc
+    val team = listOf(pc) + devices.filter { target != null && it.id in extra && it.id != target.id }
     val rank = tierRank(user.tierLabel)
     // Flag an agent that is older than the newest FileLink agent, so it is easy to see it needs an update.
     var latestAgent by remember { mutableStateOf<String?>(null) }
@@ -67,13 +73,13 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     items(Section.values().toList()) { s ->
                         Card(
                             onClick = { section = s },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             modifier = Modifier.height(142.dp),
                         ) {
                             Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
+                                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
                                         Box(contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = MaterialTheme.colorScheme.primary) }
                                     }
                                     Spacer(Modifier.weight(1f))
@@ -97,24 +103,24 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(10.dp))
                     Text(sec.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Choose device", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
+                    AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Select PC", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
                 }
-                Box(Modifier.weight(1f)) {
+                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Screen, Section.Keyboard, Section.Terminal, Section.Wake, Section.Audit), devices.any { it.online && it.kind != "web" }, onChoose, Modifier.weight(1f)) {
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
-                        Section.Screen -> ControlTab(session, store, target, PanelMode.Cursor)
-                        Section.Keyboard -> ControlTab(session, store, target, PanelMode.Keyboard)
-                        Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, target, rank, team) } }
-                        Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, target, team) } }
-                        Section.Clipboard -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, target, team) } }
-                        Section.Audio -> AudioSection(session, target)
-                        Section.Apps -> AppsSection(session, target)
+                        Section.Screen -> ControlTab(session, store, pc, PanelMode.Cursor, devices.any { it.online && it.kind != "web" }, onChoose)
+                        Section.Keyboard -> ControlTab(session, store, pc, PanelMode.Keyboard, devices.any { it.online && it.kind != "web" }, onChoose)
+                        Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, pc, rank, team) } }
+                        Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, pc, team) } }
+                        Section.Clipboard -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, pc, team) } }
+                        Section.Audio -> AudioSection(session, pc)
+                        Section.Apps -> AppsSection(session, pc)
                         Section.Terminal -> TerminalSection(session, target, user, devices, onTarget, store)
-                        Section.OpenLink -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { OpenLinkSection(session, target, team) } }
-                        Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target, rank)
-                        Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
-                        Section.Agent -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { AgentSection(session, target, team) } }
+                        Section.OpenLink -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { OpenLinkSection(session, pc, team) } }
+                        Section.Display -> DisplaySection(session, pc, rank)
+                        Section.Info -> PcInfoSection(session, pc)
+                        Section.Agent -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { AgentSection(session, pc, team) } }
                         Section.Wake -> WakeSection(session, store, devices)
-                        Section.Macros -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MacrosSection(session, store, target, team) } }
+                        Section.Macros -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MacrosSection(session, store, pc, team) } }
                         Section.Audit -> AuditSection(session)
                     }
                 }
@@ -141,7 +147,7 @@ private fun <T> AnimatedSwitch(state: T, content: @Composable (T) -> Unit) {
 @Composable
 fun DeviceBar(target: DeviceRow?, onChoose: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().clickable { onChoose() },
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,6 +212,53 @@ fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<Strin
     )
 }
 
+/** Stands in for a PC while none is chosen. Api.call refuses its empty id, so nothing can be sent to it. */
+internal val NoPc = DeviceRow(id = "", name = "the PC", platform = "windows", online = false, kind = "agent", version = "")
+
+/**
+ * A section that works on a PC. While [need] is true everything in it is shown and can be scrolled, but taps do nothing except light
+ * up the line on top that says a PC must be selected.
+ */
+@Composable
+private fun NeedPc(need: Boolean, anyOn: Boolean, onChoose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    var asked by remember { mutableIntStateOf(0) }
+    var lit by remember { mutableStateOf(false) }
+    LaunchedEffect(asked) { if (asked > 0) { lit = true; delay(450); lit = false } }
+    val ground by androidx.compose.animation.animateColorAsState(if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer, label = "asked")
+    val ink = if (lit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+    Column(modifier) {
+        if (need) Surface(shape = RoundedCornerShape(8.dp), color = ground, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (anyOn) "Select at least one PC to use this." else "No PC is on. Switch one on, then select it to use this.", Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onChoose, shape = RoundedCornerShape(8.dp)) { Text("Select PC") }
+            }
+        }
+        NotNow(need, Modifier.weight(1f), { asked++ }, content)
+    }
+}
+
+/** While [off], everything in it is shown and can be scrolled, but a tap does nothing except [onTap]. */
+@Composable
+internal fun NotNow(off: Boolean, modifier: Modifier = Modifier, onTap: () -> Unit = {}, content: @Composable () -> Unit) {
+    val tapped by rememberUpdatedState(onTap)
+    Box(
+        modifier.alpha(if (off) 0.55f else 1f).pointerInput(off) {
+            if (!off) return@pointerInput
+            awaitPointerEventScope {
+                var from = androidx.compose.ui.geometry.Offset.Zero
+                while (true) {
+                    // Before the section sees it: a finger that is lifted without having scrolled would be a tap.
+                    for (c in awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes) {
+                        if (c.changedToDown()) from = c.position
+                        else if (c.changedToUp()) { if ((c.position - from).getDistance() < viewConfiguration.touchSlop) tapped(); c.consume() }
+                    }
+                }
+            }
+        },
+    ) { content() }
+}
+
 @Composable
 internal fun NeedDevice() {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -220,11 +273,6 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
     var note by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Triple<String, String, ImageVector>?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var sending by remember { mutableStateOf<String?>(null) }
-    var failMsg by remember { mutableStateOf<String?>(null) }
-    var fuse by remember { mutableStateOf<Pair<String, Long>?>(null) } // label and the moment the PC acts
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(fuse) { while (fuse != null) { nowMs = System.currentTimeMillis(); if (nowMs > fuse!!.second) fuse = null; delay(250) } }
     val names = if (team.size > 1) "${team.size} PCs" else target.name
     fun send(cmd: String, extra: Map<String, Any?> = emptyMap(), done: String) {
         scope.launch {
@@ -245,14 +293,14 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
         items.forEach { (cmd, label, icon) ->
             FilledTonalButton(
                 onClick = { if (cmd == "restart" || cmd == "shutdown" || cmd == "logout") confirm = Triple(cmd, label, icon) else send(cmd, done = "$label sent to $names") },
-                enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
+                enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(8.dp),
             ) { Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, Modifier.weight(1f)); }
         }
-        OutlinedButton(onClick = { PowerUi.banner = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
+        OutlinedButton(onClick = { PowerUi.job = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
         }
         if (rank >= 2) SchedulePowerCard(session, target, team) { note = it }
-        else Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        else Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Schedule is part of Extended", fontWeight = FontWeight.SemiBold) }
                 listOf("Pick a time to shut down or restart, 12 or 24 hour", "See the time remaining and cancel before it happens", "Schedule two or more PCs together", "A countdown banner shows on any screen when the time comes").forEach { f ->
@@ -263,47 +311,32 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
         }
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
-    sending?.let { what ->
-        AlertDialog(onDismissRequest = {}, title = { Text("Sending…") }, confirmButton = {},
-            text = { Row(verticalAlignment = Alignment.CenterVertically) { ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text(what) } })
-    }
-    failMsg?.let { m ->
-        AlertDialog(
-            onDismissRequest = { failMsg = null },
-            icon = { Icon(Icons.Filled.ErrorOutline, null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Failed") }, text = { Text(m) },
-            confirmButton = { TextButton(onClick = { failMsg = null }) { Text("OK") } },
-        )
-    }
     confirm?.let { (cmd, label, _) ->
+        var together by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("$label $names?") },
-            text = { Text(if (cmd == "logout") "The person using it will be signed out." else "It starts in 5 seconds, and a Cancel button stays on screen until then.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = null
-                    if (cmd == "logout") send(cmd, emptyMap(), "$label started on $names")
-                    else scope.launch {
-                        sending = "$label $names"
-                        val ok = mutableListOf<DeviceRow>(); val bad = mutableListOf<String>()
-                        team.forEach { d ->
-                            try { Api.control(session, d.id, cmd, mapOf("seconds" to 5)); ok.add(d) }
-                            catch (e: Exception) { bad.add("${d.name}: ${if (e is ApiException) e.message ?: "failed" else "no connection"}") }
-                        }
-                        sending = null
-                        if (bad.isNotEmpty()) failMsg = bad.joinToString("\n")
-                        if (ok.isNotEmpty()) {
-                            val s0 = System.currentTimeMillis()
-                            PowerUi.banner = PowerBannerState(cmd, ok.size, if (ok.size > 1) "${ok.size} PCs" else ok.first().name, s0, s0 + 5_000, onCancel = { scope.launch { ok.forEach { runCatching { Api.control(session, it.id, "cancelShutdown") } } } })
+            text = {
+                Column {
+                    Text(if (cmd == "logout") "The person using it will be signed out." else "Open work on ${if (team.size > 1) "them" else "it"} that is not saved is lost.")
+                    if (cmd != "logout" && team.size > 1) {
+                        Spacer(Modifier.height(12.dp))
+                        listOf(false to ("One by one" to "In the order of the list"), true to ("All at once" to "Every PC at the same moment")).forEach { (v, t) ->
+                            Row(Modifier.fillMaxWidth().clickable { together = v }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(together == v, { together = v }); Spacer(Modifier.width(6.dp))
+                                Column { Text(t.first, fontWeight = FontWeight.SemiBold); Text(t.second, style = MaterialTheme.typography.bodySmall) }
+                            }
                         }
                     }
-                }) { Text(label) }
+                }
             },
+            confirmButton = { TextButton(onClick = { confirm = null; if (cmd == "logout") send(cmd, emptyMap(), "$label started on $names") else startPower(POWER, session, cmd, team, together) }) { Text(label) } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
 }
+/** Goes on when the section that started it is closed. */
+private val POWER = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
 private fun psQ(v: String, max: Int) = v.take(max).replace("'", "''")
 
@@ -327,16 +360,16 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<
             FilterChip(mode == AlertMode.YESNO, { mode = AlertMode.YESNO }, label = { Text("Yes / No") })
             FilterChip(mode == AlertMode.TEXT, { mode = AlertMode.TEXT }, label = { Text("Typed answer") })
         }
-        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        OutlinedTextField(body, { if (it.length <= 500) body = it }, label = { Text(if (question) "Question" else "Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
+        OutlinedTextField(body, { if (it.length <= 500) body = it }, label = { Text(if (question) "Question" else "Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("info" to "Info", "warning" to "Warning", "error" to "Error").forEach { (k, l) ->
                 FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
             }
         }
-        if (mode == AlertMode.YESNO) OutlinedTextField(yesCmd, { yesCmd = it }, label = { Text("If Yes, run this command (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        if (mode == AlertMode.YESNO) OutlinedTextField(yesCmd, { yesCmd = it }, label = { Text("If Yes, run this command (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Button(
-            enabled = !busy && body.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            enabled = !busy && body.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
             onClick = {
                 scope.launch {
                     busy = true; answers = emptyList(); note = null
@@ -382,9 +415,9 @@ private fun ClipboardSection(session: RoomSession, target: DeviceRow?, team: Lis
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Put text straight into the clipboard of ${target.name}, then paste it there with Ctrl+V.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(text, { text = it }, label = { Text("Text") }, minLines = 4, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(text, { text = it }, label = { Text("Text") }, minLines = 4, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Button(
-            enabled = !busy && text.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            enabled = !busy && text.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
             onClick = {
                 scope.launch {
                     busy = true
@@ -418,7 +451,7 @@ private fun ClipboardSection(session: RoomSession, target: DeviceRow?, team: Lis
         }
         if (history?.isEmpty() == true) Text("The PC has not copied anything yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         history?.forEach { (ts, s) ->
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { toPhone(s) }) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { toPhone(s) }) {
                 Column(Modifier.padding(12.dp)) {
                     Text(s, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ts)) + " · tap to copy to this phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -437,6 +470,7 @@ private fun AppsSection(session: RoomSession, target: DeviceRow?) {
     var loading by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf<String?>(null) }
     fun load() {
+        if (target === NoPc) { loading = false; note = "The open apps of the PC are listed here."; return }
         scope.launch {
             loading = true
             try { apps = Api.typeTargets(session, target.id); note = null } catch (e: Exception) { note = if (e is ApiException) e.message else "No connection." }
@@ -454,7 +488,7 @@ private fun AppsSection(session: RoomSession, target: DeviceRow?) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             apps.forEach { a ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth().clickable {
                         scope.launch {
                             note = try { Api.control(session, target.id, "focusApp", mapOf("pid" to a.pid)); "${a.label} is now in front" }

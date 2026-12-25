@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -86,7 +88,7 @@ private sealed interface Item {
     data class Msg(val role: String, val text: String) : Item
     data class Run(val steps: List<Step>) : Item
     data class Pic(val device: String, val caption: String, val bmp: Bitmap) : Item
-    data class Lines(val title: String, val rows: List<String>) : Item
+    data class Lines(val title: String, val rows: List<String>, val folders: Int = -1) : Item
     data class Confirm(val question: String, val details: Map<String, String>, var done: Boolean = false) : Item
     data class Choices(val question: String, val options: List<String>) : Item
 }
@@ -175,9 +177,9 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                                 }
                                 "files" -> {
                                     val fo = ui.optJSONArray("folders") ?: JSONArray(); val fi = ui.optJSONArray("files") ?: JSONArray()
-                                    val rows = (0 until minOf(fo.length(), 15)).map { "📁 " + fo.getJSONObject(it).optString("name") } +
-                                        (0 until minOf(fi.length(), 25)).map { "📄 " + fi.getJSONObject(it).optString("name") }
-                                    pending.add(Item.Lines("${ui.optString("device")} · ${ui.optString("path")}", rows))
+                                    val rows = (0 until minOf(fo.length(), 15)).map { fo.getJSONObject(it).optString("name") } +
+                                        (0 until minOf(fi.length(), 25)).map { fi.getJSONObject(it).optString("name") }
+                                    pending.add(Item.Lines("${ui.optString("device")} · ${ui.optString("path")}", rows, minOf(fo.length(), 15)))
                                 }
                                 "confirm" -> {
                                     val det = ui.optJSONObject("details")
@@ -242,9 +244,9 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
     }
 
     Column(Modifier.fillMaxSize()) {
-        Surface(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, onClick = onChoose) {
+        Surface(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, onClick = onChoose) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(OwnIcons.Ai, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(10.dp))
                 Text(if (target != null) "Working on ${target.name}" else "Choose a PC for the AI to work on", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Filled.UnfoldMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -310,12 +312,14 @@ private fun ItemView(item: Item, onSend: (String) -> Unit) {
                     color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.widthIn(max = 320.dp),
                 ) {
-                    Text(item.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), color = if (mine) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                    val pad = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    if (mine) Text(item.text.removePrefix("✅ ").removePrefix("❌ "), pad, color = MaterialTheme.colorScheme.onPrimary) // the marks are for the server
+                    else RichText(item.text, pad)
                 }
             }
         }
         is Item.Run -> RunCard(item.steps, live = false)
-        is Item.Pic -> Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        is Item.Pic -> Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Column {
                 Image(item.bmp.asImageBitmap(), null, Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)), contentScale = ContentScale.FillWidth)
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -325,29 +329,37 @@ private fun ItemView(item: Item, onSend: (String) -> Unit) {
                 }
             }
         }
-        is Item.Lines -> Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        is Item.Lines -> Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(item.title, fontWeight = FontWeight.SemiBold)
-                item.rows.forEach { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                item.rows.forEachIndexed { i, r ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (item.folders >= 0) {
+                            Icon(if (i < item.folders) Icons.Outlined.Folder else Icons.Outlined.Description, null, Modifier.size(18.dp), tint = if (i < item.folders) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(r, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (item.rows.isEmpty()) Text("Nothing to show", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         is Item.Confirm -> {
             var done by remember { mutableStateOf(false) }
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.errorContainer) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.errorContainer) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.question, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                     item.details.forEach { (k, v) -> Text("$k: $v", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer) }
                     if (!done) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { done = true; onSend("✅ Approved") }) { Text("Approve") }
-                        OutlinedButton(onClick = { done = true; onSend("❌ Cancelled") }) { Text("Cancel") }
+                        Button(onClick = { done = true; onSend("Approved") }) { Text("Approve") }
+                        OutlinedButton(onClick = { done = true; onSend("Cancelled") }) { Text("Cancel") }
                     }
                 }
             }
         }
         is Item.Choices -> {
             var done by remember { mutableStateOf(false) }
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(item.question, fontWeight = FontWeight.SemiBold)
                     if (!done) item.options.forEach { o -> OutlinedButton(onClick = { done = true; onSend(o) }, modifier = Modifier.fillMaxWidth()) { Text(o, maxLines = 2) } }
@@ -382,7 +394,7 @@ private fun RunCard(steps: List<Step>, live: Boolean, liveLabel: String = "Runni
                     Spacer(Modifier.width(48.dp))
                 }
                 steps.forEach { st ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { detail = st }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { detail = st }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainer, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(40.dp)) {
                             Box(contentAlignment = Alignment.Center) {
                                 when (st.status) {
@@ -416,7 +428,7 @@ private fun stepLabel(s: Step): String = if (s.tool == "run_command" || s.tool =
 
 @Composable
 private fun CodeBox(text: String, error: Boolean = false) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
         Text(text.take(6000), Modifier.padding(14.dp), fontFamily = FontFamily.Monospace, fontSize = 15.sp, lineHeight = 24.sp, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
 }
@@ -435,7 +447,8 @@ private fun ChatHistorySheet(session: RoomSession, onClose: () -> Unit, onOpen: 
         } catch (e: Exception) { err = errText(e); chats = emptyList() }
     }
     LaunchedEffect(Unit) { load() }
-    working?.let { BusyDialog(it) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    working?.let { BusyDialog(it) { job?.cancel(); job = null; working = null } }
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Recent chats", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -459,13 +472,13 @@ private fun ChatHistorySheet(session: RoomSession, onClose: () -> Unit, onOpen: 
                                 }) { Icon(Icons.Filled.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                                scope.launch {
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                job = scope.launch {
                                     working = "Opening chat…"
                                     try {
                                         val ch = Api.call("chatGet", mapOf("chatId" to c.optString("id")), session = session).getJSONObject("chat")
                                         onOpen(ch.optString("id"), ch.optJSONArray("messages") ?: JSONArray())
-                                    } catch (e: Exception) { err = errText(e) }
+                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = errText(e) }
                                     working = null
                                 }
                             },

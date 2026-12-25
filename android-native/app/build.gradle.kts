@@ -12,9 +12,24 @@ android {
         applicationId = "com.filelink.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 149
-        versionName = "3.2.2"
+        versionCode = 165
+        versionName = "5.6.1"
         vectorDrawables.useSupportLibrary = true
+    }
+    // Two separate apps: FileLink connects to your real PCs, FileLink Demo only shows pretend ones.
+    flavorDimensions += "kind"
+    productFlavors {
+        create("real") {
+            dimension = "kind"
+            manifestPlaceholders["appName"] = "FileLink"
+            buildConfigField("boolean", "DEMO", "false")
+        }
+        create("demo") {
+            dimension = "kind"
+            applicationIdSuffix = ".demo"
+            manifestPlaceholders["appName"] = "FileLink Demo"
+            buildConfigField("boolean", "DEMO", "true")
+        }
     }
     buildTypes {
         release {
@@ -26,7 +41,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 

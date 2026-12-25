@@ -46,6 +46,9 @@ object Content {
         }
     }
 
+    /** The text that came with the app: used for pages an older downloaded copy does not have. */
+    fun bundled(ctx: Context): JSONObject? = runCatching { JSONObject(ctx.assets.open("content.json").bufferedReader().use { it.readText() }) }.getOrNull()
+
     /** Downloads the newest text. Returns it when it is valid, otherwise null. */
     suspend fun refresh(store: Store): JSONObject? = withContext(Dispatchers.IO) {
         for (site in Api.sites) {
@@ -76,7 +79,7 @@ internal fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> 
     ListItem(
         headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
         supportingContent = if (sub.isNotBlank()) ({ Text(sub) }) else null,
-        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        leadingContent = { IconSpot(icon) },
         trailingContent = { Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
@@ -86,7 +89,7 @@ internal fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> 
 @Composable
 internal fun Group(content: @Composable ColumnScope.() -> Unit) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
@@ -98,7 +101,7 @@ internal fun Group(content: @Composable ColumnScope.() -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    user: User, store: Store, rooms: List<RoomRow>, onClose: () -> Unit, onLogout: () -> Unit, onTheme: () -> Unit,
+    user: User, store: Store, known: List<RoomRow>, onClose: () -> Unit, onLogout: () -> Unit, onTheme: () -> Unit,
     onUser: (User) -> Unit = {}, onRoomsChanged: () -> Unit = {}, startPage: String? = null,
 ) {
     val ctx = LocalContext.current
@@ -106,10 +109,16 @@ fun SettingsScreen(
     var content by remember { mutableStateOf(Content.load(ctx, store)) }
     LaunchedEffect(Unit) { Content.refresh(store)?.let { content = it } }
 
-    BackHandler(enabled = page != null) { page = null }
+    // Asked here, because Settings also opens from inside a room, where the list of rooms is not at hand.
+    var rooms by remember(known) { mutableStateOf(known) }
+    var again by remember { mutableIntStateOf(0) }
+    LaunchedEffect(again, page) { runCatching { rooms = Api.myRooms(user) } }
+
+    BackHandler { if (page != null) page = null else onClose() }
     val title = when (page) {
-        "profile" -> "Profile"; "plans" -> "Plans & pricing"; "rooms" -> "Rooms"; "connectors" -> "Connectors"; "aiproviders" -> "AI providers"
+        "profile" -> "Profile"; "plans" -> "Plans & pricing"; "rooms" -> "Rooms"; "connectors" -> "Connectors"; "pcpasswords" -> "PC passwords"; "aiproviders" -> "AI providers"
         "appearance" -> "Appearance"; "help" -> "Help"; "privacy" -> "Privacy Policy"; "terms" -> "Terms of Service"
+        "refunds" -> "Refund Policy"; "cookies" -> "Cookie Policy"; "delete-data" -> "Delete my data"
         "about" -> "About"; else -> "Settings"
     }
     Scaffold(
@@ -124,14 +133,15 @@ fun SettingsScreen(
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (page) {
-                null -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Read from the database each time it is opened, so a change made on the website or a PC is here too.
+                null -> LoadGate(user, onUser, "settings") { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Group {
                         ListItem(
                             headlineContent = { Text(user.nickname ?: user.username, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) },
                             supportingContent = { Text("@${user.username}") },
-                            leadingContent = { FileLinkLogo(40.dp) },
+                            leadingContent = { UserFace(user, 44.dp) },
                             trailingContent = {
-                                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                     Text(user.tierLabel.ifBlank { "Free" }, Modifier.padding(horizontal = 12.dp, vertical = 5.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             },
@@ -143,9 +153,10 @@ fun SettingsScreen(
                         Row3(Icons.Filled.CreditCard, "Plans & pricing", "${user.tierLabel.ifBlank { "Free" }} plan") { page = "plans" }
                     }
                     Group {
-                        Row3(Icons.Filled.MeetingRoom, "Rooms", "${rooms.size} rooms") { page = "rooms" }
-                        Row3(Icons.Filled.Power, "Connectors", "Links for AI assistants") { page = "connectors" }
-                        Row3(Icons.Filled.AutoAwesome, "AI providers", "Your own keys, next one used when credit ends") { page = "aiproviders" }
+                        Row3(Icons.Filled.MeetingRoom, "Rooms", if (rooms.size == 1) "1 room" else "${rooms.size} rooms") { page = "rooms" }
+                        Row3(Icons.Filled.Key, "PC passwords", "Unlock the settings on your PCs") { page = "pcpasswords" }
+                        Row3(OwnIcons.Plug, "Connectors", "Links for AI assistants") { page = "connectors" }
+                        Row3(OwnIcons.AiKey, "AI providers", "Your own keys, next one used when credit ends") { page = "aiproviders" }
                     }
                     Group {
                         var autoUp by remember { mutableStateOf(Updater.auto()) }
@@ -164,22 +175,26 @@ fun SettingsScreen(
                         Row3(Icons.Filled.HelpOutline, "Help", "Questions and contact") { page = "help" }
                         Row3(Icons.Filled.PrivacyTip, "Privacy Policy", "") { page = "privacy" }
                         Row3(Icons.Filled.Description, "Terms of Service", "") { page = "terms" }
+                        Row3(Icons.Filled.Payments, "Refund Policy", "") { page = "refunds" }
+                        Row3(Icons.Filled.Cookie, "Cookie Policy", "") { page = "cookies" }
+                        Row3(Icons.Filled.DeleteForever, "Delete my data", "How to remove your account and files") { page = "delete-data" }
                         Row3(Icons.Filled.Info, "About", "FileLink for Android") { page = "about" }
                     }
-                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
                         Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
                     }
-                }
+                } }
                 "profile" -> LoadGate(user, onUser, "profile") { ProfilePage(user, onUser, onLogout) }
                 "plans" -> LoadGate(user, onUser, "plans") { PlansPage(user, onUser) }
-                "rooms" -> LoadGate(user, onUser, "rooms") { RoomsManagePage(user, rooms, onRoomsChanged) }
+                "rooms" -> LoadGate(user, onUser, "rooms") { RoomsManagePage(user, rooms) { again++; onRoomsChanged() } }
+                "pcpasswords" -> Column(Modifier.verticalScroll(rememberScrollState())) { PcPasswordsPage(user) }
                 "connectors" -> LoadGate(user, onUser, "connectors") { ConnectorsPage(user) }
                 "aiproviders" -> AiProvidersPage(user)
                 "appearance" -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var cur by remember { mutableStateOf(store.theme()) }
                     listOf("system" to "Follow the phone", "dark" to "Dark", "light" to "Light").forEach { (k, label) ->
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (cur == k) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth().clickable { cur = k; store.setTheme(k); onTheme() },
                         ) {
@@ -193,6 +208,7 @@ fun SettingsScreen(
                 "help" -> HelpPage(content.optJSONObject("help"))
                 "privacy" -> LegalPage(content.optJSONObject("privacy"))
                 "terms" -> LegalPage(content.optJSONObject("terms"))
+                "refunds", "cookies", "delete-data" -> LegalPage(content.optJSONObject(page!!) ?: Content.bundled(ctx)?.optJSONObject(page!!))
                 "about" -> AboutPage()
             }
         }
@@ -243,7 +259,7 @@ private fun HelpPage(help: JSONObject?) {
             val f = faq.getJSONObject(i)
             var open by remember { mutableStateOf(false) }
             Surface(
-                shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().animateContentSize().clickable { open = !open },
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -259,9 +275,21 @@ private fun HelpPage(help: JSONObject?) {
             }
         }
         Button(
-            onClick = { open(ctx, "mailto:$email") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
+            onClick = { open(ctx, "mailto:$email") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp),
         ) { Icon(Icons.Filled.Email, null); Spacer(Modifier.width(8.dp)); Text("Still stuck? Email $email") }
     }
+}
+
+/** A legal page over the sign-in screen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LegalOverlay(key: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    BackHandler { onClose() }
+    Scaffold(topBar = {
+        TopAppBar(title = { Text(LEGAL_PAGES.firstOrNull { it.first == key }?.second ?: "FileLink", fontWeight = FontWeight.SemiBold) },
+            navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Back") } })
+    }) { pad -> Box(Modifier.padding(pad)) { LegalPage(Content.bundled(ctx)?.optJSONObject(key)) } }
 }
 
 @Composable
@@ -301,7 +329,7 @@ private fun AboutPage() {
         )
         Spacer(Modifier.height(10.dp))
         UpdateChecker()
-        OutlinedButton(onClick = { open(ctx, Api.sites.first()) }, shape = RoundedCornerShape(24.dp)) { Text("Open the website") }
-        OutlinedButton(onClick = { open(ctx, "mailto:hubeybzeynu@gmail.com") }, shape = RoundedCornerShape(24.dp)) { Text("Contact support") }
+        OutlinedButton(onClick = { open(ctx, Api.sites.first()) }, shape = RoundedCornerShape(8.dp)) { Text("Open the website") }
+        OutlinedButton(onClick = { open(ctx, "mailto:hubeybzeynu@gmail.com") }, shape = RoundedCornerShape(8.dp)) { Text("Contact support") }
     }
 }

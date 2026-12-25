@@ -1,5 +1,5 @@
 {
- "version": 1,
+ "version": 2,
  "privacy": {
   "title": "Privacy Policy",
   "updated": "October 2026",
@@ -55,6 +55,10 @@
      {
       "t": "b",
       "x": "Sentry: records server errors, which may include the action name and an error message."
+     },
+     {
+      "t": "b",
+      "x": "Google Fonts: your browser fetches the Roboto font from Google when a page loads."
      }
     ]
    },
@@ -77,11 +81,38 @@
     ]
    },
    {
+    "h": "Cookies and browser storage",
+    "items": [
+     {
+      "t": "p",
+      "x": "We use only strictly necessary local storage (sign-in, theme, current room). No ads, no analytics. See the Cookie Policy."
+     }
+    ]
+   },
+   {
+    "h": "Children",
+    "items": [
+     {
+      "t": "p",
+      "x": "FileLink is for people aged 13 or older. We do not knowingly collect data from children under 13. If you think a child has an account, email us and we will delete it."
+     }
+    ]
+   },
+   {
+    "h": "Emails",
+    "items": [
+     {
+      "t": "p",
+      "x": "We only send security and account emails (reset codes, password changes, device approvals, plan changes). We send no marketing, so there is nothing to unsubscribe from; to stop them, unlink your Google email in Account & security."
+     }
+    ]
+   },
+   {
     "h": "Your rights",
     "items": [
      {
       "t": "p",
-      "x": "In Account & security you can download a copy of your data and permanently delete your account, which removes your rooms and files."
+      "x": "In Account & security you can download a copy of your data and permanently delete your account, which removes your rooms and files. If you cannot sign in, see Delete my data."
      }
     ]
    },
@@ -106,6 +137,15 @@
      {
       "t": "p",
       "x": "FileLink lets you connect your own devices, move files between them and control them remotely through rooms. By creating an account or using a room you agree to these terms."
+     }
+    ]
+   },
+   {
+    "h": "Who can use it",
+    "items": [
+     {
+      "t": "p",
+      "x": "You must be 13 or older to create an account. If you are under the age of majority where you live, a parent or guardian should agree to these terms for you."
      }
     ]
    },
@@ -153,7 +193,7 @@
     "items": [
      {
       "t": "p",
-      "x": "Free, Pro and Extended plans have different storage, version history and feature limits. Paid plans are billed monthly through Stripe. Upgrading takes effect immediately and the difference is prorated on your next invoice. Subscriptions cannot be downgraded or cancelled through the app; contact the site owner for changes. Deleting your account cancels any active subscription. Plans and prices may change; changes will not delete data you already stored without notice."
+      "x": "Free, Pro and Extended plans have different storage, version history and feature limits. Paid plans are billed monthly through Stripe. Upgrading takes effect immediately and the difference is prorated on your next invoice. Subscriptions cannot be downgraded or cancelled through the app; contact the site owner for changes. Refunds are described in the Refund Policy. Deleting your account cancels any active subscription. Plans and prices may change; changes will not delete data you already stored without notice."
      }
     ]
    },
@@ -186,12 +226,175 @@
    }
   ]
  },
+ "refunds": {
+  "title": "Refund Policy",
+  "updated": "December 2026",
+  "sections": [
+   {
+    "h": "Free plan",
+    "items": [
+     {
+      "t": "p",
+      "x": "The Free plan costs nothing, so there is nothing to refund."
+     }
+    ]
+   },
+   {
+    "h": "Paid plans",
+    "items": [
+     {
+      "t": "p",
+      "x": "Pro and Extended are billed monthly through Stripe. If a paid plan is not what you expected, ask for a refund of your latest charge within 7 days of paying it. We refund the full amount of that charge, and the plan returns to Free."
+     }
+    ]
+   },
+   {
+    "h": "After 7 days",
+    "items": [
+     {
+      "t": "p",
+      "x": "Charges are not refunded after 7 days, and we do not refund part of a month. You keep the plan until the end of the period you paid for. If we charged you by mistake or twice, we will always refund the extra charge."
+     }
+    ]
+   },
+   {
+    "h": "How to ask",
+    "items": [
+     {
+      "t": "p",
+      "x": "Email hubeybzeynu@gmail.com from the address linked to your account, or include your username and the date of the charge. Refunds go back to the original payment method through Stripe and can take 5 to 10 business days to appear."
+     }
+    ]
+   },
+   {
+    "h": "Cancelling",
+    "items": [
+     {
+      "t": "p",
+      "x": "Deleting your account cancels any active subscription and stops future charges. You can also ask us to cancel by email."
+     }
+    ]
+   }
+  ]
+ },
+ "cookies": {
+  "title": "Cookie Policy",
+  "updated": "December 2026",
+  "sections": [
+   {
+    "h": "What we store",
+    "items": [
+     {
+      "t": "p",
+      "x": "FileLink does not use advertising or tracking cookies, and it has no analytics scripts. It keeps a few small items in your browser's local storage so the app works:"
+     },
+     {
+      "t": "b",
+      "x": "Your sign-in (user token) and the room and device you are using."
+     },
+     {
+      "t": "b",
+      "x": "Your theme (dark, light or system) and small display choices."
+     },
+     {
+      "t": "b",
+      "x": "Whether you have seen the welcome screen and this notice."
+     },
+     {
+      "t": "p",
+      "x": "These are strictly necessary for the service, so they are set without asking."
+     }
+    ]
+   },
+   {
+    "h": "Third parties",
+    "items": [
+     {
+      "t": "p",
+      "x": "The page loads the Roboto font from Google Fonts, which means your browser contacts Google to fetch it. Stripe sets its own cookies only on its checkout page when you pay. No other third party gets a cookie from FileLink."
+     }
+    ]
+   },
+   {
+    "h": "Clearing it",
+    "items": [
+     {
+      "t": "p",
+      "x": "Signing out removes your sign-in from the browser. You can also clear site data in your browser settings at any time; you will just need to sign in again."
+     }
+    ]
+   },
+   {
+    "h": "Contact",
+    "items": [
+     {
+      "t": "p",
+      "x": "Questions: hubeybzeynu@gmail.com"
+     }
+    ]
+   }
+  ]
+ },
+ "delete-data": {
+  "title": "Delete my data",
+  "updated": "December 2026",
+  "sections": [
+   {
+    "h": "If you can sign in",
+    "items": [
+     {
+      "t": "p",
+      "x": "Open Settings, then Account & security, and choose Delete account. This permanently removes your account, the rooms you own, their files and version history, and cancels any paid plan. It happens immediately and cannot be undone. You can download a copy of your data first from the same screen."
+     }
+    ]
+   },
+   {
+    "h": "If you cannot sign in",
+    "items": [
+     {
+      "t": "p",
+      "x": "Email hubeybzeynu@gmail.com with the subject \"Delete my data\" and your username. For your protection we may ask you to prove the account is yours, for example by replying from the Google address linked to it. We confirm within 7 days and finish within 30 days."
+     }
+    ]
+   },
+   {
+    "h": "What is removed",
+    "items": [
+     {
+      "t": "b",
+      "x": "Your account, password hash, recovery code and linked Google ID."
+     },
+     {
+      "t": "b",
+      "x": "Rooms you own, their devices, files, versions and activity log."
+     },
+     {
+      "t": "b",
+      "x": "Your plan and subscription link (Stripe may keep billing records the law requires)."
+     },
+     {
+      "t": "p",
+      "x": "Backups are overwritten on their normal cycle. Anonymous error logs that contain no personal details may remain."
+     }
+    ]
+   },
+   {
+    "h": "Children",
+    "items": [
+     {
+      "t": "p",
+      "x": "If you are a parent and your child under 13 created an account, email us and we will delete it."
+     }
+    ]
+   }
+  ]
+ },
  "help": {
   "title": "Help",
   "faq": [
    {
     "q": "How do I use a connector with my AI assistant?",
-    "a": "Click your avatar, open Settings, choose Connectors, choose what the assistant may do and press Generate link. In your AI assistant add a custom connector and paste the link. Revoke the link in Settings at any time."
+    "a": "Click your avatar, open Settings, choose Connectors, choose what the assistant may do and press Create link. In your AI assistant add a custom connector and paste the link. You can change or delete the link in Settings at any time."
    },
    {
     "q": "How do I approve people who join my room?",

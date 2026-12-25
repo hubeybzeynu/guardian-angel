@@ -39,7 +39,7 @@ object Notifier {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Requests", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Someone asks to join your room, or an AI asks for your OK"
+                description = "Someone asks to join your room or to control a PC, or an AI asks for your OK"
             })
         }
     }
@@ -95,7 +95,17 @@ object Notifier {
                 if (!post(ctx, "join", s.code, id, "Join request · ${s.name}", "$what wants to join ${s.name}")) store.unclaimNotify("join:$id")
             }
         }
-        val ap = runCatching { Api.call("connectorApprovals", user = user, readTimeoutMs = 20_000).optJSONArray("approvals") }.getOrNull()
+        val both = runCatching { Api.call("connectorApprovals", user = user, readTimeoutMs = 20_000) }.getOrNull()
+        val asks = both?.optJSONArray("asks")
+        if (asks != null) for (i in 0 until asks.length()) {
+            val o = asks.getJSONObject(i)
+            val id = o.optString("id")
+            if (id.isBlank() || !store.claimNotify("pc:$id")) continue
+            val control = o.optString("kind") == "control"
+            val title = if (control) "${o.optString("who")} wants to control ${o.optString("device")}" else "${o.optString("who")} asks, on ${o.optString("device")}"
+            if (!post(ctx, "pc", "", id, title, o.optString("text").ifBlank { "Allow the mouse and keyboard?" })) store.unclaimNotify("pc:$id")
+        }
+        val ap = both?.optJSONArray("approvals")
         if (ap != null) for (i in 0 until ap.length()) {
             val o = ap.getJSONObject(i)
             val id = o.optString("id")
@@ -109,6 +119,8 @@ object Notifier {
         if (kind == "join") {
             val s = store.bgSessions().firstOrNull { it.code == code } ?: return
             Api.call(if (approve) "approveDevice" else "denyDevice", mapOf("targetId" to id, "block" to block), session = s, user = user)
+        } else if (kind == "pc") {
+            Api.call("pcAskAnswer", mapOf("id" to id, "yes" to approve, "note" to ""), user = user)
         } else {
             Api.call("connectorDecide", mapOf("id" to id, "approve" to approve), user = user)
         }
@@ -165,7 +177,7 @@ class ApproveActivity : ComponentActivity() {
                 }
                 AlertDialog(
                     onDismissRequest = { finish() },
-                    title = { Text(if (kind == "join") "Join request" else "AI asks for your OK") },
+                    title = { Text(when (kind) { "join" -> "Join request"; "pc" -> "A PC asks you"; else -> "AI asks for your OK" }) },
                     text = { Text(text) },
                     confirmButton = { TextButton(onClick = { answer(true) }) { Text(if (kind == "join") "Approve" else "Allow") } },
                     dismissButton = {

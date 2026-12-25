@@ -45,7 +45,7 @@ fun WakeSection(session: RoomSession, store: Store, devices: List<DeviceRow>) {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(pcs) { d ->
                     val macs = store.getString(macKey(d.id))?.let { runCatching { JSONArray(it) }.getOrNull() }
-                    Card(shape = RoundedCornerShape(18.dp)) {
+                    Card(shape = RoundedCornerShape(8.dp)) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(d.name, fontWeight = FontWeight.SemiBold)
@@ -117,7 +117,7 @@ fun MacrosSection(session: RoomSession, store: Store, target: DeviceRow?, team: 
         if (macros.isEmpty()) Text("No macros yet. A macro is a list of steps that run one after another on the selected PC.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(macros) { m ->
-                Card(shape = RoundedCornerShape(18.dp)) {
+                Card(shape = RoundedCornerShape(8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text(m.name, fontWeight = FontWeight.SemiBold); Text("${m.steps.size} steps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         FilledIconButton(enabled = !busy, onClick = {

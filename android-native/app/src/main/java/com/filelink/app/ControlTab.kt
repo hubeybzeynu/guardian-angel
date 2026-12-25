@@ -16,6 +16,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,12 +52,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class PanelMode { Cursor, Keyboard }
+enum class PanelMode(val label: String) { Keyboard("Keyboard"), Cursor("Mouse"), Display("Display") }
 
 /** What a finger does on the screen picture. */
 private enum class Touch(val label: String, val hint: String, val icon: ImageVector) {
-    Click("Click", "Tap to click. Tap twice for a double click. Hold for a right click.", Icons.Filled.TouchApp),
-    Select("Slide", "Slide your finger to highlight text, select files, or move a window or file.", Icons.Filled.OpenWith),
+    Click("Move and click", "Slide to move the pointer. Tap to click there, tap twice for a double click, hold for a right click. Two fingers zoom.", Icons.Filled.TouchApp),
+    Select("Select", "Slide your finger to highlight text, select files, or move a window or file.", Icons.Filled.OpenWith),
     Draw("Draw", "Draw with your finger. The PC follows with the mouse button held down (Paint, whiteboards, signatures).", Icons.Filled.Draw),
     Scroll("Scroll", "Slide up or down to scroll the page under the pointer.", Icons.Filled.SwapVert),
 }
@@ -63,13 +67,20 @@ private val QUICK_KEYS = listOf(
     "Ctrl+A" to "ctrl+a", "Ctrl+C" to "ctrl+c", "Ctrl+V" to "ctrl+v", "Ctrl+Z" to "ctrl+z",
 )
 
+/** Keys a phone's keyboard does not have. */
+private val MORE_KEYS = listOf(
+    "Win" to "win", "Alt+Tab" to "alt+tab", "Alt+F4" to "alt+f4", "Ctrl+X" to "ctrl+x", "Ctrl+Y" to "ctrl+y", "Ctrl+S" to "ctrl+s",
+    "Desktop" to "win+d", "Files" to "win+e", "Run" to "win+r", "Tasks" to "ctrl+shift+esc", "Home" to "home", "End" to "end", "F5" to "f5", "F11" to "f11",
+)
+
 private val MOVE_KEYS = listOf(
     "Tab" to "tab", "Shift+Tab" to "shift+tab", "↑" to "up", "↓" to "down", "←" to "left", "→" to "right",
 )
 
 @Composable
-fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMode: PanelMode = PanelMode.Cursor) {
+fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMode: PanelMode = PanelMode.Cursor, anyOn: Boolean = true, onChoose: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     var frame by remember { mutableStateOf<Bitmap?>(null) }
     var screen by remember { mutableStateOf(1920 to 1080) }
@@ -90,8 +101,32 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     var text by remember { mutableStateOf("") }
     var pressEnter by remember { mutableStateOf(false) }
 
+    // Without a PC there is a pretend one, so everything here can be tried.
+    val practice = remember(target === NoPc) { if (target === NoPc) PracticePc() else null }
+    val mark = remember { PointerMark() }
+    var at by remember { mutableStateOf(Offset(0.33f, 0.35f)) } // where the pointer is, as a part of the screen
+    var did by remember { mutableStateOf<Did?>(null) }
+    var held by remember { mutableStateOf(false) }
+    var mouseOn by remember { mutableStateOf(true) }
+    var keysOn by remember { mutableStateOf(true) }
+    var marksOn by remember { mutableStateOf(true) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pointerSize by remember { mutableFloatStateOf(Api.pointerSize) }
+    fun show(what: String) {
+        did = Did(what)
+        if (marksOn) scope.launch { mark.show(when (what) { "up" -> PointerMark.Kind.Up; "down" -> PointerMark.Kind.Down; "right" -> PointerMark.Kind.RightClick; else -> PointerMark.Kind.Click }) }
+    }
+    suspend fun ctl(id: String, command: String, extra: Map<String, Any?> = emptyMap()): org.json.JSONObject {
+        if (practice == null) return Api.control(session, id, command, extra)
+        practice.run(command, extra); frame = practice.picture()
+        return org.json.JSONObject()
+    }
+
+    // Only one at a time uses the mouse and keyboard of a PC. This one is held by somebody else.
+    var inUse by remember(target?.id) { mutableStateOf(false) }
     fun fail(e: Throwable) {
         note = if (e is ApiException) e.message else "No connection. Check your internet."
+        inUse = e is ApiException && e.status == 409 && e.message?.contains("is using") == true
     }
 
     suspend fun grab() {
@@ -108,6 +143,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     LaunchedEffect(target?.id) {
         val t = target ?: return@LaunchedEffect
         frame = null; live = false; lastPoint = null; note = null
+        if (practice != null) { screen = PracticePc.W to PracticePc.H; live = true; frame = practice.picture(); return@LaunchedEffect }
         try {
             screen = Api.screenSize(session, t.id)
         } catch (e: Exception) {
@@ -115,17 +151,42 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         }
     }
 
-    // Live view: one picture after another, never two at once.
+    // Live view: five requests are on the way at once and each brings a frame, so the picture stays smooth on a slow connection.
+    // A PC with an older agent gets one picture after another, as before.
     LaunchedEffect(live, target?.id) {
-        if (!live) frame = null
-        while (live && target != null) {
-            try {
-                grab(); note = null
-            } catch (e: Exception) {
-                fail(e)
-                delay(2500)
+        if (practice != null) { frame = if (live) practice.picture() else null; return@LaunchedEffect }
+        if (!live) { frame = null; return@LaunchedEffect }
+        val t = target ?: return@LaunchedEffect
+        var last = 0; var old = false; var bad = 0
+        kotlinx.coroutines.coroutineScope {
+            repeat(5) { n ->
+                launch {
+                    delay(n * 110L)
+                    while (true) {
+                        if (old) {
+                            if (n > 0) return@launch
+                            try { grab(); note = null } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { fail(e); delay(2500) }
+                            delay(300); continue
+                        }
+                        try {
+                            val f = Api.liveFrame(session, t.id)
+                            bad = 0
+                            if (f.seq < last && last - f.seq < 60) continue
+                            last = f.seq
+                            if (f.width > 0) screen = f.width to f.height
+                            val img = f.image ?: continue
+                            val bmp = withContext(Dispatchers.Default) { val b = Base64.decode(img, Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size) }
+                            if (bmp != null && f.seq >= last) { frame = bmp; note = null }
+                            // This server counts requests: one frame at a time, with a pause.
+                            if (f.wait > 0) { if (n > 0) return@launch; delay(f.wait.toLong()) }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                            val m = e.message ?: ""
+                            if (m.contains("nsupported") || m.contains("Unknown request")) old = true
+                            else { if (++bad > 6) fail(e); delay(700) }
+                        }
+                    }
+                }
             }
-            delay(900)
         }
     }
 
@@ -136,7 +197,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     // Keyboard mode needs the list of apps.
     suspend fun loadApps() {
-        val t = target ?: return
+        val t = target?.takeIf { it !== NoPc } ?: return
         appsLoading = true
         try {
             apps = Api.typeTargets(session, t.id)
@@ -158,7 +219,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         scope.launch {
             busy = true
             try {
-                block(); note = null
+                block(); note = null; inUse = false
             } catch (e: Exception) {
                 fail(e)
             }
@@ -175,8 +236,8 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     fun click(p: Pair<Int, Int>, button: String, double: Boolean) {
         val t = target ?: return
-        lastPoint = p
-        act { Api.control(session, t.id, "cursorClick", mapOf("x" to p.first, "y" to p.second, "button" to button, "double" to double)) }
+        lastPoint = p; at = Offset(p.first.toFloat() / screen.first, p.second.toFloat() / screen.second); show(if (double) "double" else button)
+        act { ctl(t.id, "cursorClick", mapOf("x" to p.first, "y" to p.second, "button" to button, "double" to double)) }
     }
 
     fun sendPath(points: List<Offset>, w: Int, h: Int) {
@@ -186,26 +247,42 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         val step = (points.size / 120) + 1
         val picked = points.filterIndexed { i, _ -> i % step == 0 || i == points.lastIndex }
         val pts = picked.map { val s = toScreen(it, w, h); mapOf("x" to s.first, "y" to s.second) }
-        lastPoint = toScreen(points.last(), w, h)
+        lastPoint = toScreen(points.last(), w, h); at = Offset(points.last().x / w, points.last().y / h)
         act {
-            Api.control(session, t.id, "cursorPath", mapOf("points" to pts))
+            ctl(t.id, "cursorPath", mapOf("points" to pts))
         }
     }
 
-    fun scrollBy(amount: Int, at: Pair<Int, Int>?) {
+    fun scrollBy(amount: Int, to: Pair<Int, Int>?) {
         val t = target ?: return
-        val p = at ?: lastPoint ?: (screen.first / 2 to screen.second / 2)
-        act { Api.control(session, t.id, "cursorScroll", mapOf("x" to p.first, "y" to p.second, "amount" to amount)) }
+        val p = to ?: lastPoint ?: (screen.first / 2 to screen.second / 2)
+        show(if (amount > 0) "up" else "down")
+        act { ctl(t.id, "cursorScroll", mapOf("x" to p.first, "y" to p.second, "amount" to amount)) }
     }
 
     fun key(keys: String) {
         val t = target ?: return
-        act { Api.control(session, t.id, "keyboardShortcut", mapOf("keys" to keys)) }
+        act { ctl(t.id, "keyboardShortcut", mapOf("keys" to keys)) }
     }
+
+    fun here() = (at.x * screen.first).toInt().coerceIn(0, screen.first - 1) to (at.y * screen.second).toInt().coerceIn(0, screen.second - 1)
+    // Only the newest position matters: one move is on the way at a time and the ones in between are dropped.
+    var moving by remember { mutableStateOf(false) }
+    fun slideBy(x: Float, y: Float) {
+        val t = target ?: return
+        at = Offset((at.x + x).coerceIn(0f, 1f), (at.y + y).coerceIn(0f, 1f)); lastPoint = here()
+        if (moving) return
+        moving = true
+        scope.launch { var sent: Pair<Int, Int>? = null; try { while (sent != here()) { sent = here(); ctl(t.id, "cursorMove", mapOf("x" to sent.first, "y" to sent.second)); delay(if (practice != null) 16 else 60) } } catch (e: Exception) { fail(e) }; moving = false }
+    }
+
+    fun slide(d: Offset) = slideBy(d.x * 1.6f / 1000f, d.y * 1.6f / 1000f * screen.first / screen.second)
+    /** How far the finger went, as a part of the screen. */
+    val slideNow by rememberUpdatedState<(Float, Float) -> Unit> { x, y -> slideBy(x, y) }
 
     var openLinkSheet by remember { mutableStateOf(false) }
     if (openLinkSheet && target != null) androidx.compose.ui.window.Dialog(onDismissRequest = { openLinkSheet = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 560.dp)) {
+        Surface(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 560.dp)) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Open file / link", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
@@ -221,21 +298,30 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     if (target != null && remoteAlert) RemoteAlertSheet(session, target) { remoteAlert = false }
     if (target != null && remoteSend) RemoteSendFile(session, target) { remoteSend = false }
     if (target != null && remoteFiles) RemoteExplorerSheet(session, target) { remoteFiles = false }
+    // Free again: the line goes away by itself.
+    LaunchedEffect(inUse, target?.id) {
+        while (inUse && target != null) {
+            kotlinx.coroutines.delay(4_000)
+            val by = runCatching { Api.call("pcUser", mapOf("target" to target.id), session = session) }.getOrNull() ?: continue
+            if (by.isNull("usedBy") || by.optJSONObject("usedBy")?.optBoolean("mine") == true) { inUse = false; note = null }
+        }
+    }
+    fun take() { act { Api.call("pcTake", mapOf("target" to (target?.id ?: "")), session = session, user = store.getUser()) } }
     if (full && target != null) RemoteFullScreen(
-        frame = if (live) frame else null, screen = screen, live = live, busy = busy, note = note,
+        frame = if (live) frame else null, screen = screen, live = live, busy = busy, note = note, onTake = if (inUse) ({ take() }) else null,
         onLive = { live = it }, onClose = { full = false },
         onClick = { x, y, b, d -> click(x to y, b, d) },
         onPath = { pts ->
             lastPoint = pts.last()
-            act { Api.control(session, target.id, "cursorPath", mapOf("points" to pts.map { mapOf("x" to it.first, "y" to it.second) })) }
+            act { ctl(target.id, "cursorPath", mapOf("points" to pts.map { mapOf("x" to it.first, "y" to it.second) })) }
         },
         onScroll = { amount, x, y -> scrollBy(amount, x to y) },
         onKey = { key(it) },
-        onType = { text -> act { Api.control(session, target.id, "keyboardType", mapOf("text" to text, "enter" to false)) } },
+        onType = { text -> act { ctl(target.id, "keyboardType", mapOf("text" to text, "enter" to false)) } },
         // Copy takes what is selected on the PC (all at once) onto the phone's clipboard; Paste puts the phone's clipboard into the PC in one go.
         onCopyToPhone = {
             act {
-                val got = Api.control(session, target.id, "copyText", emptyMap()).optJSONObject("result")?.optString("text").orEmpty()
+                val got = ctl(target.id, "copyText", emptyMap()).optJSONObject("result")?.optString("text").orEmpty()
                 val cm = appCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 if (got.isNotEmpty()) cm.setPrimaryClip(android.content.ClipData.newPlainText("FileLink", got))
                 android.widget.Toast.makeText(appCtx, if (got.isEmpty()) "Nothing was selected on ${target.name}" else "Copied ${got.length} characters to your phone", android.widget.Toast.LENGTH_SHORT).show()
@@ -246,7 +332,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                 val cm = appCtx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(appCtx)?.toString().orEmpty()
                 if (t.isEmpty()) android.widget.Toast.makeText(appCtx, "Your phone clipboard is empty", android.widget.Toast.LENGTH_SHORT).show()
-                else Api.control(session, target.id, "paste", mapOf("text" to t.take(20000), "enter" to false))
+                else ctl(target.id, "paste", mapOf("text" to t.take(20000), "enter" to false))
             }
         },
         onOpenLink = { openLinkSheet = true },
@@ -263,31 +349,38 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         if (target == null) {
             Text("Choose a device with the computer button at the top.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
+            if (practice != null) Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (anyOn) "Practice screen. Tap, scroll, draw and type. Select a PC to use a real one." else "Practice screen. No PC is on right now.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(8.dp)); Button(onClick = onChoose, shape = RoundedCornerShape(8.dp)) { Text("Select PC") }
+                }
+            }
             // The screen. The picture fills the box exactly, so a touch maps straight to a point on the PC.
             val bmp = if (live) frame else null
             val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
             val blank = if (dark) Color.Black else Color.White
             Box(
                 Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp)).background(blank),
+                    .clip(RoundedCornerShape(8.dp)).background(blank),
             ) {
                 run {
                     val ratio = if (bmp != null) bmp.width.toFloat() / bmp.height.toFloat()
                     else (screen.first.toFloat() / screen.second.coerceAtLeast(1)).coerceIn(0.5f, 3f)
-                    Box(Modifier.fillMaxWidth().aspectRatio(ratio)) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(ratio).graphicsLayer { scaleX = zoom; scaleY = zoom; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(at.x, at.y) }) {
                         if (bmp != null) Image(
                             bitmap = bmp.asImageBitmap(), contentDescription = "PC screen",
                             contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
                         ) else if (live) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
                         else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                            Text("Live view is off. Touch here to control; turn on Live to see the PC.",
+                            Text("Slide here to move the pointer, tap to click. Press Show the screen to see the PC.",
                                 color = if (dark) Color(0xFF8A8A8A) else Color(0xFF8A8A8A),
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(24.dp))
                         }
                         // Touch layer
                         Box(
                             Modifier.matchParentSize()
-                                .pointerInput(touch, mode, screen) {
+                                .pointerInput(touch, mode, screen, mouseOn) {
+                                    if (!mouseOn) return@pointerInput
                                     val w = size.width
                                     val h = size.height
                                     detectTapGestures(
@@ -296,8 +389,26 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                                         onLongPress = { o -> click(toScreen(o, w, h), "right", false) },
                                     )
                                 }
-                                .pointerInput(touch, screen) {
-                                    if (touch == Touch.Click) return@pointerInput
+                                // Sliding moves the pointer by how far the finger goes, as on the full screen. The page behind must not scroll with it.
+                                .pointerInput(touch, mouseOn) {
+                                    if (touch != Touch.Click) return@pointerInput
+                                    awaitEachGesture {
+                                        val first = awaitFirstDown(requireUnconsumed = false)
+                                        var gone = 0f; var moves = false
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            val down = ev.changes.filter { it.pressed }
+                                            if (down.isEmpty()) break
+                                            if (down.size >= 2) { moves = true; zoom = (zoom * ev.calculateZoom()).coerceIn(1f, 5f); ev.changes.forEach { it.consume() }; continue }
+                                            val c = down.first(); val d = c.position - c.previousPosition
+                                            gone += d.getDistance()
+                                            if (!moves && gone > viewConfiguration.touchSlop * 0.6f) moves = true
+                                            if (moves) { if (mouseOn && c.id == first.id) slideNow(d.x * Api.pointerSpeed / size.width, d.y * Api.pointerSpeed / size.height); c.consume() }
+                                        }
+                                    }
+                                }
+                                .pointerInput(touch, screen, mouseOn) {
+                                    if (touch == Touch.Click || !mouseOn) return@pointerInput
                                     val w = size.width
                                     val h = size.height
                                     val pts = ArrayList<Offset>()
@@ -339,15 +450,11 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                                     stroke.drop(1).forEach { lineTo(it.x, it.y) }
                                 }
                                 drawPath(
-                                    path, Color(0xFF6AA7FF),
+                                    path, Color(0xFF2383FF),
                                     style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                                 )
                             }
-                            lastPoint?.let { (x, y) ->
-                                val px = x.toFloat() / screen.first * size.width
-                                val py = y.toFloat() / screen.second * size.height
-                                drawCircle(Color(0x886AA7FF), radius = 16f, center = Offset(px, py))
-                            }
+                            livePointer(Offset(at.x * size.width, at.y * size.height), 0.75f * density * pointerSize / zoom, mark)
                         }
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
                         IconButton(onClick = { full = true }, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {
@@ -356,13 +463,18 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                     }
                 }
             }
-            note?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall) }
+            if (inUse) Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(note ?: "Somebody else is using this PC.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.width(8.dp)); Button(onClick = { take() }, shape = RoundedCornerShape(8.dp)) { Text("Take over") }
+                }
+            } else note?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall) }
 
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = live, onCheckedChange = { live = it })
-                Spacer(Modifier.width(8.dp))
-                Text(if (live) "Live" else "Live view off", Modifier.weight(1f))
+            if (practice == null) Button(onClick = { live = !live }, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(50.dp),
+                colors = if (live) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors()) {
+                Icon(if (live) Icons.Filled.Stop else Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(if (live) "Stop the screen" else "Show the screen", fontWeight = FontWeight.SemiBold)
             }
+            Spacer(Modifier.height(10.dp))
 
             // Cursor | Keyboard switch (the pill slides)
             ModeSwitch(mode) { m ->
@@ -375,7 +487,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
-                    val toKeyboard = targetState == PanelMode.Keyboard
+                    val toKeyboard = targetState.ordinal > initialState.ordinal
                     (slideInHorizontally(tween(260)) { if (toKeyboard) it / 3 else -it / 3 } + fadeIn(tween(260))) togetherWith
                         (slideOutHorizontally(tween(200)) { if (toKeyboard) -it / 3 else it / 3 } + fadeOut(tween(160)))
                 },
@@ -383,7 +495,13 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
             ) { m ->
                 if (m == PanelMode.Cursor) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("How your finger works", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OnOff(if (mouseOn) "Mouse is on" else "Mouse is off, you only watch", mouseOn) { mouseOn = it }
+                        NotNow(!mouseOn) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        MouseDeck(did, held, { b, d -> click(here(), b, d) }, {
+                            val t = target; val (x, y) = here(); val was = held; held = !held
+                            if (t != null) act { ctl(t.id, if (was) "cursorUp" else "cursorDown", mapOf("x" to x, "y" to y, "button" to "left")) }
+                        }, { scrollBy(it, here()) }, { slide(it) })
+                        Text("Your finger on the screen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.fillMaxWidth().horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Touch.values().forEach { t ->
                                 FilterChip(
@@ -394,19 +512,19 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         }
                         Text(touch.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                        Text("Move between buttons and fields", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        KeyGrid(MOVE_KEYS, enabled = !busy) { key(it) }
-
-                        Text("Scroll", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { scrollBy(360, null) }, enabled = !busy) { Icon(Icons.Filled.KeyboardArrowUp, null); Text("Up") }
-                            OutlinedButton(onClick = { scrollBy(-360, null) }, enabled = !busy) { Icon(Icons.Filled.KeyboardArrowDown, null); Text("Down") }
-                        }
-                        Text("Other keys", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        KeyGrid(QUICK_KEYS, enabled = !busy) { key(it) }
+                        } }
+                    }
+                } else if (m == PanelMode.Display) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Named("Zoom", "${(zoom * 100).toInt()}%"); Slider(zoom, { zoom = it }, valueRange = 1f..5f)
+                        Stepper("Pointer size", "${(pointerSize * 100).toInt()}%", pointerSize, 0.4f..2f, 0.1f) { pointerSize = it; Api.keepPointer(size = it) }
+                        OnOff("Show clicks and scrolling", marksOn) { marksOn = it }
+                        OutlinedButton(onClick = { full = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) { Icon(Icons.Filled.Fullscreen, null); Spacer(Modifier.width(8.dp)); Text("Full screen") }
                     }
                 } else {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OnOff(if (keysOn) "Keyboard is on" else "Keyboard is off", keysOn) { keysOn = it }
+                        NotNow(!keysOn) { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Send the text to", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             IconButton(onClick = { scope.launch { loadApps() } }) { Icon(Icons.Filled.Refresh, "Refresh apps") }
@@ -416,7 +534,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         apps.forEach { a -> AppRow(a.label, a.title, pickedPid == a.pid) { pickedPid = a.pid } }
                         OutlinedTextField(
                             value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Text to type") }, minLines = 3, shape = RoundedCornerShape(16.dp),
+                            label = { Text("Text to type") }, minLines = 3, shape = RoundedCornerShape(8.dp),
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(checked = pressEnter, onCheckedChange = { pressEnter = it })
@@ -425,22 +543,23 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         }
                         Button(
                             enabled = !busy && text.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+                            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
                             onClick = {
                                 val t = target ?: return@Button
                                 val pid = pickedPid
                                 act {
                                     if (pid != null) {
-                                        Api.control(session, t.id, "focusApp", mapOf("pid" to pid))
+                                        ctl(t.id, "focusApp", mapOf("pid" to pid))
                                         delay(250)
                                     }
-                                    Api.control(session, t.id, "keyboardType", mapOf("text" to text, "enter" to pressEnter))
-                                    text = ""
+                                    ctl(t.id, "keyboardType", mapOf("text" to text, "enter" to pressEnter))
+                                    text = ""; focus.clearFocus() // the phone's keyboard goes, so the PC can be seen
                                 }
                             },
                         ) { Icon(Icons.Filled.Keyboard, null); Spacer(Modifier.width(8.dp)); Text("Type on ${target?.name ?: "PC"}", fontWeight = FontWeight.SemiBold) }
                         Text("Keys", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        KeyGrid(MOVE_KEYS + QUICK_KEYS, enabled = !busy) { key(it) }
+                        KeyGrid(MOVE_KEYS + QUICK_KEYS + MORE_KEYS, enabled = !busy) { key(it) }
+                        } }
                     }
                 }
             }
@@ -455,7 +574,7 @@ internal fun Modifier.horizontalScrollCompat(): Modifier =
 @Composable
 private fun ModeSwitch(mode: PanelMode, onChange: (PanelMode) -> Unit) {
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
     ) {
         PanelMode.values().forEach { m ->
@@ -463,13 +582,13 @@ private fun ModeSwitch(mode: PanelMode, onChange: (PanelMode) -> Unit) {
             val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, tween(220), label = "bg")
             val fg by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, tween(220), label = "fg")
             Box(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(bg).clickable { onChange(m) },
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(bg).clickable { onChange(m) },
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (m == PanelMode.Cursor) Icons.Filled.Mouse else Icons.Filled.Keyboard, null, tint = fg, modifier = Modifier.size(18.dp))
+                    Icon(when (m) { PanelMode.Cursor -> Icons.Filled.Mouse; PanelMode.Keyboard -> Icons.Filled.Keyboard; else -> Icons.Filled.DesktopWindows }, null, tint = fg, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (m == PanelMode.Cursor) "Cursor" else "Keyboard", color = fg, fontWeight = FontWeight.SemiBold)
+                    Text(m.label, color = fg, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -483,7 +602,7 @@ private fun KeyGrid(keys: List<Pair<String, String>>, enabled: Boolean, onKey: (
             row.forEach { (label, k) ->
                 FilledTonalButton(
                     onClick = { onKey(k) }, enabled = enabled, modifier = Modifier.weight(1f).height(46.dp),
-                    shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 4.dp),
+                    shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 4.dp),
                 ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
             }
             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -494,7 +613,7 @@ private fun KeyGrid(keys: List<Pair<String, String>>, enabled: Boolean, onKey: (
 @Composable
 private fun AppRow(label: String, title: String, selected: Boolean, onPick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().clickable { onPick() },
     ) {
@@ -506,4 +625,12 @@ private fun AppRow(label: String, title: String, selected: Boolean, onPick: () -
             }
         }
     }
+}
+
+@Composable
+private fun Named(name: String, value: String) = Row { Text(name, Modifier.weight(1f), fontWeight = FontWeight.Medium); Text(value, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+@Composable
+private fun OnOff(name: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onChange(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Switch(on, onChange)
 }

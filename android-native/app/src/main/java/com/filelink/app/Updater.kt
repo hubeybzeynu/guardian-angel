@@ -296,7 +296,7 @@ fun UpdateChecker() {
             "found" -> {
                 val i = Updater.found
                 val f = Updater.ready
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("New update available${i?.let { ": v${it.name}" } ?: ""}", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                         if (i != null && i.notes.isNotBlank()) Text(i.notes, style = MaterialTheme.typography.bodySmall)
@@ -319,6 +319,6 @@ fun UpdateChecker() {
                 }
             }
         }
-        OutlinedButton(onClick = { run() }, enabled = state != "checking", shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)) { Text("Check for updates") }
+        OutlinedButton(onClick = { run() }, enabled = state != "checking", shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) { Text("Check for updates") }
     }
 }

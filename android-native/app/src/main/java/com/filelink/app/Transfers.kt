@@ -358,7 +358,7 @@ fun DownloadsPage(onBack: () -> Unit) {
                 }
                 items(rows, key = { it.optLong("at") }) { o ->
                     val uri = o.optString("uri").takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { openDownloaded(ctx, uri, o.optString("mime")) }) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { openDownloaded(ctx, uri, o.optString("mime")) }) {
                         Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(12.dp))
@@ -418,7 +418,7 @@ fun TransfersPage(session: RoomSession, user: User, onBack: () -> Unit) {
             if (view == 1 && inbox.isNotEmpty()) {
                 item { Text("Waiting for this phone", fontWeight = FontWeight.SemiBold) }
                 items(inbox) { o ->
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(o.optString("file_name"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
@@ -433,7 +433,7 @@ fun TransfersPage(session: RoomSession, user: User, onBack: () -> Unit) {
                 Text(when (view) { 0 -> "Nothing sent yet."; 1 -> "Nothing received yet."; else -> "Nothing in the queue." }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(rows) { j ->
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { JobRow(j) }
                 }
             }
@@ -462,7 +462,7 @@ fun SendToDialog(session: RoomSession, title: String, allowRoom: Boolean, exclud
                 supportingContent = { Text("Keep it in the cloud for every device") },
                 leadingContent = { Icon(Icons.Filled.Cloud, null, tint = MaterialTheme.colorScheme.primary) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onPick(null) },
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onPick(null) },
             )
             when (val l = pcs) {
                 null -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
@@ -474,7 +474,7 @@ fun SendToDialog(session: RoomSession, title: String, allowRoom: Boolean, exclud
                             supportingContent = { Text(if (d.online) "Online" else "Offline · it receives when it comes back") },
                             leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (d.online) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { onPick(d.name) },
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onPick(d.name) },
                         )
                     }
                 }

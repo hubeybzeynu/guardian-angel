@@ -23,8 +23,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +51,7 @@ fun OfflineBanner(show: Boolean) {
     if (!show) return
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -78,25 +82,31 @@ fun LoginScreen(onDone: (User) -> Unit) {
     var rPass by remember { mutableStateOf("") }
     var rBusy by remember { mutableStateOf(false) }
     var rErr by remember { mutableStateOf<String?>(null) }
+    var ageOk by remember { mutableStateOf(false) }
+    var legal by remember { mutableStateOf<String?>(null) }
+    var joined by remember { mutableStateOf(false) }
+    // Signed in: the entrance plays backwards, then the rooms open.
+    val leave = remember { androidx.compose.animation.core.Animatable(0f) }
+    fun finish(u: User) {
+        joined = true
+        scope.launch { leave.animateTo(1f, androidx.compose.animation.core.tween(750, easing = androidx.compose.animation.core.FastOutLinearInEasing)); onDone(u) }
+    }
 
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        FileLinkLogo(84.dp)
-        Spacer(Modifier.height(18.dp))
-        Text("FileLink", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(
-            if (creating) "Create your account" else "Log in to continue",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(28.dp))
+    legal?.let { LegalOverlay(it) { legal = null }; return }
+    StageBackground { Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())) {
+        EveningRoom {
+            ConnectStory(joined, Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 16.dp).scale(1f + 1.6f * leave.value))
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp).switchOn { 1f - leave.value }) {
+        Row(verticalAlignment = Alignment.CenterVertically) { FileLinkLogo(36.dp); Spacer(Modifier.width(12.dp)); Text("FileLink", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp) }
+        Spacer(Modifier.height(22.dp))
+        Text(if (creating) "Create an account" else "Log in", fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp)
+        Text(if (creating) "One account for all your PCs." else "Your PCs are one step away.", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = username, onValueChange = { username = it.trim() }, singleLine = true,
             label = { Text("Username") }, modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(8.dp),
         )
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
@@ -104,38 +114,43 @@ fun LoginScreen(onDone: (User) -> Unit) {
             label = { Text("Password") }, modifier = Modifier.fillMaxWidth(),
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(8.dp),
         )
         error?.let {
             Spacer(Modifier.height(10.dp))
             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.height(20.dp))
-        Button(
-            enabled = !busy && username.isNotEmpty() && password.length >= 6,
+        if (creating) Row(Modifier.fillMaxWidth().clickable { ageOk = !ageOk }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(ageOk, { ageOk = it })
+            Text("I am 13 or older and agree to the Terms of Service and Privacy Policy, linked below.", style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(6.dp))
+        BigButton(
+            if (busy) (if (creating) "Creating your account" else "Logging in") else if (creating) "Create account" else "Log in",
+            busy = busy || joined,
+            enabled = username.isNotEmpty() && password.length >= 6 && (!creating || ageOk),
             onClick = {
                 busy = true; error = null
                 scope.launch {
                     try {
                         if (creating) recovery = Api.signup(username, password)
-                        else onDone(Api.login(username, password))
+                        else finish(Api.login(username, password))
                     } catch (e: Exception) {
                         error = msg(e)
                     }
                     busy = false
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(26.dp),
-        ) {
-            if (busy) ClaudeSpinner(Modifier.size(22.dp), strokeWidth = 2.5.dp)
-            else Text(if (creating) "Create account" else "Log in", fontWeight = FontWeight.SemiBold)
-        }
+            modifier = Modifier.fillMaxWidth(),
+        )
         TextButton(onClick = { creating = !creating; error = null }) {
             Text(if (creating) "I already have an account" else "No account yet? Create one")
         }
         if (!creating) TextButton(onClick = { forgot = true; rErr = null; rCode = ""; rPass = "" }) { Text("Forgot password?") }
-    }
+        LegalRow { legal = it }
+        }
+    } }
 
     if (forgot) AlertDialog(
         onDismissRequest = { if (!rBusy) forgot = false },
@@ -171,7 +186,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
                     Text(code, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 }
             },
-            confirmButton = { TextButton(onClick = { recovery = null; onDone(u) }) { Text("I saved it") } },
+            confirmButton = { TextButton(onClick = { recovery = null; finish(u) }) { Text("I saved it") } },
         )
     }
 }
@@ -213,12 +228,13 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
         }
     }
 
+    var entering by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun enter(c: String) {
-        scope.launch {
+        entering = scope.launch {
             busyCode = c; error = null; working = "Joining room…"
             try {
                 onEnter(Api.enterRoom(c, user, store))
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 error = msg(e)
             }
             busyCode = null; working = null
@@ -230,7 +246,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Your rooms", fontWeight = FontWeight.SemiBold) },
+                title = { Text("Your rooms", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, letterSpacing = (-0.9).sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 actions = {
                     IconButton(onClick = { refresh() }) { Icon(Icons.Filled.Refresh, "Refresh") }
@@ -269,19 +285,16 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
                     items(rooms) { r ->
                         Card(
                             onClick = { enter(r.code) },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                         ) {
                             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(Icons.Filled.MeetingRoom, null, tint = MaterialTheme.colorScheme.primary) }
+                                DeviceFace("${r.online}", r.online > 0, 48.dp)
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(r.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${r.online} of ${r.devices} devices online",
+                                        "${r.online} of ${r.devices} devices are on",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -308,7 +321,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
             title = { Text("Create a room") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(newName, { newName = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(newName, { newName = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(newPrivate, { newPrivate = true }, label = { Text("Private") }, leadingIcon = { Icon(Icons.Filled.Lock, null, Modifier.size(18.dp)) })
                         FilterChip(!newPrivate, { newPrivate = false }, label = { Text("Public") }, leadingIcon = { Icon(Icons.Filled.Public, null, Modifier.size(18.dp)) })
@@ -334,7 +347,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
             dismissButton = { TextButton(onClick = { createOpen = false }) { Text("Cancel") } },
         )
     }
-    working?.let { BusyDialog(it) }
+    working?.let { BusyDialog(it) { entering?.cancel(); entering = null; busyCode = null; working = null } }
     created?.let { (n, c) ->
         AlertDialog(
             onDismissRequest = { created = null },
@@ -352,7 +365,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
             text = {
                 OutlinedTextField(
                     value = code, onValueChange = { code = it.uppercase().trim() }, singleLine = true,
-                    label = { Text("Room code") }, shape = RoundedCornerShape(14.dp),
+                    label = { Text("Room code") }, shape = RoundedCornerShape(8.dp),
                 )
             },
             confirmButton = {
@@ -366,10 +379,96 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
 // ───────────────────────── Inside a room ─────────────────────────
 
 private enum class Tab(val label: String, val icon: ImageVector) {
+    Wall("PCs", Icons.Filled.Monitor),
     Files("Files", Icons.Filled.Folder),
+    Control("Control", Icons.Filled.Mouse),
+    Ai("Ask AI", OwnIcons.Ai),
     Tasks("Tasks", Icons.Filled.Checklist),
-    Ai("AI", Icons.Filled.AutoAwesome),
-    Control("Control", Icons.Filled.Tune),
+}
+
+/** Everything in one place: the tools as tiles, then the pages, then the AI chats. */
+@Composable
+private fun RoomMenu(
+    user: User, tab: Tab, recents: List<org.json.JSONObject>, close: () -> Unit, onTab: (Tab) -> Unit, onPage: (String) -> Unit,
+    onRooms: () -> Unit, onChat: (String) -> Unit, onNewChat: () -> Unit, onLogout: () -> Unit,
+) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    var query by remember { mutableStateOf("") }
+
+    @Composable
+    fun RowScope.Tile(icon: ImageVector, label: String, on: Boolean = false, action: () -> Unit) {
+        Column(
+            Modifier.weight(1f).height(98.dp).clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.primary else if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
+                .clickable(onClick = action).padding(horizontal = 10.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val c = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+            IconSpot(icon, 38.dp, if (on) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primaryContainer, if (on) c else MaterialTheme.colorScheme.primary)
+            Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = if (label.split(" ").any { it.length > 9 }) 12.sp else 14.sp, lineHeight = 17.sp, letterSpacing = (-0.3).sp, maxLines = 2)
+        }
+    }
+
+    @Composable
+    fun Line(icon: ImageVector, label: String, color: Color = Color.Unspecified, action: () -> Unit) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = action).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val c = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color
+            IconSpot(icon, 34.dp, if (color == Color.Unspecified) MaterialTheme.colorScheme.primaryContainer else color.copy(alpha = 0.16f), if (color == Color.Unspecified) MaterialTheme.colorScheme.primary else color); Spacer(Modifier.width(14.dp)); Text(label, color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+
+    @Composable
+    fun Rule() = HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
+
+    LazyColumn(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars), contentPadding = PaddingValues(12.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onPage("settings:profile") }, verticalAlignment = Alignment.CenterVertically) {
+                    UserFace(user, 50.dp); Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(user.nickname ?: user.username, fontSize = 23.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${user.tierLabel.ifBlank { "Free" }} plan", color = quiet, fontSize = 15.sp)
+                    }
+                }
+                IconButton(onClick = close, modifier = Modifier.size(48.dp)) { Icon(Icons.Filled.Close, "Close menu", Modifier.size(26.dp)) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Tab.Wall, Tab.Files, Tab.Control).forEach { t -> Tile(t.icon, t.label, t == tab) { onTab(t) } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(Tab.Ai, Tab.Tasks).forEach { t -> Tile(t.icon, t.label, t == tab) { onTab(t) } }
+                    Tile(Icons.Filled.SwapVert, "Send and receive") { onPage("transfers") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Tile(Icons.Filled.Devices, "Devices") { onPage("devices") }
+                    Tile(OwnIcons.Plug, "Connectors") { onPage("settings:connectors") }
+                    Tile(Icons.Filled.Settings, "Settings") { onPage("settings") }
+                }
+            }
+            Rule()
+            Line(Icons.Filled.MeetingRoom, "Your rooms", action = onRooms)
+            Line(Icons.Filled.Download, "Downloads") { onPage("downloads") }
+            Line(OwnIcons.AiKey, "AI providers") { onPage("settings:aiproviders") }
+            Line(Icons.Filled.WorkspacePremium, "Plans") { onPage("settings:plans") }
+            Line(Icons.Filled.Help, "Help") { onPage("settings:help") }
+            Rule()
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("AI chats", Modifier.weight(1f), color = quiet, fontSize = 15.sp)
+                TextButton(onClick = onNewChat) { Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("New chat") }
+            }
+            if (recents.size > 6) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(bottom = 6.dp), singleLine = true, placeholder = { Text("Search chats") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, shape = RoundedCornerShape(10.dp))
+        }
+        val shown = recents.filter { query.isBlank() || it.optString("title").contains(query, true) }
+        if (shown.isEmpty()) item { Text(if (query.isBlank()) "No chats yet" else "No match", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = quiet) }
+        items(shown) { c ->
+            Text(
+                c.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onChat(c.optString("id")) }.padding(horizontal = 12.dp, vertical = 12.dp),
+            )
+        }
+        item {
+            Rule()
+            Line(Icons.Outlined.Logout, "Log out", MaterialTheme.colorScheme.error, onLogout)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -379,7 +478,9 @@ fun RoomScreen(
     onTheme: () -> Unit = {}, onUser: (User) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(Tab.Files) }
+    var tab by remember { mutableStateOf(Tab.Wall) }
+    var inPc by remember { mutableStateOf(true) } // files: the chosen PC, or the room itself
+    val pictures = rememberPcPictures(session)
     var devices by remember { mutableStateOf(cachedJson(store, "devices:${session.code}")?.let { Api.devicesFrom(it) } ?: emptyList()) }
     var targetId by remember { mutableStateOf(store.getString("target:${session.code}")) }
     var offline by remember { mutableStateOf(false) }
@@ -389,10 +490,9 @@ fun RoomScreen(
     var openChat by remember { mutableStateOf<String?>(null) }   // a chat picked in the menu, opened in the AI tab
     var newChatKey by remember { mutableIntStateOf(0) }
     var recents by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
-    var drawerQuery by remember { mutableStateOf("") }
-    var gearMenu by remember { mutableStateOf(false) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     PowerWatch(session)
+    PcAskWatch(store)
 
     fun loadDevices() {
         scope.launch {
@@ -409,12 +509,12 @@ fun RoomScreen(
     }
     LaunchedEffect(Unit) { loadDevices() }
     // Only PCs can be controlled: browsers and phones (kind "web") are never targets.
-    val others = devices.filter { it.id != session.deviceId && it.kind != "web" }
+    val others = devices.filter { it.id != session.deviceId && it.kind != "web" && !it.platform.contains("browser", true) }
     val target = others.firstOrNull { it.id == targetId } ?: others.firstOrNull { it.online }
     fun pick(d: DeviceRow) { targetId = d.id; store.putString("target:${session.code}", d.id); chooser = false }
 
-    // Anywhere but the file list, Back goes to the file list. In the file list Back closes the app.
-    BackHandler(enabled = tab != Tab.Files) { tab = Tab.Files }
+    // Back returns to the wall. On the wall Back closes the app.
+    BackHandler(enabled = tab != Tab.Wall) { tab = Tab.Wall }
     BackHandler(enabled = overlay == "devices") { overlay = null }
 
     LaunchedEffect(drawer.currentValue) {
@@ -423,75 +523,24 @@ fun RoomScreen(
             recents = (0 until a.length()).map { a.getJSONObject(it) }
         }
     }
+    // The menu comes from the left, where its button is.
     ModalNavigationDrawer(
         drawerState = drawer,
+        gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars)) {
-                    Row(Modifier.padding(start = 24.dp, top = 24.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FileLinkLogo(36.dp); Spacer(Modifier.width(12.dp))
-                        Text("FileLink", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    }
-                    @Composable
-                    fun Item(icon: ImageVector, label: String, action: () -> Unit) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                                .clickable { scope.launch { drawer.close() }; action() }.padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) { Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.width(18.dp)); Text(label, fontSize = 19.sp) }
-                    }
-                    Item(Icons.Outlined.Devices, "Devices") { overlay = "devices"; loadDevices() }
-                    Item(Icons.Outlined.SwapVert, "Send / Receive") { overlay = "transfers" }
-                    Item(Icons.Outlined.Download, "Downloads") { overlay = "downloads" }
-                    Item(Icons.Outlined.MeetingRoom, "Rooms") { onExit() }
-                    Item(Icons.Outlined.Link, "Connectors") { overlay = "settings:connectors" }
-                    Item(Icons.Outlined.AutoAwesome, "AI providers") { overlay = "settings:aiproviders" }
-                    Item(Icons.Outlined.WorkspacePremium, "Plans") { overlay = "settings:plans" }
-                    Text("Recents", Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
-                    val shown = recents.filter { drawerQuery.isBlank() || it.optString("title").contains(drawerQuery, true) }
-                    LazyColumn(Modifier.weight(1f)) {
-                        if (shown.isEmpty()) item { Text(if (drawerQuery.isBlank()) "No chats yet" else "No match", Modifier.padding(horizontal = 24.dp, vertical = 10.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        items(shown) { c ->
-                            Text(
-                                c.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 18.sp,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
-                                    .clickable { openChat = c.optString("id"); tab = Tab.Ai; scope.launch { drawer.close() } }
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                            )
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box {
-                            Surface(onClick = { gearMenu = true }, shape = CircleShape, color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(48.dp)) {
-                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Settings, "Settings") }
-                            }
-                            DropdownMenu(expanded = gearMenu, onDismissRequest = { gearMenu = false }) {
-                                fun go(a: () -> Unit) { gearMenu = false; scope.launch { drawer.close() }; a() }
-                                DropdownMenuItem(text = { Text("Settings") }, onClick = { go { overlay = "settings" } })
-                                DropdownMenuItem(text = { Text("Help") }, onClick = { go { overlay = "settings:help" } })
-                                DropdownMenuItem(text = { Text("Privacy") }, onClick = { go { overlay = "settings:privacy" } })
-                                DropdownMenuItem(text = { Text("Terms") }, onClick = { go { overlay = "settings:terms" } })
-                                DropdownMenuItem(text = { Text("About") }, onClick = { go { overlay = "settings:about" } })
-                                DropdownMenuItem(text = { Text("Sign out") }, onClick = { go { onLogout() } })
-                            }
-                        }
-                        Surface(Modifier.weight(1f).height(48.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surface, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.width(10.dp))
-                                androidx.compose.foundation.text.BasicTextField(
-                                    drawerQuery, { drawerQuery = it }, singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp),
-                                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (drawerQuery.isEmpty()) Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 17.sp); inner() } },
-                                )
-                            }
-                        }
-                        FilledIconButton(
-                            onClick = { newChatKey++; tab = Tab.Ai; scope.launch { drawer.close() } },
-                            modifier = Modifier.size(52.dp),
-                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.onBackground, contentColor = MaterialTheme.colorScheme.background),
-                        ) { Icon(Icons.Outlined.Edit, "New chat") }
-                    }
+            ModalDrawerSheet(Modifier.widthIn(max = 348.dp).fillMaxWidth(0.9f), drawerShape = RoundedCornerShape(0.dp), drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                run {
+                    fun go(action: () -> Unit) { scope.launch { drawer.close() }; action() }
+                    RoomMenu(
+                        user, tab, recents,
+                        close = { scope.launch { drawer.close() } },
+                        onTab = { t -> go { tab = t } },
+                        onPage = { p -> go { if (p == "devices") loadDevices(); overlay = p } },
+                        onRooms = { go(onExit) },
+                        onChat = { id -> go { openChat = id; tab = Tab.Ai } },
+                        onNewChat = { go { newChatKey++; tab = Tab.Ai } },
+                        onLogout = { go(onLogout) },
+                    )
                 }
             }
         },
@@ -501,61 +550,44 @@ fun RoomScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                            Text(tab.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        // Where you are; on a tool the room's name stands under it. A tap goes back to the wall of PCs.
+                        Column(Modifier.clip(RoundedCornerShape(8.dp)).clickable { tab = Tab.Wall }) {
+                            Text(if (tab == Tab.Wall) session.name else tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 24.sp, letterSpacing = (-0.6).sp)
+                            if (tab != Tab.Wall) Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
                     navigationIcon = {
-                        Surface(onClick = { scope.launch { drawer.open() } }, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.padding(start = 12.dp).size(44.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Menu, "Menu") }
-                        }
+                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Menu, "Menu", Modifier.size(30.dp)) }
                     },
                     actions = {
                         val liveN = Transfers.jobs.count { it.live }
-                        Surface(onClick = { Transfers.dialog = true }, shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(44.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                BadgedBox(badge = { if (liveN > 0) Badge { Text("$liveN") } }) { Icon(Icons.Filled.Download, "Transfers") }
-                            }
+                        IconButton(onClick = { Transfers.dialog = true }, modifier = Modifier.size(48.dp)) {
+                            BadgedBox(badge = { if (liveN > 0) Badge { Text("$liveN") } }) { Icon(Icons.Outlined.Download, "Transfers", Modifier.size(26.dp)) }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Surface(onClick = { chooser = true }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.widthIn(max = 190.dp).height(44.dp)) {
-                            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                                Text(target?.name ?: "Select", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(4.dp))
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 )
             },
             bottomBar = {
-                Column {
-                    TransfersBar()
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        Tab.values().forEach { t ->
-                            NavigationBarItem(
-                                selected = tab == t, onClick = { tab = t },
-                                icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
-                            )
-                        }
-                    }
-                }
+                Column(Modifier.navigationBarsPadding()) { TransfersBar() }
             },
         ) { pad ->
-            Box(Modifier.padding(pad).fillMaxSize()) {
+            // Every tool switches on like a screen.
+            val shown = remember(tab) { androidx.compose.animation.core.Animatable(if (tab == Tab.Wall) 1f else 0f) }
+            LaunchedEffect(tab) { shown.animateTo(1f, androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f))) }
+            Column(Modifier.padding(pad).fillMaxSize()) {
+            if (tab != Tab.Wall) PcRail(others, target?.id, if (tab == Tab.Files) !inPc || target == null else null, pictures, { inPc = false }) { pick(it); inPc = true }
+            Box(Modifier.weight(1f).fillMaxWidth().switchOn { shown.value }) {
                 when (tab) {
-                    Tab.Files -> FilesTab(session, user, store, target)
+                    Tab.Wall -> WallTab(session, user, others, loading, offline, target?.id, pictures,
+                        onOpen = { pick(it); inPc = true; tab = Tab.Files }, onFiles = { inPc = false; tab = Tab.Files }, onAsk = { tab = Tab.Ai }, onRefresh = { loadDevices() })
+                    Tab.Files -> key(inPc, target?.id) { FilesTab(session, user, store, target, inPc && target != null) }
                     Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
                     Tab.Ai -> AiTab(session, user, target, openChat = openChat, newChatKey = newChatKey, onOpenedChat = { openChat = null }) { chooser = true }
                     Tab.Control -> LoadGate(user, onUser, "control") { ControlCenter(session, user, store, target, onChoose = { chooser = true }, devices = others, onTarget = { d -> targetId = d.id; store.putString("target:${session.code}", d.id) }) }
                 }
+            }
             }
         }
     }
@@ -576,7 +608,7 @@ fun RoomScreen(
                         IconButton(onClick = { overlay = null }) { Icon(Icons.Filled.ArrowBack, "Back") }
                         Text("Devices", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    DevicesTab(session, devices, offline, loading, target?.id, onRefresh = { loadDevices() }, onPick = { pick(it) })
+                    DevicesTab(session, devices, offline, loading, target?.id, onRefresh = { loadDevices() }, onPick = { pick(it) }, pictures = pictures)
                 }
             } else {
                 SettingsScreen(
@@ -601,10 +633,10 @@ fun RoomScreen(
                             ListItem(
                                 headlineContent = { Text(d.name, fontWeight = FontWeight.Medium) },
                                 supportingContent = { Text(if (d.online) "Online" else "Offline") },
-                                leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (d.online) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                leadingContent = { DeviceFace(d.name, d.online, picture = pictures[d.name]) },
                                 trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { pick(d) },
                             )
                         }
                         is PcEntry.Group -> {
@@ -612,10 +644,10 @@ fun RoomScreen(
                             ListItem(
                                 headlineContent = { Text(e.title, fontWeight = FontWeight.Medium) },
                                 supportingContent = { Text("${e.members.size} users · ${e.members.count { it.first.online }} connected") },
-                                leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (e.members.any { it.first.online }) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                leadingContent = { DeviceFace(e.title, e.members.any { it.first.online }) },
                                 trailingContent = { Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, "Users") },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { open = !open },
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open },
                             )
                             if (open) e.members.forEach { (d, user) ->
                                 ListItem(
@@ -623,7 +655,7 @@ fun RoomScreen(
                                     supportingContent = { Text(if (d.online) "Online" else "Offline") },
                                     trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    modifier = Modifier.padding(start = 28.dp).clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
+                                    modifier = Modifier.padding(start = 28.dp).clip(RoundedCornerShape(8.dp)).clickable { pick(d) },
                                 )
                             }
                         }
@@ -634,12 +666,13 @@ fun RoomScreen(
     }
 }
 
+private val HAS_PICTURE = Regex("\\.(png|jpe?g|jfif|gif|webp|bmp|heic|avif|tiff?|ico|mp4|mov|mkv|avi|webm|m4v|wmv|3gp|mp3|m4a|flac|exe|msi|lnk|url|pdf|docx?|xlsx?|pptx?|psd|apk)$", RegexOption.IGNORE_CASE)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?) {
+fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?, pcMode: Boolean) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    var pcMode by remember { mutableStateOf(false) }
     var path by remember { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderRow>>(emptyList()) }
     var files by remember { mutableStateOf<List<FileRow>>(emptyList()) }
@@ -662,7 +695,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
             val fo = j.optJSONArray("folders") ?: org.json.JSONArray()
             val fi = j.optJSONArray("files") ?: org.json.JSONArray()
             folders = (0 until fo.length()).map { val n = fo.getJSONObject(it).optString("name"); FolderRow(n, join(path, n)) }
-            files = (0 until fi.length()).map { val o = fi.getJSONObject(it); FileRow(join(path, o.optString("name")), o.optString("name"), o.optLong("size"), "", "") }
+            files = (0 until fi.length()).map { val o = fi.getJSONObject(it); FileRow(join(path, o.optString("name")), o.optString("name"), o.optLong("size"), "", o.optLong("mtime").toString()) }
         } else {
             val (fo, fi) = Api.filesFrom(j)
             folders = fo; files = fi
@@ -688,12 +721,27 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
             loading = false
         }
     }
+    // The real pictures of the PC's files and apps, from the room's saved copy or fresh from the PC.
+    var pictures by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(files, pcMode, target?.id) {
+        pictures = emptyMap()
+        if (!pcMode || target == null) return@LaunchedEffect
+        files.filter { HAS_PICTURE.containsMatchIn(it.name) }.take(400).chunked(24).forEach { part ->
+            val r = runCatching { Api.call("fileIcons", mapOf("target" to target.id, "path" to path, "files" to part.map { mapOf("name" to it.name, "size" to it.size, "mtime" to (it.created.toLongOrNull() ?: 0L)) }), session = session) }.getOrNull() ?: return@LaunchedEffect
+            r.optJSONObject("icons")?.let { o -> pictures = pictures + o.keys().asSequence().associateWith { k -> o.getString(k) } }
+            if (!r.optBoolean("supported", true)) return@LaunchedEffect
+        }
+    }
     val appCtx = androidx.compose.ui.platform.LocalContext.current
     var pickedUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
     var sendSelected by remember { mutableStateOf(false) }
     var previewName by remember { mutableStateOf<String?>(null) }
     var previewBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewId by remember { mutableStateOf("") }
+    var previewRow by remember { mutableStateOf<FileRow?>(null) }
+    var previewJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var previewGot by remember { mutableStateOf(0L to 0L) }
+    var previewProblem by remember { mutableStateOf<String?>(null) }
     var cutItems by remember { mutableStateOf<List<FileRow>>(emptyList()) }
     var cutFrom by remember { mutableStateOf("/") }
     var renameOne by remember { mutableStateOf<FileRow?>(null) }
@@ -701,20 +749,21 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
     var roomSend by remember { mutableStateOf<List<FileRow>>(emptyList()) }
     fun openPreview(f: FileRow) {
         Preview.blockReason(f.name, f.size)?.let { error = it; return }
-        previewName = f.name; previewId = f.id
-        scope.launch {
+        previewJob?.cancel()
+        previewName = f.name; previewId = f.id; previewRow = f; previewProblem = null; previewGot = 0L to f.size
+        previewJob = scope.launch {
             try {
-                val file = Preview.fetch(appCtx, session, user, f.id, f.name)
+                val file = Preview.fetch(appCtx, session, user, f.id, f.name) { previewGot = it to f.size }
                 if (Preview.isImage(f.name)) {
                     val b = Preview.bitmap(file)
                     if (b != null) { previewBmp = b; return@launch }
                 }
                 previewName = null
                 if (!Preview.open(appCtx, file)) error = "No app on this phone can open ${f.name}. Use the download button."
-            } catch (e: Exception) { previewName = null; error = msg(e) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { previewProblem = msg(e) }
         }
     }
-    if (previewName != null && previewBmp == null) BusyDialog("Opening ${previewName}…")
+    if (previewName != null && previewBmp == null) OpeningFile(previewName!!, previewGot, previewProblem, onRetry = { previewRow?.let { openPreview(it) } }, onClose = { previewJob?.cancel(); Preview.stop(); previewName = null })
     previewBmp?.let { b ->
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { previewBmp = null; previewName = null },
@@ -805,13 +854,9 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
 
     Column(Modifier.fillMaxSize()) {
         OfflineBanner(offline)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(!pcMode, { pcMode = false; path = "/"; selected.clear(); selecting = false }, label = { Text("Room storage") }, leadingIcon = { Icon(Icons.Filled.Cloud, null, Modifier.size(18.dp)) })
-            FilterChip(pcMode, { pcMode = true; path = "/"; selected.clear(); selecting = false }, label = { Text(target?.name ?: "PC files", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
-        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (path == "/") (if (pcMode) "Shared folder" else "All files") else path,
+                if (path == "/") (if (pcMode) target?.name ?: "PC files" else "Kept in the room") else path,
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -824,7 +869,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
             }
         }
         if (searching) OutlinedTextField(
-            query, { query = it }, singleLine = true, shape = RoundedCornerShape(28.dp),
+            query, { query = it }, singleLine = true, shape = RoundedCornerShape(8.dp),
             placeholder = { Text(if (pcMode) "Search this folder and its subfolders" else "Search this folder") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
@@ -848,7 +893,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
                             trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
                                 onClick = { selected.clear(); path = f.path },
                                 onLongClick = { props = PropItem(f.name, f.path, true, 0L, f.path) },
                             ),
@@ -861,7 +906,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                             supportingContent = { Text(if (pcMode) size(f.size) else "${size(f.size)}  ·  ${f.from}", maxLines = 1) },
                             leadingContent = {
                                 if (selecting) Checkbox(picked, { if (it) selected.add(f.id) else selected.remove(f.id) })
-                                else Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                else pictures[f.name]?.let { IconBox(it, 40) } ?: Icon(Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             },
                             trailingContent = {
                                 if (!selecting) IconButton(onClick = {
@@ -871,7 +916,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                 }) { Icon(Icons.Filled.Download, "Download") }
                             },
                             colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
                                 onClick = {
                                     if (selecting) { if (picked) selected.remove(f.id) else selected.add(f.id) }
                                     else if (pcMode) props = PropItem(f.name, f.id, false, f.size, f.id)
@@ -889,7 +934,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                 supportingContent = { Text(pth.substringBeforeLast('/', "/").ifEmpty { "/" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingContent = { Icon(if (isDir) Icons.Filled.Folder else Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                     if (isDir) { query = ""; searching = false; path = pth } else props = PropItem(pth.substringAfterLast('/'), pth, false, 0L, pth)
                                 },
                             )
@@ -1009,10 +1054,12 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
 @Composable
 fun DevicesTab(
     session: RoomSession, devices: List<DeviceRow>, offline: Boolean, loading: Boolean, selectedId: String?,
-    onRefresh: () -> Unit, onPick: (DeviceRow) -> Unit,
+    onRefresh: () -> Unit, onPick: (DeviceRow) -> Unit, pictures: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(),
 ) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf<DeviceRow?>(null) }
+    var details by remember { mutableStateOf<DeviceRow?>(null) }
+    details?.let { d -> DevicePage(session, d.name, d.online, if (d.id == session.deviceId) null else ({ details = null; onPick(d) })) { details = null } }
     var rename by remember { mutableStateOf<DeviceRow?>(null) }
     var delete by remember { mutableStateOf<DeviceRow?>(null) }
     var newName by remember { mutableStateOf("") }
@@ -1041,13 +1088,13 @@ fun DevicesTab(
             items(devices) { d ->
                 val mine = d.id == session.deviceId
                 Card(
-                    onClick = { if (selecting) { if (!mine) { if (d.id in picked) picked.remove(d.id) else picked.add(d.id) } } else if (!mine && d.kind != "web") onPick(d) },
-                    shape = RoundedCornerShape(20.dp),
+                    onClick = { if (selecting) { if (!mine) { if (d.id in picked) picked.remove(d.id) else picked.add(d.id) } } else if (d.kind != "web") details = d },
+                    shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (selecting) Checkbox(d.id in picked, { if (it) picked.add(d.id) else picked.remove(d.id) }, enabled = !mine)
-                        Icon(if (d.kind == "web") Icons.Filled.PhoneAndroid else Icons.Filled.Computer, null, tint = MaterialTheme.colorScheme.primary)
+                        if (d.kind == "web") UserFace(d.name, pictures[d.name], 44.dp) else DeviceFace(d.name, d.online, picture = pictures[d.name])
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(d.name + if (mine) "  (this phone)" else "", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1057,12 +1104,11 @@ fun DevicesTab(
                             )
                             if (d.id == selectedId) Text("Selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (d.online) Color(0xFF34C759) else Color(0xFF8E8E93)))
-                        Spacer(Modifier.width(6.dp))
                         Text(if (d.online) "Online" else "Offline", style = MaterialTheme.typography.labelMedium)
                         Box {
                             IconButton(onClick = { menu = d }) { Icon(Icons.Filled.MoreVert, "Device options") }
                             DropdownMenu(expanded = menu?.id == d.id, onDismissRequest = { menu = null }) {
+                                if (d.kind != "web") DropdownMenuItem(text = { Text("Details, activity and recordings") }, leadingIcon = { Icon(Icons.Filled.Insights, null) }, onClick = { menu = null; details = d })
                                 if (!mine && d.kind != "web") DropdownMenuItem(text = { Text("Select for control") }, leadingIcon = { Icon(Icons.Filled.CheckCircle, null) }, onClick = { menu = null; onPick(d) })
                                 DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = null; newName = d.name; rename = d })
                                 if (!mine) DropdownMenuItem(text = { Text("Remove from room") }, leadingIcon = { Icon(Icons.Filled.Delete, null) }, onClick = { menu = null; delete = d })
@@ -1077,7 +1123,7 @@ fun DevicesTab(
         AlertDialog(
             onDismissRequest = { rename = null },
             title = { Text("Rename device") },
-            text = { OutlinedTextField(newName, { newName = it.take(23) }, singleLine = true, label = { Text("Name") }, shape = RoundedCornerShape(14.dp)) },
+            text = { OutlinedTextField(newName, { newName = it.take(23) }, singleLine = true, label = { Text("Name") }, shape = RoundedCornerShape(8.dp)) },
             confirmButton = {
                 TextButton(enabled = newName.isNotBlank(), onClick = {
                     rename = null
@@ -1110,8 +1156,7 @@ fun DevicesTab(
             dismissButton = { TextButton(onClick = { confirmBulk = false }) { Text("Cancel") } },
         )
     }
-    if (removing) AlertDialog(onDismissRequest = {}, confirmButton = {}, title = { Text("Removing…") },
-        text = { Row(verticalAlignment = Alignment.CenterVertically) { ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text("Please wait") } })
+    if (removing) BusyDialog("Removing…") { removing = false }
     delete?.let { d ->
         AlertDialog(
             onDismissRequest = { delete = null },
@@ -1133,7 +1178,7 @@ fun DevicesTab(
 @Composable
 fun MoreTab(session: RoomSession, user: User, store: Store, onExit: () -> Unit, onLogout: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(18.dp)) {
                 Text(user.nickname ?: user.username, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(user.tierLabel.ifBlank { "FileLink account" } + " plan", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1142,10 +1187,10 @@ fun MoreTab(session: RoomSession, user: User, store: Store, onExit: () -> Unit, 
                 Text("This phone appears as \"${session.deviceName}\"", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
-            Icon(Icons.Filled.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("Back to rooms")
+        OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
+            Icon(Icons.Filled.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("Your rooms")
         }
-        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
         }
         Text(
@@ -1228,18 +1273,18 @@ private fun PropertiesSheet(
                     headlineContent = { Text(label, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
                     leadingContent = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !busy) { onClick() },
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy) { onClick() },
                 )
             }
             if (busy) LoadingRow()
             if (pc) {
-                if (!p.folder) action(Icons.Filled.Send, if (rank < 1) "Send to… 🔒 Pro" else "Send to…") { gate(1, "Sending files between devices") { sendTo = true } }
+                if (!p.folder) action(Icons.Filled.Send, if (rank < 1) "Send to… (Pro plan)" else "Send to…") { gate(1, "Sending files between devices") { sendTo = true } }
                 if (!p.folder) action(Icons.Filled.Download, "Download to phone") {
                     Transfers.downloadPc(ctx, session, target!!, p.path); onChanged("Added to transfers")
                 }
                 if (!p.folder) action(Icons.Filled.CheckCircle, "Select several") { onSelect() }
             } else if (!p.folder) {
-                action(Icons.Filled.Send, if (rank < 1) "Send to another device… 🔒 Pro" else "Send to another device…") { gate(1, "Sending files between devices") { sendTo = true } }
+                action(Icons.Filled.Send, if (rank < 1) "Send to another device… (Pro plan)" else "Send to another device…") { gate(1, "Sending files between devices") { sendTo = true } }
                 action(Icons.Filled.Download, "Download") {
                     Transfers.downloadRoom(ctx, session, user, p.id, p.name); onChanged("Added to transfers")
                 }
@@ -1247,8 +1292,8 @@ private fun PropertiesSheet(
             action(Icons.Filled.ContentCopy, "Copy ${if (pc) "path" else "name"}") {
                 clip.setText(androidx.compose.ui.text.AnnotatedString(if (pc) p.path else p.name)); onChanged("Copied")
             }
-            action(Icons.Filled.Edit, if (pc && rank < 2) "Rename 🔒 Extended" else "Rename") { if (pc) gate(2, "Renaming files on a PC") { renaming = true } else renaming = true }
-            action(Icons.Filled.Delete, if (pc && rank < 2) "Delete 🔒 Extended" else "Delete", danger = true) { if (pc) gate(2, "Deleting files on a PC") { deleting = true } else deleting = true }
+            action(Icons.Filled.Edit, if (pc && rank < 2) "Rename (Extended plan)" else "Rename") { if (pc) gate(2, "Renaming files on a PC") { renaming = true } else renaming = true }
+            action(Icons.Filled.Delete, if (pc && rank < 2) "Delete (Extended plan)" else "Delete", danger = true) { if (pc) gate(2, "Deleting files on a PC") { deleting = true } else deleting = true }
         }
     }
 
@@ -1291,19 +1336,49 @@ private fun PropertiesSheet(
 }
 
 
-/** Blocks the screen with a spinner while a request runs; the caller clears it on success or failure. */
+/** A spinner while a request runs. Back and the X always leave it, also when the network is gone; the caller clears it at the end. */
 @Composable
-fun BusyDialog(text: String) {
+fun BusyDialog(text: String, onClose: () -> Unit) {
+    var slow by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(text) { kotlinx.coroutines.delay(8_000); slow = true }
     androidx.compose.ui.window.Dialog(
-        onDismissRequest = {},
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
     ) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(Modifier.padding(start = 24.dp, end = 8.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 ClaudeSpinner(Modifier.size(28.dp), strokeWidth = 3.dp)
                 Spacer(Modifier.width(16.dp))
-                Text(text, style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(text, style = MaterialTheme.typography.bodyLarge)
+                    if (slow) Text("This is taking longer than usual. Your connection may be slow.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
             }
         }
+    }
+}
+
+/** FileLink Demo opens straight into its pretend lab: nothing to sign in to. */
+@Composable
+fun DemoStart(onDone: (User) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var failed by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(0) }
+    LaunchedEffect(again) {
+        failed = false
+        try { onDone(Demo.start(ctx)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true }
+    }
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
+        Text("FileLink Demo", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (failed) "The demo could not start. Update Android System WebView in the Play Store, then try again."
+            else "Setting up a computer lab with four pretend PCs. Nothing you do here reaches a real PC.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(20.dp))
+        if (failed) Button(onClick = { again++ }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text("Try again") }
+        else LoadingRow()
     }
 }

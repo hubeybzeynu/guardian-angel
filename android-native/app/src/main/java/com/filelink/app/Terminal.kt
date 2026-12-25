@@ -284,7 +284,7 @@ suspend fun Api.liveStop(s: RoomSession, deviceId: String, callId: String) {
 /** Red bar shown while a command is still running: you can type to it, or stop it. */
 @Composable
 fun LiveBanner(onStop: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFFD93025)).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFFD93025)).padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("● LIVE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Text("Still running. Type to send input to it.", color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))

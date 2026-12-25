@@ -20,6 +20,8 @@ data class User(
     val username: String,
     val nickname: String?,
     val tierLabel: String,
+    /** The picture of the account as a small data URL; null = the first letter of the name. */
+    val picture: String? = null,
 )
 
 data class RoomSession(
@@ -42,6 +44,8 @@ data class DeviceRow(
     val osInfo: String = "",
     /** Every FileLink client running on this PC right now (CLI and desktop app can run together): kind to version. */
     val clients: List<Pair<String, String>> = emptyList(),
+    /** When it was last on (ISO time). */
+    val seen: String = "",
 )
 
 data class FolderRow(val name: String, val path: String)
@@ -59,7 +63,7 @@ class Store(ctx: Context) {
             val j = JSONObject(it)
             User(
                 j.getString("userId"), j.getString("userToken"), j.getString("username"),
-                j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""),
+                j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""), j.optString("picture").ifBlank { null },
             )
         }.getOrNull()
     }
@@ -73,7 +77,7 @@ class Store(ctx: Context) {
         }
         val j = JSONObject()
             .put("userId", u.userId).put("userToken", u.userToken).put("username", u.username)
-            .put("nickname", u.nickname ?: "").put("tierLabel", u.tierLabel)
+            .put("nickname", u.nickname ?: "").put("tierLabel", u.tierLabel).put("picture", u.picture ?: "")
         p.edit().putString("user", j.toString()).apply()
     }
 
@@ -105,6 +109,7 @@ class Store(ctx: Context) {
 
     /** Sessions kept for the background watcher (they survive leaving a room). */
     fun saveBg(s: RoomSession) {
+        if (Demo.active) return // the background check looks at real rooms only
         val j = JSONObject().put("code", s.code).put("name", s.name).put("deviceId", s.deviceId)
             .put("deviceToken", s.deviceToken).put("deviceName", s.deviceName)
         p.edit().putString("bg:${s.code}", j.toString()).apply()
@@ -149,6 +154,8 @@ class Store(ctx: Context) {
         p.edit().remove("session:$code").apply()
     }
 
+    fun number(k: String, d: Float) = p.getFloat(k, d)
+    fun setNumber(k: String, v: Float) { p.edit().putFloat(k, v).apply() }
     fun theme(): String = p.getString("theme", "system") ?: "system"
     fun setTheme(t: String) {
         p.edit().putString("theme", t).apply()
@@ -170,7 +177,7 @@ class Store(ctx: Context) {
 /** Talks to the FileLink service. Tries the main site, then the backup one, when the first does not answer properly. */
 object Api {
     // Lovable only: the Vercel site is a different backend (and is paused), so failing over to it breaks sign-in.
-    val sites = listOf("https://filelinkpro1.lovable.app")
+    val sites get() = listOf(Demo.site ?: "https://filelinkhub.netlify.app")
     var store: Store? = null
 
     private fun post(base: String, body: JSONObject, readTimeoutMs: Int): JSONObject {
@@ -191,7 +198,9 @@ object Api {
             if (!trimmed.startsWith("{")) throw IOException("The service did not answer properly ($code)")
             val j = JSONObject(trimmed)
             if (code >= 400 || (j.has("error") && !j.isNull("error"))) {
-                throw ApiException(j.optString("error", "Request failed ($code)"), code)
+                val said = j.optString("error", "Request failed ($code)")
+                // The app is newer than the website it talks to.
+                throw ApiException(if (said.startsWith("Unknown action")) "This works after the new version of the FileLink website is online." else said, code)
             }
             return j
         } finally {
@@ -206,6 +215,7 @@ object Api {
         user: User? = null,
         readTimeoutMs: Int = 60_000,
     ): JSONObject = withContext(Dispatchers.IO) {
+        if (fields["target"] == "") throw ApiException("Select at least one PC first", 400) // the sections are shown without a PC too
         val body = JSONObject().put("action", action)
         if (session != null) {
             body.put("deviceId", session.deviceId).put("deviceToken", session.deviceToken)
@@ -221,6 +231,7 @@ object Api {
                 if (i != first) store?.setPreferredSite(i)
                 return@withContext r
             } catch (e: ApiException) {
+                Fails.check(action, fields, e)
                 throw e
             } catch (e: Exception) {
                 last = e
@@ -241,6 +252,7 @@ object Api {
     private fun parseUser(j: JSONObject) = User(
         j.getString("userId"), j.getString("userToken"), j.getString("username"),
         j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""),
+        picture = if (j.isNull("picture")) null else j.optString("picture").ifBlank { null },
     )
 
     suspend fun login(username: String, password: String): User =
@@ -322,6 +334,7 @@ object Api {
                 d.getString("id"), clean(d, "name").ifBlank { "Device" }, clean(d, "platform"),
                 d.optBoolean("online"), clean(d, "clientKind"), clean(d, "agentVersion"), clean(d, "osInfo"),
                 d.optJSONArray("clients")?.let { c -> (0 until c.length()).map { i -> c.getJSONObject(i).let { o -> o.optString("kind") to clean(o, "version") } } } ?: emptyList(),
+                clean(d, "lastSeen"),
             )
         }
     }
@@ -359,7 +372,7 @@ object Api {
     }
 
     suspend fun downloadUrl(s: RoomSession, id: String, user: User?): String =
-        call("download", mapOf("transferId" to id), session = s, user = user).getString("url")
+        call("download", mapOf("transferId" to id), session = s, user = user).getString("url").replace(" ", "%20")
 
     // ---- control ----
 
@@ -384,6 +397,20 @@ object Api {
     /** One picture of the PC screen as base64 JPEG. */
     /** Live picture quality: 0 = Fast (small), 1 = Balanced, 2 = Sharp. Older agents ignore it. */
     @Volatile var liveQuality = 1
+    /** How big and how fast the pointer is on the live screen. Kept on this phone. */
+    val pointerSize get() = store?.number("pointerSize", 0.8f) ?: 0.8f
+    val pointerSpeed get() = store?.number("pointerSpeed", 1f) ?: 1f
+    fun keepPointer(size: Float? = null, speed: Float? = null) { size?.let { store?.setNumber("pointerSize", it) }; speed?.let { store?.setNumber("pointerSpeed", it) } }
+
+    /** One frame of the live view. `image` is null when nothing changed on the screen since the last frame. */
+    class LiveFrame(val seq: Int, val width: Int, val height: Int, val px: Int, val py: Int, val image: String?, val wait: Int = 0)
+
+    suspend fun liveFrame(s: RoomSession, target: String): LiveFrame {
+        val (scale, q, fps) = when (liveQuality) { 0 -> Triple(0.45, 50, 12); 2 -> Triple(1.0, 80, 6); else -> Triple(0.62, 62, 10) }
+        val r = rpc(s, target, "liveFrame", mapOf("scale" to scale, "quality" to q, "fps" to fps))
+        val p = r.optJSONObject("pointer")
+        return LiveFrame(r.optInt("seq"), r.optInt("width"), r.optInt("height"), p?.optInt("x", -1) ?: -1, p?.optInt("y", -1) ?: -1, r.optString("image").ifBlank { null }, r.optInt("wait"))
+    }
 
     suspend fun screenshot(s: RoomSession, target: String): String {
         val (scale, q) = when (liveQuality) { 0 -> 0.5 to 60; 2 -> 1.0 to 90; else -> 0.72 to 78 }
