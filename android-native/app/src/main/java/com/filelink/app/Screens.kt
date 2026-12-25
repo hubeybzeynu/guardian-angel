@@ -458,7 +458,7 @@ fun RoomScreen(
     }
     LaunchedEffect(Unit) { loadDevices() }
     // Only PCs can be controlled: browsers and phones (kind "web") are never targets.
-    val others = devices.filter { it.id != session.deviceId && it.kind != "web" }
+    val others = devices.filter { it.id != session.deviceId && it.kind != "web" && !it.platform.contains("browser", true) }
     val target = others.firstOrNull { it.id == targetId } ?: others.firstOrNull { it.online }
     fun pick(d: DeviceRow) { targetId = d.id; store.putString("target:${session.code}", d.id); chooser = false }
 

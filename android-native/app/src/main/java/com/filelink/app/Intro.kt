@@ -165,7 +165,17 @@ private class Painter(val d: DrawScope, val t: Float, val text: TextMeasurer, va
 fun StageBackground(content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), content = content)
 
 @Composable
-fun EveningRoom(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) = Box(modifier.fillMaxWidth().background(Pine).statusBarsPadding(), content = content)
+fun EveningRoom(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    // The top of the screen is dark here in both themes, so the clock and battery are drawn light.
+    val view = androidx.compose.ui.platform.LocalView.current
+    val lightBars = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    DisposableEffect(lightBars) {
+        val bars = (view.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        bars?.isAppearanceLightStatusBars = false
+        onDispose { bars?.isAppearanceLightStatusBars = lightBars }
+    }
+    Box(modifier.fillMaxWidth().background(Pine).statusBarsPadding(), content = content)
+}
 
 /** The main button of a screen. */
 @Composable
