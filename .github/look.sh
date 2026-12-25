@@ -21,6 +21,7 @@ quiet() { adb shell settings put global hide_error_dialogs 1; adb shell settings
 open_app() { quiet; adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 3; quiet; }
 skip() { for i in 1 2 3; do adb shell input tap $(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //' | awk -Fx '{print int($1*.87), int($2*.075)}'); sleep 1; done; }
 settle() { for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocus | grep -q "$P/" && break; adb shell input keyevent 4; sleep 1; done; open_app; sleep 6; }
+if ! tail -1 .github/look.txt | grep -q short; then
 # The real app: its sign-in screen must not offer a demo.
 sleep 25
 P=com.filelink.app; open_app; sleep 9; shot 01-real-intro
@@ -28,11 +29,12 @@ tap Next; sleep 1; shot 01a-story-moving; sleep 3; shot 01b-story; tap Next; sle
 adb shell input swipe 300 700 800 760 500; sleep 2; shot 01g-turned; adb shell input tap 540 700; adb shell input tap 540 700; sleep 3; shot 01h-near; adb logcat -d | grep -iE 'chromium|webgl' | tail -30 > look/web.txt
 skip; sleep 4; shot 02a-after-skip; settle; shot 02-real-login; tap "Try the demo"
 adb shell am force-stop $P
+fi
 # FileLink Demo, next to it: opens by itself.
 adb install -g -r android/FileLink-Demo.apk
 P=com.filelink.app.demo; open_app; sleep 20; shot 02b-demo-story; skip; sleep 5; settle; sleep 12; shot 03-rooms
-tap "Design Studio"; sleep 8; tap "Menu"; sleep 2; tap "Control"; sleep 5; shot 20-no-pc; tap "Screen & mouse"; sleep 5; shot 21-practice; adb shell input tap 400 700; sleep 2; shot 22-practice-tap; tap "Mouse"; sleep 2; shot 23-mouse; tap "Left click"; shot 23b-click; tap "Display"; sleep 2; shot 24-display; tap "Keyboard"; sleep 2; shot 25-keyboard; adb shell input keyevent 4; sleep 2; settle; sleep 3; shot 26-back; tap "Menu"; sleep 2; tap "Rooms"; sleep 4; shot 27-rooms
-tap "Computer Lab"; sleep 8; shot 04-wall; tap "Menu"; sleep 2; tap "Control"; sleep 5; shot 04x-control; tap "Power"; sleep 3; shot 04x-power; tap "Shut down"; sleep 1; shot 04x-power-pressed; sleep 2; tap "All at once"; sleep 1; shot 04y-power-choice; tap "Shut down" 1; sleep 2; shot 04z-power-notice; sleep 4; shot 04z2-power-notice; adb shell input keyevent 4; sleep 2; tap "Message"; sleep 3; shot 04x-message; adb shell input keyevent 4; sleep 2; tap "Screen & mouse"; sleep 3; shot 04x-screen; tap "Select PC"; sleep 3; shot 04x-select; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "PCs"; sleep 4; up; shot 04b-wall
+tap "Design Studio"; sleep 8; tap "Menu"; sleep 2; tap "Control"; sleep 5; shot 20-no-pc; tap "Screen"; sleep 5; shot 21-practice; adb shell input tap 400 700; sleep 2; shot 22-practice-tap; tap "Mouse"; sleep 2; shot 23-mouse; tap "Left click"; shot 23b-click; tap "Display"; sleep 2; shot 24-display; tap "Keyboard"; sleep 2; shot 25-keyboard; adb shell input keyevent 4; sleep 2; settle; sleep 3; shot 26-back; tap "Menu"; sleep 2; tap "Your rooms"; sleep 4; shot 27-rooms
+tap "Computer Lab"; sleep 8; shot 04-wall; tap "Menu"; sleep 2; tap "Control"; sleep 5; shot 04x-control; tap "Power"; sleep 3; shot 04x-power; tap "Shut down"; sleep 1; shot 04x-power-pressed; sleep 2; tap "All at once"; sleep 1; shot 04y-power-choice; tap "Shut down" 1; sleep 2; shot 04z-power-notice; sleep 4; shot 04z2-power-notice; if tail -1 .github/look.txt | grep -q short; then adb logcat -d | grep -E "FATAL" > look/crash.txt; exit 0; fi; adb shell input keyevent 4; sleep 2; tap "Message"; sleep 3; shot 04x-message; adb shell input keyevent 4; sleep 2; tap "Screen"; sleep 3; shot 04x-screen; tap "Select PC"; sleep 3; shot 04x-select; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "PCs"; sleep 4; up; shot 04b-wall
 tap "Add a PC"; sleep 4; shot 04c-add; tap Next; sleep 7; shot 04d-code; tap Close; sleep 3
 adb shell input swipe 500 500 500 1800 300; sleep 1
 tap "LAB-PC-04, on"; sleep 7; shot 05-pc-files
