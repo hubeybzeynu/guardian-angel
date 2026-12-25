@@ -19,13 +19,13 @@ Daemon will be stopped at the end of the build
 > Task :app:javaPreCompileDemoRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeDemoReleaseJniLibFolders
-> Task :app:mergeDemoReleaseNativeLibs
-> Task :app:mergeDemoReleaseArtProfile
 > Task :app:processDemoReleaseManifestForPackage
+> Task :app:mergeDemoReleaseNativeLibs
 
 > Task :app:stripDemoReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
+> Task :app:mergeDemoReleaseArtProfile
 > Task :app:processDemoReleaseResources
 > Task :app:desugarDemoReleaseFileDependencies
 > Task :app:extractDemoReleaseNativeSymbolTables
@@ -36,29 +36,31 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:generateDemoReleaseAssets UP-TO-DATE
 > Task :app:checkDemoReleaseDuplicateClasses
 > Task :app:mergeDemoReleaseAssets
-> Task :app:compressDemoReleaseAssets
 > Task :app:extractDemoReleaseVersionControlInfo
+> Task :app:compressDemoReleaseAssets
 > Task :app:collectDemoReleaseDependencies
-> Task :app:optimizeDemoReleaseResources
 > Task :app:sdkDemoReleaseDependencyData
 > Task :app:writeDemoReleaseAppMetadata
 > Task :app:writeDemoReleaseSigningConfigVersions
 > Task :app:preRealReleaseBuild UP-TO-DATE
+> Task :app:optimizeDemoReleaseResources
 > Task :app:generateRealReleaseBuildConfig
-> Task :app:checkRealReleaseAarMetadata
 > Task :app:generateRealReleaseResValues
+> Task :app:checkRealReleaseAarMetadata
 > Task :app:mapRealReleaseSourceSetPaths
 > Task :app:generateRealReleaseResources
 > Task :app:packageRealReleaseResources
 > Task :app:parseRealReleaseLocalResources
 > Task :app:createRealReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRealRelease
+> Task :app:mergeRealReleaseResources
 > Task :app:processRealReleaseMainManifest
 > Task :app:processRealReleaseManifest
-> Task :app:processRealReleaseManifestForPackage
 > Task :app:javaPreCompileRealRelease
+> Task :app:processRealReleaseManifestForPackage
 > Task :app:mergeRealReleaseJniLibFolders
 > Task :app:mergeRealReleaseNativeLibs
+> Task :app:processRealReleaseResources
 
 > Task :app:stripRealReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
@@ -67,24 +69,22 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:mergeRealReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:checkRealReleaseDuplicateClasses
 > Task :app:desugarRealReleaseFileDependencies
-> Task :app:mergeRealReleaseResources
 > Task :app:mergeRealReleaseStartupProfile
-> Task :app:processRealReleaseResources
 > Task :app:mergeExtDexDemoRelease
 > Task :app:mergeRealReleaseArtProfile
-> Task :app:mergeExtDexRealRelease
 > Task :app:mergeRealReleaseShaders
 > Task :app:compileRealReleaseShaders NO-SOURCE
 > Task :app:generateRealReleaseAssets UP-TO-DATE
 > Task :app:mergeRealReleaseAssets
+> Task :app:compileDemoReleaseKotlin
+> Task :app:mergeExtDexRealRelease
 > Task :app:extractRealReleaseVersionControlInfo
-> Task :app:optimizeRealReleaseResources
 > Task :app:compressRealReleaseAssets
 > Task :app:collectRealReleaseDependencies
 > Task :app:sdkRealReleaseDependencyData
 > Task :app:writeRealReleaseAppMetadata
+> Task :app:optimizeRealReleaseResources
 > Task :app:writeRealReleaseSigningConfigVersions
-> Task :app:compileDemoReleaseKotlin
 > Task :app:compileRealReleaseKotlin
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/AiTab.kt:414:81 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:129:52 'var isSpeakerphoneOn: Boolean' is deprecated. Deprecated in Java.
@@ -195,36 +195,36 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Transfers.kt:363:47 'val Icons.Filled.InsertDriveFile: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.InsertDriveFile.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Transfers.kt:404:62 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 
+> Task :app:compileRealReleaseJavaWithJavac
 > Task :app:compileDemoReleaseJavaWithJavac
 > Task :app:generateDemoReleaseLintVitalReportModel
 > Task :app:dexBuilderDemoRelease
 > Task :app:mergeDemoReleaseGlobalSynthetics
 > Task :app:processDemoReleaseJavaRes
-> Task :app:compileRealReleaseJavaWithJavac
 > Task :app:generateRealReleaseLintVitalReportModel
 > Task :app:mergeDemoReleaseJavaResource
-> Task :app:mergeDexDemoRelease
 > Task :app:lintVitalAnalyzeDemoRelease
+> Task :app:mergeDexDemoRelease
 > Task :app:dexBuilderRealRelease
 > Task :app:compileDemoReleaseArtProfile
+> Task :app:lintVitalAnalyzeRealRelease
 > Task :app:mergeDexRealRelease
 > Task :app:mergeRealReleaseGlobalSynthetics
 > Task :app:compileRealReleaseArtProfile
 > Task :app:processRealReleaseJavaRes
-> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageDemoRelease
 > Task :app:createDemoReleaseApkListingFileRedirect
+> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageRealRelease
 > Task :app:createRealReleaseApkListingFileRedirect
-> Task :app:lintVitalAnalyzeRealRelease
+> Task :app:lintVitalReportRealRelease
 > Task :app:lintVitalReportDemoRelease
 > Task :app:lintVitalDemoRelease
 > Task :app:assembleDemoRelease
-> Task :app:lintVitalReportRealRelease
 > Task :app:lintVitalRealRelease
 > Task :app:assembleRealRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798201050347.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798203085099.json
 
-BUILD SUCCESSFUL in 2m 38s
+BUILD SUCCESSFUL in 3m 40s
 96 actionable tasks: 96 executed
