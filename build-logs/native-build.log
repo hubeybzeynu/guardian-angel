@@ -19,35 +19,35 @@ Daemon will be stopped at the end of the build
 > Task :app:javaPreCompileDemoRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeDemoReleaseJniLibFolders
-> Task :app:processDemoReleaseManifestForPackage
 > Task :app:mergeDemoReleaseNativeLibs
 > Task :app:mergeDemoReleaseArtProfile
 
 > Task :app:stripDemoReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :app:processDemoReleaseResources
 > Task :app:desugarDemoReleaseFileDependencies
 > Task :app:extractDemoReleaseNativeSymbolTables
 > Task :app:mergeDemoReleaseNativeDebugMetadata NO-SOURCE
 > Task :app:mergeDemoReleaseStartupProfile
 > Task :app:mergeDemoReleaseShaders
+> Task :app:checkDemoReleaseDuplicateClasses
 > Task :app:compileDemoReleaseShaders NO-SOURCE
 > Task :app:generateDemoReleaseAssets UP-TO-DATE
-> Task :app:checkDemoReleaseDuplicateClasses
 > Task :app:mergeDemoReleaseAssets
+> Task :app:processDemoReleaseManifestForPackage
 > Task :app:compressDemoReleaseAssets
 > Task :app:extractDemoReleaseVersionControlInfo
+> Task :app:processDemoReleaseResources
 > Task :app:collectDemoReleaseDependencies
 > Task :app:sdkDemoReleaseDependencyData
-> Task :app:optimizeDemoReleaseResources
 > Task :app:writeDemoReleaseAppMetadata
 > Task :app:writeDemoReleaseSigningConfigVersions
 > Task :app:preRealReleaseBuild UP-TO-DATE
 > Task :app:generateRealReleaseBuildConfig
+> Task :app:optimizeDemoReleaseResources
+> Task :app:checkRealReleaseAarMetadata
 > Task :app:generateRealReleaseResValues
 > Task :app:mapRealReleaseSourceSetPaths
-> Task :app:checkRealReleaseAarMetadata
 > Task :app:generateRealReleaseResources
 > Task :app:packageRealReleaseResources
 > Task :app:parseRealReleaseLocalResources
@@ -56,8 +56,8 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:mergeRealReleaseResources
 > Task :app:processRealReleaseMainManifest
 > Task :app:processRealReleaseManifest
-> Task :app:javaPreCompileRealRelease
 > Task :app:processRealReleaseManifestForPackage
+> Task :app:javaPreCompileRealRelease
 > Task :app:mergeRealReleaseJniLibFolders
 > Task :app:mergeRealReleaseNativeLibs
 > Task :app:processRealReleaseResources
@@ -191,36 +191,36 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Transfers.kt:363:47 'val Icons.Filled.InsertDriveFile: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.InsertDriveFile.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Transfers.kt:404:62 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 
+> Task :app:compileRealReleaseJavaWithJavac
 > Task :app:compileDemoReleaseJavaWithJavac
 > Task :app:generateDemoReleaseLintVitalReportModel
 > Task :app:dexBuilderDemoRelease
 > Task :app:mergeDemoReleaseGlobalSynthetics
 > Task :app:processDemoReleaseJavaRes
-> Task :app:compileRealReleaseJavaWithJavac
 > Task :app:generateRealReleaseLintVitalReportModel
 > Task :app:mergeDemoReleaseJavaResource
 > Task :app:mergeDexDemoRelease
-> Task :app:lintVitalAnalyzeDemoRelease
 > Task :app:dexBuilderRealRelease
 > Task :app:compileDemoReleaseArtProfile
+> Task :app:lintVitalAnalyzeDemoRelease
 > Task :app:mergeDexRealRelease
 > Task :app:mergeRealReleaseGlobalSynthetics
 > Task :app:compileRealReleaseArtProfile
 > Task :app:processRealReleaseJavaRes
+> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageDemoRelease
 > Task :app:createDemoReleaseApkListingFileRedirect
-> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageRealRelease
 > Task :app:createRealReleaseApkListingFileRedirect
 > Task :app:lintVitalAnalyzeRealRelease
-> Task :app:lintVitalReportRealRelease
-> Task :app:lintVitalRealRelease
-> Task :app:assembleRealRelease
 > Task :app:lintVitalReportDemoRelease
 > Task :app:lintVitalDemoRelease
 > Task :app:assembleDemoRelease
+> Task :app:lintVitalReportRealRelease
+> Task :app:lintVitalRealRelease
+> Task :app:assembleRealRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798168686083.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798170852401.json
 
-BUILD SUCCESSFUL in 2m 43s
+BUILD SUCCESSFUL in 2m 18s
 96 actionable tasks: 96 executed
