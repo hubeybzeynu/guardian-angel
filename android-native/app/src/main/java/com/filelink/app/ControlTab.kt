@@ -363,7 +363,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                                     stroke.drop(1).forEach { lineTo(it.x, it.y) }
                                 }
                                 drawPath(
-                                    path, Color(0xFFFFC93C),
+                                    path, Color(0xFF2383FF),
                                     style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                                 )
                             }

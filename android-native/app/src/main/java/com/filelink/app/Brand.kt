@@ -28,16 +28,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** The FileLink logo: a phone held in front of a PC that is on. The same shapes as the website's. */
+/** The FileLink logo, drawn exactly like the website's: dark tile, blue-to-violet ring, blue arrow. */
 @Composable
 fun FileLinkLogo(size: Dp, modifier: Modifier = Modifier) {
+    val light = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
     Canvas(modifier.size(size)) {
         val k = this.size.width / 512f
-        fun box(x: Float, y: Float, w: Float, h: Float, r: Float, c: Color) = drawRoundRect(c, Offset(x * k, y * k), Size(w * k, h * k), CornerRadius(r * k))
-        box(0f, 0f, 512f, 512f, 96f, Pine)
-        box(118f, 96f, 318f, 224f, 22f, Lamp)
-        box(250f, 318f, 54f, 50f, 0f, Lamp); box(178f, 366f, 198f, 36f, 0f, Lamp)
-        box(58f, 186f, 152f, 246f, 34f, Pine); box(78f, 206f, 112f, 206f, 18f, Mist)
+        val ring = Brush.linearGradient(
+            listOf(Color(0xFF4F9AEB), Color(0xFF7B87EE)),
+            start = Offset(0f, 0f), end = Offset(this.size.width, this.size.height),
+        )
+        drawRoundRect(if (light) Color(0xFFFFFFFF) else Color(0xFF18171C), Offset(3f * k, 3f * k), Size(506f * k, 506f * k), CornerRadius(124f * k))
+        drawRoundRect(ring, Offset(3f * k, 3f * k), Size(506f * k, 506f * k), CornerRadius(124f * k), style = Stroke(5f * k))
+        val arrow = Path().apply {
+            moveTo(170.4f * k, 167.7f * k)
+            lineTo(359f * k, 256.2f * k)
+            lineTo(170.4f * k, 344.7f * k)
+            lineTo(196f * k, 256.2f * k)
+            close()
+        }
+        val blue = Color(0xFF2982F3)
+        val st = Stroke(18f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(arrow, blue, style = st)
+        drawLine(blue, Offset(196f * k, 256.2f * k), Offset(359f * k, 256.2f * k), strokeWidth = 18f * k, cap = StrokeCap.Round)
     }
 }
 
@@ -50,11 +63,12 @@ fun SplashScreen(onDone: () -> Unit) {
         on.animateTo(1f, tween(560, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)))
         delay(650); off.animateTo(1f, tween(380, easing = CubicBezierEasing(0.6f, 0f, 0.3f, 1f))); onDone()
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).switchOn { 1f - off.value * 0.999f }.background(Pine), contentAlignment = Alignment.Center) {
-        Row(Modifier.switchOn { on.value }.background(Pine).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val ground = stageGround()
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).switchOn { 1f - off.value * 0.999f }.background(ground), contentAlignment = Alignment.Center) {
+        Row(Modifier.switchOn { on.value }.background(ground).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FileLinkLogo(64.dp)
             Spacer(Modifier.width(16.dp))
-            Text("FileLink", color = Mist, fontWeight = FontWeight.ExtraBold, fontSize = 46.sp, letterSpacing = (-1.6).sp)
+            Text("FileLink", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.ExtraBold, fontSize = 46.sp, letterSpacing = (-1.6).sp)
         }
     }
 }

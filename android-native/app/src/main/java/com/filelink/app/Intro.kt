@@ -34,8 +34,7 @@ import kotlin.math.sin
 
 /**
  * The FileLink picture, the same as on the website and the Windows app: a phone whose light reaches a PC and switches
- * it on. [state] is one of ring, install, code, waiting, linked, control, ai, safe. Drawn from one clock on evening
- * ground; with the phone's animations switched off it shows the finished picture.
+ * it on. [state] is one of ring, install, code, waiting, linked, control, ai, safe. Drawn from one clock; with the phone's animations switched off it shows the finished picture.
  */
 @Composable
 fun LinkScene(state: String, modifier: Modifier = Modifier) {
@@ -47,19 +46,29 @@ fun LinkScene(state: String, modifier: Modifier = Modifier) {
         while (true) withFrameMillis { t = (it - start) / 1000f }
     }
     val text = rememberTextMeasurer()
+    val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val h = if (state == "ring") 300f else 400f
     Canvas(modifier.aspectRatio(640f / h).semantics { contentDescription = "Animated picture of a phone reaching a PC" }) {
         val k = size.width / 640f
         withTransform({ scale(k, k, Offset.Zero) }) {
-            val p = Painter(this, t, text, k)
+            val p = Painter(this, t, text, k, night)
             if (state == "ring") p.row() else p.pair(state)
         }
     }
 }
 
-private class Painter(val d: DrawScope, val t: Float, val text: TextMeasurer, val k: Float) {
-    val dark = Color(0xFF0A201D)
-    val far = Color(0xFF24524A)
+private class Painter(val d: DrawScope, val t: Float, val text: TextMeasurer, val k: Float, night: Boolean) {
+    /** Letters and shapes on a lit screen or on paper. */
+    val PineInk = Color(0xFF06182F)
+    val Mist = Color.White
+    val PineFrame = if (night) FrameOnDark else FrameOnLight
+    val dark = Color(0xFF111113)
+    val far = if (night) Color(0xFF333337) else Color(0xFFA9BFE0)
+    val farScreen = if (night) Color(0xFF1B1B1E) else Color(0xFFD3E1F7)
+    val hand = if (night) Color(0xFFF1F2F4) else Color(0xFF18181A)
+    val handScreen = if (night) Color(0xFF18181A) else Color.White
+    val track = Color(0xFF77777F)
+    val quiet = if (night) Color(0xFFADADB1) else Color(0xFF4F545C)
     val soft = PineInk.copy(alpha = 0.45f)
 
     fun p(from: Float, len: Float): Float { val x = ((t - from) / len).coerceIn(0f, 1f); return 1f - (1f - x) * (1f - x) * (1f - x) }
@@ -81,7 +90,7 @@ private class Painter(val d: DrawScope, val t: Float, val text: TextMeasurer, va
         box(0f, 360f, 640f, 4f, 0f, PineFrame)
         for (x in listOf(24f, 150f)) {
             box(x + 44f, 312f, 24f, 42f, 0f, far); box(x + 26f, 352f, 60f, 10f, 0f, far)
-            box(x, 236f, 112f, 78f, 6f, far); box(x + 5f, 241f, 102f, 68f, 3f, dark)
+            box(x, 236f, 112f, 78f, 6f, far); box(x + 5f, 241f, 102f, 68f, 3f, farScreen)
         }
         val beam: Path.() -> Unit = { moveTo(170f, 246f); lineTo(306f, 48f); lineTo(306f, 262f); lineTo(170f, 296f); close() }
         if (on) { val f = p(0f, 0.3f); withTransform({ scale(f.coerceAtLeast(0.01f), 1f, Offset(170f, 270f)) }) { shape(Lamp, 0.3f, beam) } }
@@ -91,9 +100,9 @@ private class Painter(val d: DrawScope, val t: Float, val text: TextMeasurer, va
         if (on) lit(304f, 46f, 304f, 220f, 6f, 0.25f)
         val ready = t > 0.7f
         when (state) {
-            "install" -> { words("Installing FileLink", 336f, 140f, 21f, Mist, left = true); box(336f, 168f, 240f, 14f, 3f, far); box(336f, 168f, 6f + 234f * p(0f, 2.8f), 14f, 3f, Lamp) }
+            "install" -> { words("Installing FileLink", 336f, 140f, 21f, Mist, left = true); box(336f, 168f, 240f, 14f, 3f, track); box(336f, 168f, 6f + 234f * p(0f, 2.8f), 14f, 3f, Lamp) }
             "code" -> { words("Room code", 456f, 112f, 21f, Mist); "K7P2QX".forEachIndexed { i, c -> if (t > 0.2f + i * 0.17f) words("$c", 381f + i * 30f, 164f, 40f, Mist, true) } }
-            "waiting" -> drawRoundRect(Color(0xFFA9C6BE), Offset(396f, 112f), Size(120f, 86f), CornerRadius(8f), Stroke(4f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 10f), -t * 14f)))
+            "waiting" -> drawRoundRect(Color(0xFFADADB1), Offset(396f, 112f), Size(120f, 86f), CornerRadius(8f), Stroke(4f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 10f), -t * 14f)))
             "linked" -> for (i in 0..2) {
                 val s = t - 0.5f - i * 0.34f; if (s < 0f) continue
                 val f = (s % 3f) / 3f; val e = 1f - (1f - (f / 0.5f).coerceIn(0f, 1f)).let { it * it * it }
@@ -132,8 +141,8 @@ private class Painter(val d: DrawScope, val t: Float, val text: TextMeasurer, va
             }
         }
         withTransform({ rotate(-9f, Offset(130f, 262f)) }) {
-            box(82f, 166f, 100f, 196f, 18f, Mist); box(91f, 178f, 82f, 172f, 9f, PineInk)
-            box(103f, 192f, 58f, 44f, 4f, Lamp); box(103f, 250f, 58f, 9f, 2f, Mist); box(103f, 268f, 36f, 9f, 2f, far)
+            box(82f, 166f, 100f, 196f, 18f, hand); box(91f, 178f, 82f, 172f, 9f, handScreen)
+            box(103f, 192f, 58f, 44f, 4f, Lamp); box(103f, 250f, 58f, 9f, 2f, hand); box(103f, 268f, 36f, 9f, 2f, track)
             if (state == "control") { val g = roam(); drawCircle(PineInk, 12f, Offset(146f - 26f * g, 200f + 28f * g)) }
         }
     }
@@ -153,29 +162,19 @@ private class Painter(val d: DrawScope, val t: Float, val text: TextMeasurer, va
         box(250f, 204f, 36f, 32f, 0f, PineFrame); box(224f, 234f, 88f, 16f, 0f, PineFrame)
         box(182f, 88f, 172f, 118f, 7f, PineFrame); box(188f, 94f, 160f, 106f, 3f, dark); lit(188f, 94f, 160f, 106f, 3f, 0.47f)
         if (t > 0.92f) for (x in listOf(242f, 270f)) for (y in listOf(122f, 148f)) box(x, y, 24f, 22f, 0f, PineInk)
-        box(376f, 124f, 64f, 126f, 11f, Mist); box(382f, 133f, 52f, 108f, 5f, dark); lit(382f, 133f, 52f, 108f, 5f, 0.69f)
+        box(376f, 124f, 64f, 126f, 11f, hand); box(382f, 133f, 52f, 108f, 5f, dark); lit(382f, 133f, 52f, 108f, 5f, 0.69f)
         if (t > 1.14f) { box(392f, 146f, 32f, 26f, 3f, PineInk); box(392f, 184f, 32f, 7f, 0f, PineInk); box(392f, 200f, 20f, 7f, 0f, soft) }
         laptop(532f, 3) { drawPath(Path().apply { moveTo(482f, 166f); lineTo(496f, 178f); lineTo(482f, 190f) }, PineInk, style = Stroke(7f)); box(506f, 184f, 52f, 8f, 0f, PineInk); box(482f, 208f, 40f, 8f, 0f, soft) }
-        listOf(92f to "Website", 268f to "Windows app", 408f to "Android app", 532f to "Command line").forEach { (x, s) -> words(s, x, 275f, 17f, Color(0xFFA9C6BE)) }
+        listOf(92f to "Website", 268f to "Windows app", 408f to "Android app", 532f to "Command line").forEach { (x, s) -> words(s, x, 275f, 17f, quiet) }
     }
 }
 
-/** The signed-out screens: a room in the evening on top, the form in daylight below. */
+/** The signed-out screens: the picture on top, the form below. */
 @Composable
 fun StageBackground(content: @Composable BoxScope.() -> Unit) = Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), content = content)
 
 @Composable
-fun EveningRoom(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    // The top of the screen is dark here in both themes, so the clock and battery are drawn light.
-    val view = androidx.compose.ui.platform.LocalView.current
-    val lightBars = MaterialTheme.colorScheme.background.luminance() > 0.5f
-    DisposableEffect(lightBars) {
-        val bars = (view.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
-        bars?.isAppearanceLightStatusBars = false
-        onDispose { bars?.isAppearanceLightStatusBars = lightBars }
-    }
-    Box(modifier.fillMaxWidth().background(Pine).statusBarsPadding(), content = content)
-}
+fun EveningRoom(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) = Box(modifier.fillMaxWidth().background(stageGround()).statusBarsPadding(), content = content)
 
 /** The main button of a screen. */
 @Composable
@@ -205,7 +204,7 @@ fun IntroScreen(onDone: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
         EveningRoom {
             LinkScene(STEPS[i].first, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 64.dp, bottom = 20.dp))
-            TextButton(onClick = onDone, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Text("Skip", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Mist) }
+            TextButton(onClick = onDone, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Text("Skip", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onBackground) }
         }
         Column(Modifier.weight(1f).navigationBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {

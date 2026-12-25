@@ -24,36 +24,36 @@ import org.json.JSONObject
 @Composable
 fun FileLinkTheme(mode: String = "system", content: @Composable () -> Unit) {
     val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    // Evening and day, the same values as the website (src/styles.css).
+    // Blue and black, blue and white: the same values as the website (src/styles.css).
     val scheme = if (dark) {
         darkColorScheme(
-            primary = Lamp, onPrimary = PineInk,
-            primaryContainer = Color(0xFF20504A), onPrimaryContainer = Mist,
-            secondary = Color(0xFFA9C6BE), onSecondary = Pine,
-            secondaryContainer = Color(0xFF20504A), onSecondaryContainer = Mist,
-            tertiary = Color(0xFF7FE3B4), onTertiary = Pine,
-            tertiaryContainer = Color(0xFF20504A), onTertiaryContainer = Mist,
-            background = Pine, onBackground = Mist, surface = Pine, onSurface = Mist,
-            surfaceVariant = Color(0xFF20504A), onSurfaceVariant = Color(0xFFA9C6BE),
-            surfaceContainerLowest = Color(0xFF0A201D), surfaceContainerLow = Color(0xFF14342F),
-            surfaceContainer = Color(0xFF163A35), surfaceContainerHigh = Color(0xFF1A423C), surfaceContainerHighest = Color(0xFF20504A),
-            outline = Color(0xFF5C8F85), outlineVariant = Color(0xFF2A5B53),
-            error = Color(0xFFFFA391), onError = Color(0xFF2B0B05), errorContainer = Color(0xFF5A2418), onErrorContainer = Color(0xFFFFDAD2),
+            primary = Color(0xFF2383FF), onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFF12305C), onPrimaryContainer = Color(0xFFD6E6FF),
+            secondary = Color(0xFFADADB1), onSecondary = Color(0xFF000000),
+            secondaryContainer = Color(0xFF12305C), onSecondaryContainer = Color(0xFFD6E6FF),
+            tertiary = Color(0xFF4AD86B), onTertiary = Color(0xFF04210C),
+            tertiaryContainer = Color(0xFF12305C), onTertiaryContainer = Color(0xFFD6E6FF),
+            background = Color(0xFF000000), onBackground = Color(0xFFF1F2F4), surface = Color(0xFF000000), onSurface = Color(0xFFF1F2F4),
+            surfaceVariant = Color(0xFF29292B), onSurfaceVariant = Color(0xFFADADB1),
+            surfaceContainerLowest = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF18181A),
+            surfaceContainer = Color(0xFF18181A), surfaceContainerHigh = Color(0xFF202022), surfaceContainerHighest = Color(0xFF29292B),
+            outline = Color(0xFF6B6B70), outlineVariant = Color(0xFF38383A),
+            error = Color(0xFFFF8080), onError = Color(0xFF2B0505),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF0D5A4E), onPrimary = Color.White,
-            primaryContainer = Color(0xFFD0E3DC), onPrimaryContainer = PineInk,
-            secondary = Color(0xFF466059), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFD0E3DC), onSecondaryContainer = PineInk,
-            tertiary = Color(0xFF0B7348), onTertiary = Color.White,
-            tertiaryContainer = Color(0xFFD0E3DC), onTertiaryContainer = PineInk,
-            background = Color(0xFFDFE8E4), onBackground = PineInk, surface = Color(0xFFDFE8E4), onSurface = PineInk,
-            surfaceVariant = Color(0xFFDBE6E1), onSurfaceVariant = Color(0xFF466059),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF8FBF9),
-            surfaceContainer = Color(0xFFF8FBF9), surfaceContainerHigh = Color(0xFFF1F6F4), surfaceContainerHighest = Color(0xFFE8F0EC),
-            outline = Color(0xFF7D978F), outlineVariant = Color(0xFFC2D2CB),
-            error = Color(0xFFB02F14), onError = Color.White, errorContainer = Color(0xFFFFDDD5), onErrorContainer = Color(0xFF4A1206),
+            primary = Color(0xFF1666D8), onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFDCEAFF), onPrimaryContainer = Color(0xFF0A3470),
+            secondary = Color(0xFF4F545C), onSecondary = Color(0xFFF3F6FB),
+            secondaryContainer = Color(0xFFDCEAFF), onSecondaryContainer = Color(0xFF0A3470),
+            tertiary = Color(0xFF157A38), onTertiary = Color(0xFFFFFFFF),
+            tertiaryContainer = Color(0xFFDCEAFF), onTertiaryContainer = Color(0xFF0A3470),
+            background = Color(0xFFF3F6FB), onBackground = Color(0xFF0D1117), surface = Color(0xFFF3F6FB), onSurface = Color(0xFF0D1117),
+            surfaceVariant = Color(0xFFEDF1F7), onSurfaceVariant = Color(0xFF4F545C),
+            surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFFFFFFF),
+            surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFEDF1F7),
+            outline = Color(0xFF8A9099), outlineVariant = Color(0xFFD9DEE6),
+            error = Color(0xFFC22727), onError = Color(0xFFFFFFFF),
         )
     }
     val shapes = androidx.compose.material3.Shapes(

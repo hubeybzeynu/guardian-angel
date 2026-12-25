@@ -1,5 +1,5 @@
 A completely new FileLink
 All your PCs stand on one wall. A PC that is on is lit, a PC that is off is dark.
 Tap a PC once. Files, control, tasks and the AI all work on that PC, and you can switch PC at the top at any time.
-New logo, colours, lettering, drawings and motion, the same on the phone, the website and Windows.
+FileLink blue with black or white, new lettering, drawings and motion, the same on the phone, the website and Windows.
 Room codes are easier to read: 0 and O, 1 and l can no longer be mixed up.

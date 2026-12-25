@@ -44,12 +44,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** Lamp yellow is light: a PC that is on, and in the evening the one thing to press. */
-val Lamp = Color(0xFFFFC93C)
-val Pine = Color(0xFF0F2B28)
-val PineInk = Color(0xFF14302B)
-val PineFrame = Color(0xFF346A61)
-val Mist = Color(0xFFF0F6F2)
+/** FileLink blue: a PC that is on. */
+val Lamp = Color(0xFF2383FF)
+/** The case of a drawn PC, on black and on white. */
+val FrameOnDark = Color(0xFF55555B)
+val FrameOnLight = Color(0xFF18181A)
+/** The ground behind the drawings. */
+@Composable
+fun stageGround() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.Black else Color(0xFFE1ECFD)
 
 /** Atkinson Hyperlegible: drawn so that 0 and O, or 1, l and I, never get mixed up in a room code. */
 val Lettering = FontFamily(Font(R.font.next_400, FontWeight.Normal), Font(R.font.next_600, FontWeight.Medium), Font(R.font.next_600, FontWeight.SemiBold), Font(R.font.next_800, FontWeight.Bold), Font(R.font.next_800, FontWeight.ExtraBold))
@@ -79,8 +81,8 @@ private val snap = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)
 @Composable
 fun Monitor(d: DeviceRow, picture: ImageBitmap?, picked: Boolean, small: Boolean, order: Int, onPick: () -> Unit, modifier: Modifier = Modifier) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val frame = if (dark) PineFrame else PineInk
-    val off = if (dark) Color(0xFF0A201D) else Color(0xFF1D3F39)
+    val frame = if (dark) FrameOnDark else FrameOnLight
+    val off = if (dark) Color(0xFF111113) else Color(0xFF2B2D33)
     val lit = remember { Animatable(if (small && d.online) 1f else 0f) }
     LaunchedEffect(d.online) {
         if (d.online && lit.value < 1f) { if (!small) delay(minOf(order, 12) * 60L); lit.animateTo(1f, tween(480, easing = snap)) }
@@ -97,9 +99,9 @@ fun Monitor(d: DeviceRow, picture: ImageBitmap?, picked: Boolean, small: Boolean
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 10.5f).clip(RoundedCornerShape(w * 0.05f)).background(frame).padding(w * 0.036f)) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(w * 0.024f)).background(off), contentAlignment = Alignment.Center) {
-                        Words(Color(0xFF8FA9A2))
-                        if (lit.value > 0f) Box(Modifier.fillMaxSize().switchOn { lit.value }.background(Lamp), contentAlignment = Alignment.Center) { Words(PineInk) }
-                        if (picture != null) Image(picture, null, Modifier.align(Alignment.BottomEnd).padding(w * 0.04f).size(w * 0.22f).clip(CircleShape).border(1.dp, PineInk, CircleShape), contentScale = ContentScale.Crop)
+                        Words(Color(0xFF8B8B92))
+                        if (lit.value > 0f) Box(Modifier.fillMaxSize().switchOn { lit.value }.background(Lamp), contentAlignment = Alignment.Center) { Words(Color.White) }
+                        if (picture != null) Image(picture, null, Modifier.align(Alignment.BottomEnd).padding(w * 0.04f).size(w * 0.22f).clip(CircleShape).border(1.dp, Color.White, CircleShape), contentScale = ContentScale.Crop)
                     }
                 }
                 Box(Modifier.width(w * 0.2f).height(w * 0.08f).background(frame))
@@ -182,7 +184,7 @@ fun WallTab(session: RoomSession, pcs: List<DeviceRow>, loading: Boolean, offlin
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Box(Modifier.fillMaxWidth().height(3.dp).background(if (MaterialTheme.colorScheme.background.luminance() < 0.5f) PineFrame else PineInk))
+                Box(Modifier.fillMaxWidth().height(3.dp).background(if (MaterialTheme.colorScheme.background.luminance() < 0.5f) FrameOnDark else FrameOnLight))
                 Spacer(Modifier.height(10.dp))
                 @Composable
                 fun Way(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String, s: String, go: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = go).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -225,8 +227,8 @@ fun PcRail(pcs: List<DeviceRow>, chosen: String?, room: Boolean?, pictures: Map<
 /** A device as a small lit or dark screen, for lists. */
 @Composable
 fun DeviceFace(name: String, on: Boolean, size: Dp = 44.dp) =
-    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (on) Lamp else Color(0xFF1D3F39)), contentAlignment = Alignment.Center) {
-        Text(screenLabel(name), color = if (on) PineInk else Color(0xFFA9C6BE), fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.38f).sp)
+    Box(Modifier.size(size).clip(RoundedCornerShape(6.dp)).background(if (on) Lamp else Color(0xFF2B2D33)), contentAlignment = Alignment.Center) {
+        Text(screenLabel(name), color = if (on) Color.White else Color(0xFFADADB1), fontWeight = FontWeight.ExtraBold, fontSize = (size.value * 0.38f).sp)
     }
 
 /* The app's own buttons: squared, with one shape everywhere. They stand in for Material's pills in this package. */

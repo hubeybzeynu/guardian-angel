@@ -402,7 +402,7 @@ private fun ToolDock(tab: Tab, onPick: (Tab) -> Unit) {
     val at by androidx.compose.animation.core.animateFloatAsState(tab.ordinal.toFloat(), androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)), label = "dock")
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.navigationBarsPadding()) {
-            Box(Modifier.fillMaxWidth().height(3.dp).background(if (MaterialTheme.colorScheme.background == Pine) PineFrame else PineInk).drawBehind {
+            Box(Modifier.fillMaxWidth().height(3.dp).background(if (MaterialTheme.colorScheme.background == Color.Black) FrameOnDark else FrameOnLight).drawBehind {
                 val w = size.width / Tab.values().size
                 drawRect(Lamp, androidx.compose.ui.geometry.Offset(at * w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
             })

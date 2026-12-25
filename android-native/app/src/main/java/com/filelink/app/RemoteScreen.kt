@@ -48,8 +48,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun PillInput(
     value: String, onValue: (String) -> Unit, placeholder: String, onSend: () -> Unit,
-    modifier: Modifier = Modifier, container: Color = Color(0xFF163A35), textColor: Color = Color.White,
-    hint: Color = Color(0xFFA9C6BE), maxLines: Int = 5, imeSend: Boolean = false,
+    modifier: Modifier = Modifier, container: Color = Color(0xFF1C1C1E), textColor: Color = Color.White,
+    hint: Color = Color(0xFF8E8E93), maxLines: Int = 5, imeSend: Boolean = false,
     focus: androidx.compose.ui.focus.FocusRequester? = null, stopMode: Boolean = false,
 ) {
     val canSend = value.isNotBlank() || stopMode
@@ -66,9 +66,9 @@ fun PillInput(
         )
         Spacer(Modifier.width(6.dp))
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(if (canSend) Lamp else Color(0xFF2A5B53)).clickable(enabled = canSend) { onSend() },
+            Modifier.size(44.dp).clip(CircleShape).background(if (canSend) Lamp else Color(0xFF3A3A3C)).clickable(enabled = canSend) { onSend() },
             contentAlignment = Alignment.Center,
-        ) { Icon(if (stopMode) Icons.Filled.Stop else Icons.Filled.ArrowUpward, if (stopMode) "Stop" else "Send", tint = if (canSend) PineInk else Color.White, modifier = Modifier.size(24.dp)) }
+        ) { Icon(if (stopMode) Icons.Filled.Stop else Icons.Filled.ArrowUpward, if (stopMode) "Stop" else "Send", tint = if (canSend) Color.White else Color.White, modifier = Modifier.size(24.dp)) }
     }
 }
 
@@ -380,7 +380,7 @@ fun RemoteFullScreen(
                 @Composable fun ScreenPart(screenMod: Modifier) {
                 // The screen
                 Box(
-                    screenMod.clip(RoundedCornerShape(8.dp)).background(Color(0xFF0A201D))
+                    screenMod.clip(RoundedCornerShape(8.dp)).background(Color(0xFF0B0B0B))
                         .onSizeChanged { box = it },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -498,7 +498,7 @@ fun RemoteFullScreen(
                                     val ring = 60.dp.toPx(); val mid = 66.dp.toPx()
                                     items.forEachIndexed { i, (_, t) ->
                                         drawArc(
-                                            color = if (t?.on == true) activeCol else Color(0xFF20504A),
+                                            color = if (t?.on == true) activeCol else Color(0xFF2C2C2E),
                                             startAngle = (-90f - (step / 2) + step * i + 1.5).toFloat(), sweepAngle = (step - 3).toFloat(), useCenter = false,
                                             topLeft = Offset(size.width / 2 - mid, size.height / 2 - mid),
                                             size = androidx.compose.ui.geometry.Size(mid * 2, mid * 2),
@@ -522,7 +522,7 @@ fun RemoteFullScreen(
                         Box(
                             Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset((centre.x - lPx / 2).toInt(), (centre.y - lPx / 2).toInt()) }
                                 .size(52.dp).clip(CircleShape)
-                                .background(if (menu) Color(0xFF163A35) else Color(0xCC0F2B28))
+                                .background(if (menu) Color(0xFF1C1C1E) else Color(0xCC101521))
                                 .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                                 .pointerInput(Unit) { detectTapGestures { uiTouch(); if (menu && rpage == 1) rpage = 0 else { menu = !menu; rpage = 0 } } }
                                 .pointerInput(Unit) {
@@ -578,7 +578,7 @@ fun RemoteFullScreen(
                     }
                   } else {
                     Box(
-                        Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF163A35))
+                        Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF1C1C1E))
                             .onSizeChanged { padSize = it }
                             .pointerInput(Unit) {
                                 trackpad(
@@ -598,17 +598,17 @@ fun RemoteFullScreen(
                                 Pen.Highlight -> "Slide to highlight"
                                 Pen.Draw -> "Slide to draw"
                             },
-                            color = Color(0xFFA9C6BE), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp),
+                            color = Color(0xFF8E8E93), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp),
                         )
                     }
                     Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF20504A))
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF2C2C2E))
                                 .pointerInput(Unit) { detectTapGestures { val a = px(cursor); onClick(a.first, a.second, "left", false) } },
                             contentAlignment = Alignment.Center,
                         ) { Text("Left", color = Color.White) }
                         Box(
-                            Modifier.weight(2f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF20504A))
+                            Modifier.weight(2f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF2C2C2E))
                                 .pointerInput(Unit) {
                                     var acc = 0f
                                     detectVerticalDragGestures(
@@ -632,7 +632,7 @@ fun RemoteFullScreen(
                             }
                         }
                         Box(
-                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF20504A))
+                            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Color(0xFF2C2C2E))
                                 .pointerInput(Unit) { detectTapGestures { val a = px(cursor); onClick(a.first, a.second, "right", false) } },
                             contentAlignment = Alignment.Center,
                         ) { Text("Right", color = Color.White) }
@@ -649,7 +649,7 @@ fun RemoteFullScreen(
                         tools.forEach { t ->
                             Column(
                                 Modifier.width(62.dp).height(50.dp).clip(RoundedCornerShape(8.dp))
-                                    .background(if (t.on) MaterialTheme.colorScheme.primary else Color(0xFF163A35))
+                                    .background(if (t.on) MaterialTheme.colorScheme.primary else Color(0xFF1C1C1E))
                                     .pointerInput(t.label) { detectTapGestures { uiTouch(); t.act() } },
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                             ) {
