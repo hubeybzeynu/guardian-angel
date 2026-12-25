@@ -1,11 +1,5 @@
-A new look, everywhere
-- An animated introduction shows what FileLink does. You can skip it.
-- New sign-in, opening screen, colours and buttons, the same as the website and the Windows app.
-- Refund Policy, Cookie Policy and Delete my data are now in the app, and the Privacy Policy and Terms are up to date.
-Try the demo: look around with pretend PCs, no account and no internet needed.
-Click a PC in Devices to see everything about it: apps, last 24 hours, the week, recordings and pictures.
-Record a PC's sound or screen for hours or days. The PC keeps recording when the app is closed.
-Play recordings in the app and save them to Music/FileLink on your phone.
-See what each PC has saved: Devices, the three dots, Recordings and pictures.
-Real pictures of files and apps, browser tabs with their icons (Extended).
-Faster live screen. Volume for the phone and the PC. Play a song or video's sound on the PC.
+A completely new FileLink
+All your PCs stand on one wall. A PC that is on is lit, a PC that is off is dark.
+Tap a PC once. Files, control, tasks and the AI all work on that PC, and you can switch PC at the top at any time.
+New logo, colours, lettering, drawings and motion, the same on the phone, the website and Windows.
+Room codes are easier to read: 0 and O, 1 and l can no longer be mixed up.

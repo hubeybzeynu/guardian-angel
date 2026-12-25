@@ -45,7 +45,7 @@ fun LockedPlan(what: String, minRank: Int) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary) }
         }
         Text("$what is part of ${planName(minRank)}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("What you get", fontWeight = FontWeight.Medium)
                 sectionFeatures(what).forEach { f ->
@@ -63,7 +63,7 @@ fun LockedPlan(what: String, minRank: Int) {
 
 @Composable
 fun UpgradeButton(label: String = "Upgrade") {
-    Button(onClick = { Upgrade.request = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)) {
+    Button(onClick = { Upgrade.request = true }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)) {
         Icon(Icons.Filled.WorkspacePremium, null); Spacer(Modifier.width(8.dp)); Text(label)
     }
 }

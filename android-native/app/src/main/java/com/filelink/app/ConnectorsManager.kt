@@ -79,7 +79,7 @@ fun ConnectorsPage(user: User) {
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         if (data == null && err == null) LoadingRow()
         if (data?.optBoolean("needsMigration") == true) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.errorContainer) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.errorContainer) {
                 Text("Connectors are not set up on this server yet. The site owner has to finish a database update.", Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
@@ -89,7 +89,7 @@ fun ConnectorsPage(user: User) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Your connector allowance", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                             Text(tier.replaceFirstChar { it.uppercase() }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
@@ -119,7 +119,7 @@ fun ConnectorsPage(user: User) {
             }
         }
 
-        Button(onClick = { create = true }, enabled = data != null && data?.optBoolean("needsMigration") != true && activeCount < maxCount, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+        Button(onClick = { create = true }, enabled = data != null && data?.optBoolean("needsMigration") != true && activeCount < maxCount, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Generate a new connector")
         }
         if (data != null && activeCount >= maxCount) Text("You reached the connector limit of your plan. Revoke or delete one, or upgrade.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -129,7 +129,7 @@ fun ConnectorsPage(user: User) {
             val revoked = l.optBoolean("revoked"); val expired = l.optBoolean("expired")
             val state = when { revoked -> "Revoked"; expired -> "Expired"; else -> "Active" }
             var open by remember(l.optString("id")) { mutableStateOf(false) }
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().animateContentSize()) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().animateContentSize()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.Power, null, tint = if (state == "Active") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -201,7 +201,7 @@ fun ConnectorsPage(user: User) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("This link is shown only once. Paste it into your AI assistant as a custom connector.")
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Text(url, Modifier.padding(12.dp), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                     }
                     OutlinedButton(onClick = { copy(ctx, "FileLink connector", url); note = "Link copied" }) { Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(8.dp)); Text("Copy link") }
@@ -302,7 +302,7 @@ private fun CreateConnectorDialog(maxLevel: String, onDismiss: () -> Unit, onCre
         title = { Text("New connector") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text("Name (optional)") }, shape = RoundedCornerShape(14.dp))
+                OutlinedTextField(name, { name = it.take(60) }, singleLine = true, label = { Text("Name (optional)") }, shape = RoundedCornerShape(8.dp))
                 Text("Assistant", style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CLIENTS.forEach { (k, l) -> FilterChip(client == k, { client = k }, label = { Text(l) }) }
@@ -322,7 +322,7 @@ private fun CreateConnectorDialog(maxLevel: String, onDismiss: () -> Unit, onCre
                     OutlinedTextField(
                         customText, { customText = it.filter { c -> c.isDigit() }.take(4) }, singleLine = true, label = { Text("Days until it expires") },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                        isError = customText.isNotEmpty() && !valid, supportingText = { Text("1 to 3650 days") }, shape = RoundedCornerShape(14.dp),
+                        isError = customText.isNotEmpty() && !valid, supportingText = { Text("1 to 3650 days") }, shape = RoundedCornerShape(8.dp),
                     )
                 }
             }
@@ -362,13 +362,13 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
                         FilterChip(range == 30, { range = 30 }, label = { Text("30 days") })
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
                             Column(Modifier.padding(14.dp)) { Text("$total", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("calls", style = MaterialTheme.typography.bodySmall) }
                         }
-                        Surface(shape = RoundedCornerShape(18.dp), color = if (failed > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = if (failed > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
                             Column(Modifier.padding(14.dp)) { Text("$failed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("failed", style = MaterialTheme.typography.bodySmall) }
                         }
-                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
                             Column(Modifier.padding(14.dp)) {
                                 Text(if (total > 0) "${((total - failed) * 100 / total)}%" else "–", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Text("succeeded", style = MaterialTheme.typography.bodySmall)
@@ -430,7 +430,7 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
                         for (i in 0 until recent.length()) {
                             val o = recent.getJSONObject(i)
                             val ok = o.optBoolean("ok", true)
-                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(if (ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(10.dp))
@@ -530,7 +530,7 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
             val mine = p.rank == cur
             val lower = p.rank < cur
             Surface(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = androidx.compose.foundation.BorderStroke(if (mine) 1.5.dp else 1.dp, if (mine) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth().alpha(if (lower) 0.5f else 1f),
@@ -544,9 +544,9 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                         Text(p.billing.ifBlank { if (p.rank == 0) "Free forever" else "Billed monthly" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
                         when {
-                            mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) { Text("Current plan") }
-                            lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) { Text(if (p.rank == 0) "Get started" else "Included") }
-                            else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp)) {
+                            mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text("Current plan") }
+                            lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text(if (p.rank == 0) "Get started" else "Included") }
+                            else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) {
                                 if (busy == p.key) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Get ${p.name} plan", fontWeight = FontWeight.SemiBold)
                             }
                         }

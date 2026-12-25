@@ -408,7 +408,7 @@ fun TerminalSection(
             }
         }
         if (liveOn && target != null) LiveBanner(onStop = { val id = liveId; val t = target; if (id != null && t != null) scope.launch { try { Api.liveStop(session, t.id, id) } catch (e: Exception) { lines.add("error: ${errText(e)}") } } })
-        Surface(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(16.dp), color = termBg ?: MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(8.dp), color = termBg ?: MaterialTheme.colorScheme.surfaceContainerHigh) {
             LazyColumn(state = list, contentPadding = PaddingValues(12.dp)) {
                 items(lines) { l ->
                     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -424,7 +424,7 @@ fun TerminalSection(
         if (checking != null) { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text(checking ?: "", style = MaterialTheme.typography.bodySmall) } }
         else if (busy) LoadingRow()
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text(if (inRoom) "room> help, ls, get, send, cd @<PC>" else "${target?.name}> command") }, shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(input, { input = it }, singleLine = true, modifier = Modifier.weight(1f), placeholder = { Text(if (inRoom) "room> help, ls, get, send, cd @<PC>" else "${target?.name}> command") }, shape = RoundedCornerShape(8.dp))
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick = { run(input.trim()); input = "" }, enabled = input.isNotBlank() && (!busy || liveId != null)) { Icon(Icons.Filled.PlayArrow, "Run") }
         }
@@ -482,7 +482,7 @@ fun OpenLinkSection(session: RoomSession, target: DeviceRow, team: List<DeviceRo
                 Triple("path", Icons.Filled.FolderOpen, "Type a path" to "A file, folder or program already on the PC."),
                 Triple("link", Icons.Filled.Link, "Open a link" to "A web address, opened in the PC's browser."),
             ).forEach { (k, icon, tx) ->
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { mode = k; note = null }) {
+                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { mode = k; note = null }) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.width(14.dp))
@@ -499,23 +499,23 @@ fun OpenLinkSection(session: RoomSession, target: DeviceRow, team: List<DeviceRo
         }
         if (mode == "link") {
             Text("Open a web address in the PC's browser", fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(url, { url = it.trim() }, singleLine = true, label = { Text("https://…") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+            OutlinedTextField(url, { url = it.trim() }, singleLine = true, label = { Text("https://…") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
             Button(
                 onClick = { open(if (url.startsWith("http")) url else "https://$url", "Link") },
-                enabled = !busy && url.length > 3, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
+                enabled = !busy && url.length > 3, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp),
             ) { Icon(Icons.Filled.Link, null); Spacer(Modifier.width(8.dp)); Text("Open link") }
         }
         if (mode == "phone") {
             Text("Open a file from this phone", fontWeight = FontWeight.SemiBold)
             Text("The file is sent to $who first, then opened there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = { picking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+            Button(onClick = { picking = true }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
                 Icon(Icons.Filled.PhoneAndroid, null); Spacer(Modifier.width(8.dp)); Text("Choose a file from this phone")
             }
         }
         if (mode == "path") {
             Text("Open a file, folder or program on the PC", fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(path, { path = it }, singleLine = true, label = { Text("C:\\Users\\Me\\Documents\\report.pdf") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-            Button(onClick = { open(path.trim(), "File") }, enabled = !busy && path.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+            OutlinedTextField(path, { path = it }, singleLine = true, label = { Text("C:\\Users\\Me\\Documents\\report.pdf") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
+            Button(onClick = { open(path.trim(), "File") }, enabled = !busy && path.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
                 Icon(Icons.Filled.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Open on PC")
             }
         }
@@ -633,7 +633,7 @@ fun ProcessesSection(session: RoomSession, target: DeviceRow) {
         note?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(apps) { a ->
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(a.label, fontWeight = FontWeight.Medium)
@@ -753,7 +753,7 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!camera && canRecord) RecorderCard(session, target, "screen")
         // Viewfinder
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f)) {
             Box(contentAlignment = Alignment.Center) {
                 val p = pic
                 if (p != null) Image(p.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
@@ -763,7 +763,7 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
                     Text(if (camera) "Camera of ${target.name}" else "Screen of ${target.name}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (busy) ClaudeSpinner()
-                if (recording) Surface(shape = RoundedCornerShape(20.dp), color = androidx.compose.ui.graphics.Color(0xCC000000), modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
+                if (recording) Surface(shape = RoundedCornerShape(8.dp), color = androidx.compose.ui.graphics.Color(0xCC000000), modifier = Modifier.align(Alignment.TopStart).padding(12.dp)) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(androidx.compose.ui.graphics.Color.Red))
                         Spacer(Modifier.width(8.dp))
@@ -779,18 +779,18 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { snap() }, enabled = !busy && !recording, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp)) {
+            Button(onClick = { snap() }, enabled = !busy && !recording, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(8.dp)) {
                 Icon(Icons.Filled.PhotoCamera, null); Spacer(Modifier.width(8.dp)); Text(if (camera) "Shoot" else "Capture")
             }
             // The screen is recorded by the card below, for as long as you like; this button is for the camera.
             if (!camera) Unit else if (!recording) FilledTonalButton(
                 onClick = { if (canRecord) startRec() else err = "Recording is part of Extended. Open Settings → Plans." },
-                enabled = !busy, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp),
+                enabled = !busy, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(8.dp),
             ) {
                 Icon(if (canRecord) Icons.Filled.FiberManualRecord else Icons.Filled.Lock, null, tint = if (canRecord) androidx.compose.ui.graphics.Color.Red else LocalContentColor.current)
                 Spacer(Modifier.width(8.dp)); Text(if (canRecord) "Record" else "Record · Extended")
             } else Button(
-                onClick = { stopRec() }, enabled = !busy, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(27.dp),
+                onClick = { stopRec() }, enabled = !busy, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color(0xFFB3261E)),
             ) { Icon(Icons.Filled.Stop, null); Spacer(Modifier.width(8.dp)); Text("Stop") }
         }
@@ -800,22 +800,22 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
         if (pic != null && !recording) {
             Text("This picture", fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { saveToGallery() }, shape = RoundedCornerShape(24.dp)) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Download") }
-                OutlinedButton(onClick = { pictureToCloud() }, shape = RoundedCornerShape(24.dp)) { Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(6.dp)); Text("Save to cloud") }
+                OutlinedButton(onClick = { saveToGallery() }, shape = RoundedCornerShape(8.dp)) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Download") }
+                OutlinedButton(onClick = { pictureToCloud() }, shape = RoundedCornerShape(8.dp)) { Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(6.dp)); Text("Save to cloud") }
             }
         }
         saved?.let { path ->
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.Videocam, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp))
                         Column { Text("Recording finished", fontWeight = FontWeight.SemiBold); Text(path.substringAfterLast('/'), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { Transfers.pcPush(session, target, path, null); note = "Saving to the cloud — see Send / Receive" }, shape = RoundedCornerShape(24.dp)) {
+                        Button(onClick = { Transfers.pcPush(session, target, path, null); note = "Saving to the cloud — see Send / Receive" }, shape = RoundedCornerShape(8.dp)) {
                             Icon(Icons.Filled.CloudUpload, null); Spacer(Modifier.width(6.dp)); Text("Save to cloud")
                         }
-                        OutlinedButton(onClick = { Transfers.downloadPc(ctx, session, target, path); note = "Downloading — see Send / Receive" }, shape = RoundedCornerShape(24.dp)) {
+                        OutlinedButton(onClick = { Transfers.downloadPc(ctx, session, target, path); note = "Downloading — see Send / Receive" }, shape = RoundedCornerShape(8.dp)) {
                             Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text("Download")
                         }
                     }
@@ -935,7 +935,7 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
         Text("FileLink on ${target.name}" + if (target.version.isNotBlank()) " · v${target.version}" else "", color = MaterialTheme.colorScheme.onSurfaceVariant)
         // CLI and desktop app can run on the same PC: show each one with its own version and an Update button.
         val clients = target.clients.filter { it.first == "cli" || it.first == "desktop-app" || it.first == "agent" }.distinctBy { it.first }
-        if (clients.size > 1 || (clients.isNotEmpty() && phase == null && latest != null)) Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        if (clients.size > 1 || (clients.isNotEmpty() && phase == null && latest != null)) Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Running on ${target.name}", fontWeight = FontWeight.SemiBold)
                 clients.forEach { (kind, ver) ->
@@ -957,28 +957,28 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
             }
         }
         when (phase) {
-            "checking" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            "checking" -> Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     ClaudeSpinner(Modifier.size(32.dp)); Spacer(Modifier.width(16.dp)); Text(step, fontWeight = FontWeight.Medium)
                 }
             }
-            "latest" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            "latest" -> Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp))
                     Column { Text("Up to date", fontWeight = FontWeight.SemiBold); Text("v${target.version} is the latest version.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
-            "available" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+            "available" -> Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.SystemUpdate, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(14.dp))
                         Column { Text("Update available", fontWeight = FontWeight.SemiBold); Text("${if (target.version.isBlank()) "Current version unknown" else "v${target.version}"} → v$latest", style = MaterialTheme.typography.bodySmall) }
                     }
                     Button(onClick = { runUpdate(null)
-                    }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Update to v$latest") }
+                    }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) { Text("Update to v$latest") }
                 }
             }
-            "updating" -> Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            "updating" -> Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (upPct < 1f) ClaudeSpinner(Modifier.size(28.dp)) else Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
@@ -986,7 +986,7 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                         Text("${(upPct * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
                     }
                     LinearProgressIndicator(progress = { upPct }, modifier = Modifier.fillMaxWidth())
-                    if (logLines.isNotEmpty()) Surface(shape = RoundedCornerShape(12.dp), color = androidx.compose.ui.graphics.Color(0xFF0D1117)) {
+                    if (logLines.isNotEmpty()) Surface(shape = RoundedCornerShape(8.dp), color = androidx.compose.ui.graphics.Color(0xFF0D1117)) {
                         Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState(), reverseScrolling = true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             logLines.takeLast(30).forEach { (k, t) ->
                                 Text("[update] $t", fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp,
@@ -997,21 +997,21 @@ fun AgentSection(session: RoomSession, target: DeviceRow, team: List<DeviceRow> 
                 }
             }
         }
-        FilledTonalButton(onClick = { check() }, enabled = !busy && phase != "checking" && phase != "updating", modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+        FilledTonalButton(onClick = { check() }, enabled = !busy && phase != "checking" && phase != "updating", modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.SystemUpdate, null); Spacer(Modifier.width(12.dp)); Text("Check for updates", Modifier.weight(1f))
         }
-        if (canRepair && phase == null) Button(onClick = { runUpdate(null, true) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+        if (canRepair && phase == null) Button(onClick = { runUpdate(null, true) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Build, null); Spacer(Modifier.width(12.dp)); Text("Repair and update", Modifier.weight(1f))
         }
-        FilledTonalButton(onClick = { send("restartAgent", "Restarting FileLink on ${target.name}") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+        FilledTonalButton(onClick = { send("restartAgent", "Restarting FileLink on ${target.name}") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(12.dp)); Text("Restart FileLink", Modifier.weight(1f))
         }
         FilledTonalButton(
             onClick = { confirm = Triple("removeAgent", "Stop and remove FileLink?", "It stops running on ${target.name} and is removed from the room. Install it again to reconnect.") },
-            enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
+            enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
         ) { Icon(Icons.Filled.DeleteForever, null); Spacer(Modifier.width(12.dp)); Text("Stop and remove FileLink", Modifier.weight(1f)) }
-        OutlinedButton(onClick = { send("flushDns", "DNS cache cleared") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
+        OutlinedButton(onClick = { send("flushDns", "DNS cache cleared") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Dns, null); Spacer(Modifier.width(12.dp)); Text("Clear DNS cache", Modifier.weight(1f))
         }
         if (busy) LoadingRow()

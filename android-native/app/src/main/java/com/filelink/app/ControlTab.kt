@@ -229,7 +229,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     var openLinkSheet by remember { mutableStateOf(false) }
     if (openLinkSheet && target != null) androidx.compose.ui.window.Dialog(onDismissRequest = { openLinkSheet = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 560.dp)) {
+        Surface(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(0.94f).heightIn(max = 560.dp)) {
             Column {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Open file / link", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
@@ -293,7 +293,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
             val blank = if (dark) Color.Black else Color.White
             Box(
                 Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp)).background(blank),
+                    .clip(RoundedCornerShape(8.dp)).background(blank),
             ) {
                 run {
                     val ratio = if (bmp != null) bmp.width.toFloat() / bmp.height.toFloat()
@@ -363,7 +363,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                                     stroke.drop(1).forEach { lineTo(it.x, it.y) }
                                 }
                                 drawPath(
-                                    path, Color(0xFF6AA7FF),
+                                    path, Color(0xFFFFC93C),
                                     style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                                 )
                             }
@@ -440,7 +440,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         apps.forEach { a -> AppRow(a.label, a.title, pickedPid == a.pid) { pickedPid = a.pid } }
                         OutlinedTextField(
                             value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Text to type") }, minLines = 3, shape = RoundedCornerShape(16.dp),
+                            label = { Text("Text to type") }, minLines = 3, shape = RoundedCornerShape(8.dp),
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Switch(checked = pressEnter, onCheckedChange = { pressEnter = it })
@@ -449,7 +449,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         }
                         Button(
                             enabled = !busy && text.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+                            modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
                             onClick = {
                                 val t = target ?: return@Button
                                 val pid = pickedPid
@@ -479,7 +479,7 @@ internal fun Modifier.horizontalScrollCompat(): Modifier =
 @Composable
 private fun ModeSwitch(mode: PanelMode, onChange: (PanelMode) -> Unit) {
     Row(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
     ) {
         PanelMode.values().forEach { m ->
@@ -487,7 +487,7 @@ private fun ModeSwitch(mode: PanelMode, onChange: (PanelMode) -> Unit) {
             val bg by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, tween(220), label = "bg")
             val fg by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, tween(220), label = "fg")
             Box(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(bg).clickable { onChange(m) },
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(bg).clickable { onChange(m) },
                 contentAlignment = Alignment.Center,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -507,7 +507,7 @@ private fun KeyGrid(keys: List<Pair<String, String>>, enabled: Boolean, onKey: (
             row.forEach { (label, k) ->
                 FilledTonalButton(
                     onClick = { onKey(k) }, enabled = enabled, modifier = Modifier.weight(1f).height(46.dp),
-                    shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 4.dp),
+                    shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 4.dp),
                 ) { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
             }
             repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -518,7 +518,7 @@ private fun KeyGrid(keys: List<Pair<String, String>>, enabled: Boolean, onKey: (
 @Composable
 private fun AppRow(label: String, title: String, selected: Boolean, onPick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().clickable { onPick() },
     ) {

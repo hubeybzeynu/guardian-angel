@@ -186,7 +186,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
             query, { query = it }, singleLine = true, placeholder = { Text("Search apps, windows, tabs") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         )
         sessionNote?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
@@ -196,7 +196,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
         if (seg == 1 || seg == 2) {
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (seg == 1) items(fBackground) { a ->
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(a.label, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -206,7 +206,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
                         }
                     }
                 } else items(fWindows) { w ->
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (rank >= 2) { IconBox(w.icon, 34); Spacer(Modifier.width(10.dp)) }
                             Column(Modifier.weight(1f)) {
@@ -222,7 +222,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
             if (rank < 1) Text("Free shows running apps. Pro can end tasks, Extended also shows app icons, tabs and profiles.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(fApps) { a ->
-                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (rank >= 2) { IconBox(a.icon); Spacer(Modifier.width(12.dp)) }
                             Column(Modifier.weight(1f)) {
@@ -257,7 +257,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
                 }
                 if (fBrowsers.isEmpty()) item { Text("No browser is running on ${target.name}.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (info == null) items(fBrowsers) { b ->
-                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconBox(b.icon); Spacer(Modifier.width(12.dp))
@@ -268,7 +268,7 @@ fun TasksTab(session: RoomSession, user: User, target: DeviceRow?, onChoose: () 
                                 TextButton(onClick = { end = b.label to b.profiles.flatMap { it.pids } }) { Text("End", color = MaterialTheme.colorScheme.error) }
                             }
                             b.profiles.forEach { pr ->
-                                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Filled.AccountCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -335,7 +335,7 @@ private fun browserUsers(i: JSONObject): List<BrowserUser> {
 private fun BrowserUserCard(u: BrowserUser, browserIcon: String?, hit: (String) -> Boolean) {
     var open by remember(u.key) { mutableStateOf(false) }
     val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "turn")
-    Surface(onClick = { if (!u.private) open = !open }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = { if (!u.private) open = !open }, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {

@@ -18,13 +18,18 @@ tap Skip; sleep 5; adb shell dumpsys window | grep mCurrentFocus
 for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocus | grep -q "$P/" && break; adb shell input keyevent 4; sleep 1; done
 adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6; shot 02-login
 tap "Try the demo"; sleep 12; shot 03-rooms
-tap "Computer Lab"; sleep 7; shot 04-files
-tap "LAB-PC-04"; sleep 6; shot 05-pc-files
-tap "Menu"; sleep 2; tap "Open menu"; sleep 2; shot 06-menu
+tap "Computer Lab"; sleep 8; shot 04-wall; up; shot 04b-wall
+adb shell input swipe 500 500 500 1800 300; sleep 1
+tap "LAB-PC-04, on"; sleep 7; shot 05-pc-files
+tap "Room storage"; sleep 4; shot 05b-room-files
+tap "LAB-PC-08"; sleep 3; tap "Control"; sleep 5; shot 05c-control
+tap "Ask AI"; sleep 4; shot 05d-ai; tap "Tasks"; sleep 7; shot 05e-tasks
+tap "Menu"; sleep 2; shot 06-menu
 tap "Devices"; sleep 4; shot 07-devices
 tap "LAB-PC-04"; sleep 9; shot 08-pc-page; up; shot 09-pc-page
-tap "Last 7 days"; sleep 4; shot 10-week; up; up; shot 11-pc-page; up; shot 12-recordings
+tap "Last 7 days"; sleep 4; up; up; up; shot 12-recordings
 tap "Play"; sleep 5; shot 13-playing
 adb shell input keyevent 4; sleep 2; shot 14-back
 cp /tmp/u.xml look/last.xml
 adb logcat -d | grep -E "FATAL|AndroidRuntime: |FileLink|chromium" | tail -80 > look/crash.txt || true
+adb shell "cmd uimode night no"; sleep 5; shot 15-light; adb shell input keyevent 4; sleep 2; adb shell input keyevent 4; sleep 2; shot 16-light

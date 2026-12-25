@@ -91,7 +91,7 @@ fun RichText(text: String, modifier: Modifier = Modifier) {
         block?.let { parts.add(true to it.toString().trimEnd()) }
         parts.forEach { (isCode, l) ->
             if (isCode) {
-                Text(l, Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(code).horizontalScroll(rememberScrollState()).padding(12.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = false)
+                Text(l, Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(code).horizontalScroll(rememberScrollState()).padding(12.dp), fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = false)
             } else if (l.isNotBlank()) {
                 val head = Regex("^#{1,4}\\s+(.*)").find(l)
                 val item = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+(.*)").find(l)

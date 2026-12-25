@@ -139,7 +139,7 @@ fun AiProvidersPage(user: User) {
             }
         }
 
-        Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+        Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text("Add a provider")
         }
         if (adding) AddProviderSheet(catalog, busy, onClose = { adding = false }) { guess, key, model, base ->

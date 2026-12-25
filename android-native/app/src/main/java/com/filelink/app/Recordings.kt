@@ -220,7 +220,7 @@ internal fun CaptureList(session: RoomSession, files: List<FileRow>, onNote: (St
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         list.forEach { c ->
             val on = open == c.key
-            Surface(shape = RoundedCornerShape(18.dp), color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().animateContentSize()) {
+            Surface(shape = RoundedCornerShape(8.dp), color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().animateContentSize()) {
                 Column(Modifier.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         FilledIconButton(onClick = { open = if (on) null else c.key }) { Icon(if (on) Icons.Filled.Close else if (c.kind == "picture") Icons.Filled.Image else Icons.Filled.PlayArrow, if (on) "Close" else "Play") }
@@ -263,7 +263,7 @@ private fun PartPlayer(session: RoomSession, c: Capture, onNote: (String) -> Uni
         "video" -> {
             if (u == null) LoadingRow() else key(u) {
                 AndroidView({ x -> VideoView(x).apply { setMediaController(MediaController(x).also { it.setAnchorView(this) }); setVideoURI(Uri.parse(u)); setOnErrorListener { _, _, _ -> onNote("This video could not be played here. Save it and open it with your gallery."); true }; setOnCompletionListener { next() }; setOnPreparedListener { start() } } },
-                    Modifier.fillMaxWidth().padding(top = 8.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), onRelease = { it.stopPlayback() })
+                    Modifier.fillMaxWidth().padding(top = 8.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)), onRelease = { it.stopPlayback() })
             }
             if (c.parts.size > 1) Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(enabled = at.first > 0, onClick = { at = at.first - 1 to 0 }) { Icon(Icons.Filled.SkipPrevious, "10 minutes back") }
@@ -278,7 +278,7 @@ private fun PartPlayer(session: RoomSession, c: Capture, onNote: (String) -> Uni
 @Composable
 private fun NetPicture(url: String) {
     val bmp by produceState<android.graphics.Bitmap?>(null, url) { value = withContext(Dispatchers.IO) { runCatching { URL(url).openStream().use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() } }
-    bmp?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth) } ?: LoadingRow()
+    bmp?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(8.dp)), contentScale = androidx.compose.ui.layout.ContentScale.FillWidth) } ?: LoadingRow()
 }
 
 @Composable
@@ -340,7 +340,7 @@ internal fun RecorderCard(session: RoomSession, target: DeviceRow, kind: String,
     LaunchedEffect(recording) { while (recording) { delay(1000); seconds++ } }
     LaunchedEffect(target.id, kind, round) { files = captures(session, target.name, listOf("/Recordings")).filter { (kindOf(it.name) == "video") == (kind == "screen") } }
 
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (kind == "screen") "Record the screen" else "Record the sound", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -408,7 +408,7 @@ internal fun DevicePage(session: RoomSession, pc: String, online: Boolean, onCon
                 Spacer(Modifier.width(4.dp))
                 Column(Modifier.weight(1f)) {
                     Text(pc, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(if (online) "Online" else "Offline", color = if (online) Color(0xFF34C759) else grey, style = MaterialTheme.typography.bodyMedium)
+                    Text(if (online) "Online" else "Offline", color = if (online) MaterialTheme.colorScheme.tertiary else grey, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (onControl != null) Button(onClick = onControl) { Text("Control") }
             }

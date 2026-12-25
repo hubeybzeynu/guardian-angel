@@ -98,7 +98,7 @@ fun PowerBanner(b: PowerBannerState, onHide: () -> Unit) {
     Popup(alignment = Alignment.TopCenter, properties = PopupProperties(focusable = false)) {
         AnimatedVisibility(visibleState = state, enter = slideInVertically { -it * 2 }, exit = slideOutVertically { -it * 2 }) {
             Surface(
-                shape = RoundedCornerShape(24.dp), tonalElevation = 8.dp, shadowElevation = 12.dp,
+                shape = RoundedCornerShape(8.dp), tonalElevation = 8.dp, shadowElevation = 12.dp,
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 modifier = Modifier.statusBarsPadding().padding(12.dp).fillMaxWidth(),
             ) {
@@ -147,7 +147,7 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, team: List<Device
     LaunchedEffect(Unit) { while (true) { refresh(); delay(5000) } }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
 
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Schedule, null, tint = MaterialTheme.colorScheme.primary)
@@ -156,8 +156,8 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, team: List<Device
             }
             Text("Pick a time. The PC shuts down or restarts by itself at that time, and you can cancel before then.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { pickAction = "shutdown" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) { Text("Shut down at…") }
-                FilledTonalButton(onClick = { pickAction = "restart" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) { Text("Restart at…") }
+                FilledTonalButton(onClick = { pickAction = "shutdown" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)) { Text("Shut down at…") }
+                FilledTonalButton(onClick = { pickAction = "restart" }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)) { Text("Restart at…") }
             }
             groupScheds(list.filter { it.fireAtMs > now - 60_000 }).forEach { g ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

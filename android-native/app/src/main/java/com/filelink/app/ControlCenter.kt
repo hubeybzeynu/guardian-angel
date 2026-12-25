@@ -67,13 +67,13 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     items(Section.values().toList()) { s ->
                         Card(
                             onClick = { section = s },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                             modifier = Modifier.height(142.dp),
                         ) {
                             Column(Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
+                                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(44.dp)) {
                                         Box(contentAlignment = Alignment.Center) { Icon(s.icon, null, tint = MaterialTheme.colorScheme.primary) }
                                     }
                                     Spacer(Modifier.weight(1f))
@@ -141,7 +141,7 @@ private fun <T> AnimatedSwitch(state: T, content: @Composable (T) -> Unit) {
 @Composable
 fun DeviceBar(target: DeviceRow?, onChoose: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().clickable { onChoose() },
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -245,14 +245,14 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
         items.forEach { (cmd, label, icon) ->
             FilledTonalButton(
                 onClick = { if (cmd == "restart" || cmd == "shutdown" || cmd == "logout") confirm = Triple(cmd, label, icon) else send(cmd, done = "$label sent to $names") },
-                enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp),
+                enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(8.dp),
             ) { Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, Modifier.weight(1f)); }
         }
-        OutlinedButton(onClick = { PowerUi.banner = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(18.dp)) {
+        OutlinedButton(onClick = { PowerUi.banner = null; send("cancelShutdown", done = "Cancelled a pending shut down or restart") }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Cancel, null); Spacer(Modifier.width(10.dp)); Text("Cancel a pending shut down / restart")
         }
         if (rank >= 2) SchedulePowerCard(session, target, team) { note = it }
-        else Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        else Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Schedule is part of Extended", fontWeight = FontWeight.SemiBold) }
                 listOf("Pick a time to shut down or restart, 12 or 24 hour", "See the time remaining and cancel before it happens", "Schedule two or more PCs together", "A countdown banner shows on any screen when the time comes").forEach { f ->
@@ -327,16 +327,16 @@ private fun MessageSection(session: RoomSession, target: DeviceRow?, team: List<
             FilterChip(mode == AlertMode.YESNO, { mode = AlertMode.YESNO }, label = { Text("Yes / No") })
             FilterChip(mode == AlertMode.TEXT, { mode = AlertMode.TEXT }, label = { Text("Typed answer") })
         }
-        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-        OutlinedTextField(body, { if (it.length <= 500) body = it }, label = { Text(if (question) "Question" else "Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
+        OutlinedTextField(body, { if (it.length <= 500) body = it }, label = { Text(if (question) "Question" else "Message") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("info" to "Info", "warning" to "Warning", "error" to "Error").forEach { (k, l) ->
                 FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(l) })
             }
         }
-        if (mode == AlertMode.YESNO) OutlinedTextField(yesCmd, { yesCmd = it }, label = { Text("If Yes, run this command (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        if (mode == AlertMode.YESNO) OutlinedTextField(yesCmd, { yesCmd = it }, label = { Text("If Yes, run this command (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Button(
-            enabled = !busy && body.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            enabled = !busy && body.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
             onClick = {
                 scope.launch {
                     busy = true; answers = emptyList(); note = null
@@ -382,9 +382,9 @@ private fun ClipboardSection(session: RoomSession, target: DeviceRow?, team: Lis
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Put text straight into the clipboard of ${target.name}, then paste it there with Ctrl+V.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(text, { text = it }, label = { Text("Text") }, minLines = 4, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(text, { text = it }, label = { Text("Text") }, minLines = 4, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Button(
-            enabled = !busy && text.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            enabled = !busy && text.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
             onClick = {
                 scope.launch {
                     busy = true
@@ -418,7 +418,7 @@ private fun ClipboardSection(session: RoomSession, target: DeviceRow?, team: Lis
         }
         if (history?.isEmpty() == true) Text("The PC has not copied anything yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         history?.forEach { (ts, s) ->
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { toPhone(s) }) {
+            Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { toPhone(s) }) {
                 Column(Modifier.padding(12.dp)) {
                     Text(s, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ts)) + " · tap to copy to this phone", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -454,7 +454,7 @@ private fun AppsSection(session: RoomSession, target: DeviceRow?) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             apps.forEach { a ->
                 Surface(
-                    shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth().clickable {
                         scope.launch {
                             note = try { Api.control(session, target.id, "focusApp", mapOf("pid" to a.pid)); "${a.label} is now in front" }

@@ -51,7 +51,7 @@ fun RemoteAlertSheet(session: RoomSession, target: DeviceRow, onClose: () -> Uni
             OutlinedTextField(text, { if (it.length <= 500) text = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, label = { Text(if (mode == AlertMode.OK) "Message" else "Question") })
             result?.let { Text(it, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium) }
             Button(
-                enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
+                enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp),
                 onClick = {
                     busy = true; result = if (mode == AlertMode.OK) null else "Waiting for the answer on ${target.name}…"; bad = false
                     scope.launch {
@@ -162,7 +162,7 @@ fun RemoteExplorerSheet(session: RoomSession, target: DeviceRow, onClose: () -> 
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
             }
             OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), singleLine = true, shape = RoundedCornerShape(28.dp),
+                query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), singleLine = true, shape = RoundedCornerShape(8.dp),
                 placeholder = { Text("Search this folder and its subfolders") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },

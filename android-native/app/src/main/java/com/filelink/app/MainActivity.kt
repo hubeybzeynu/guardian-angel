@@ -21,51 +21,56 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
-private val Blue = Color(0xFF6AA7FF)
-
 @Composable
 fun FileLinkTheme(mode: String = "system", content: @Composable () -> Unit) {
     val dark = when (mode) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-    // The website's colours (src/styles.css): black or near-white ground, graphite or white cards, FileLink blue.
+    // Evening and day, the same values as the website (src/styles.css).
     val scheme = if (dark) {
         darkColorScheme(
-            primary = Color(0xFF2383FF), onPrimary = Color.White,
-            primaryContainer = Color(0xFF12305C), onPrimaryContainer = Color(0xFFD6E6FF),
-            secondary = Color(0xFF7DB4FF), onSecondary = Color(0xFF06182F),
-            secondaryContainer = Color(0xFF12305C), onSecondaryContainer = Color(0xFFD6E6FF),
-            tertiary = Color(0xFF4AD86B), onTertiary = Color(0xFF04210C),
-            background = Color(0xFF000000), onBackground = Color(0xFFF1F2F4),
-            surface = Color(0xFF000000), onSurface = Color(0xFFF1F2F4),
-            surfaceVariant = Color(0xFF29292B), onSurfaceVariant = Color(0xFFADADB1),
-            surfaceContainerLowest = Color(0xFF0B0B0C), surfaceContainerLow = Color(0xFF121214),
-            surfaceContainer = Color(0xFF18181A), surfaceContainerHigh = Color(0xFF202022), surfaceContainerHighest = Color(0xFF29292B),
-            outline = Color(0xFF6B6B70), outlineVariant = Color(0xFF38383A),
-            error = Color(0xFFFF6B6B),
+            primary = Lamp, onPrimary = PineInk,
+            primaryContainer = Color(0xFF20504A), onPrimaryContainer = Mist,
+            secondary = Color(0xFFA9C6BE), onSecondary = Pine,
+            secondaryContainer = Color(0xFF20504A), onSecondaryContainer = Mist,
+            tertiary = Color(0xFF7FE3B4), onTertiary = Pine,
+            tertiaryContainer = Color(0xFF20504A), onTertiaryContainer = Mist,
+            background = Pine, onBackground = Mist, surface = Pine, onSurface = Mist,
+            surfaceVariant = Color(0xFF20504A), onSurfaceVariant = Color(0xFFA9C6BE),
+            surfaceContainerLowest = Color(0xFF0A201D), surfaceContainerLow = Color(0xFF14342F),
+            surfaceContainer = Color(0xFF163A35), surfaceContainerHigh = Color(0xFF1A423C), surfaceContainerHighest = Color(0xFF20504A),
+            outline = Color(0xFF5C8F85), outlineVariant = Color(0xFF2A5B53),
+            error = Color(0xFFFFA391), onError = Color(0xFF2B0B05), errorContainer = Color(0xFF5A2418), onErrorContainer = Color(0xFFFFDAD2),
         )
     } else {
         lightColorScheme(
-            primary = Color(0xFF1B74E8), onPrimary = Color.White,
-            primaryContainer = Color(0xFFDCEAFF), onPrimaryContainer = Color(0xFF0A3470),
-            secondary = Color(0xFF1B74E8), onSecondary = Color.White,
-            secondaryContainer = Color(0xFFDCEAFF), onSecondaryContainer = Color(0xFF0A3470),
-            tertiary = Color(0xFF1E9E45), onTertiary = Color.White,
-            background = Color(0xFFF9FAFB), onBackground = Color(0xFF0D1117),
-            surface = Color(0xFFF9FAFB), onSurface = Color(0xFF0D1117),
-            surfaceVariant = Color(0xFFF0F1F4), onSurfaceVariant = Color(0xFF4F545C),
-            surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
-            surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF5F6F8), surfaceContainerHighest = Color(0xFFF0F1F4),
-            outline = Color(0xFF9AA0A8), outlineVariant = Color(0xFFDEDFE2),
-            error = Color(0xFFC62828),
+            primary = Color(0xFF0D5A4E), onPrimary = Color.White,
+            primaryContainer = Color(0xFFD0E3DC), onPrimaryContainer = PineInk,
+            secondary = Color(0xFF466059), onSecondary = Color.White,
+            secondaryContainer = Color(0xFFD0E3DC), onSecondaryContainer = PineInk,
+            tertiary = Color(0xFF0B7348), onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFD0E3DC), onTertiaryContainer = PineInk,
+            background = Color(0xFFDFE8E4), onBackground = PineInk, surface = Color(0xFFDFE8E4), onSurface = PineInk,
+            surfaceVariant = Color(0xFFDBE6E1), onSurfaceVariant = Color(0xFF466059),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF8FBF9),
+            surfaceContainer = Color(0xFFF8FBF9), surfaceContainerHigh = Color(0xFFF1F6F4), surfaceContainerHighest = Color(0xFFE8F0EC),
+            outline = Color(0xFF7D978F), outlineVariant = Color(0xFFC2D2CB),
+            error = Color(0xFFB02F14), onError = Color.White, errorContainer = Color(0xFFFFDDD5), onErrorContainer = Color(0xFF4A1206),
         )
     }
     val shapes = androidx.compose.material3.Shapes(
-        extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-        small = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-        medium = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
-        large = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-        extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
+        extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+        small = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
+        medium = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+        large = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+        extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
     )
-    MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+    val t = Typography()
+    fun androidx.compose.ui.text.TextStyle.ours() = copy(fontFamily = Lettering, letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified)
+    val type = Typography(
+        t.displayLarge.ours(), t.displayMedium.ours(), t.displaySmall.ours(), t.headlineLarge.ours(), t.headlineMedium.ours(), t.headlineSmall.ours(),
+        t.titleLarge.ours(), t.titleMedium.ours(), t.titleSmall.ours(), t.bodyLarge.ours(), t.bodyMedium.ours(), t.bodySmall.ours(),
+        t.labelLarge.ours(), t.labelMedium.ours(), t.labelSmall.ours(),
+    )
+    MaterialTheme(colorScheme = scheme, shapes = shapes, typography = type, content = content)
 }
 
 class MainActivity : ComponentActivity() {
@@ -158,7 +163,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
         dismissButton = { TextButton(onClick = { askLogout = false }) { Text("Cancel") } },
     )
     if (loggingOut) androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
-        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.padding(24.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text("Logging out…")
             }

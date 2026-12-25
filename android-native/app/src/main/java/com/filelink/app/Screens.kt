@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -50,7 +51,7 @@ fun OfflineBanner(show: Boolean) {
     if (!show) return
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -92,25 +93,20 @@ fun LoginScreen(onDone: (User) -> Unit) {
     }
 
     legal?.let { LegalOverlay(it) { legal = null }; return }
-    StageBackground { Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ConnectStory(joined, Modifier.fillMaxWidth().padding(horizontal = 12.dp).scale(1f + 0.6f * leave.value).alpha(1f - leave.value * leave.value))
-        Spacer(Modifier.height(18.dp))
-        Column(Modifier.fillMaxWidth().scale(1f - 0.35f * leave.value).alpha((1f - 1.6f * leave.value).coerceAtLeast(0f)), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("FileLink", fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        Text(
-            if (creating) "Create your account" else "Log in to continue",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(28.dp))
+    StageBackground { Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())) {
+        EveningRoom {
+            ConnectStory(joined, Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 16.dp).scale(1f + 1.6f * leave.value))
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp).switchOn { 1f - leave.value }) {
+        Row(verticalAlignment = Alignment.CenterVertically) { FileLinkLogo(36.dp); Spacer(Modifier.width(12.dp)); Text("FileLink", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp) }
+        Spacer(Modifier.height(22.dp))
+        Text(if (creating) "Create an account" else "Log in", fontSize = 40.sp, lineHeight = 42.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp)
+        Text(if (creating) "One account for all your PCs." else "Your PCs are one step away.", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(20.dp))
         OutlinedTextField(
             value = username, onValueChange = { username = it.trim() }, singleLine = true,
             label = { Text("Username") }, modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(8.dp),
         )
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
@@ -118,7 +114,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
             label = { Text("Password") }, modifier = Modifier.fillMaxWidth(),
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(8.dp),
         )
         error?.let {
             Spacer(Modifier.height(10.dp))
@@ -153,7 +149,7 @@ fun LoginScreen(onDone: (User) -> Unit) {
         }
         if (!creating) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            OutlinedButton(enabled = !busy && !joined, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp), onClick = {
+            OutlinedButton(enabled = !busy && !joined, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp), onClick = {
                 busy = true; error = null
                 scope.launch {
                     try { finish(Demo.start(ctx)) } catch (e: Exception) { error = "The demo could not start. Update Android System WebView and try again." }
@@ -259,7 +255,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Your rooms", fontWeight = FontWeight.SemiBold) },
+                title = { Text("Your rooms", fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, letterSpacing = (-0.9).sp) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 actions = {
                     IconButton(onClick = { refresh() }) { Icon(Icons.Filled.Refresh, "Refresh") }
@@ -298,19 +294,16 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
                     items(rooms) { r ->
                         Card(
                             onClick = { enter(r.code) },
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                         ) {
                             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(Icons.Filled.MeetingRoom, null, tint = MaterialTheme.colorScheme.primary) }
+                                DeviceFace("${r.online}", r.online > 0, 48.dp)
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(r.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${r.online} of ${r.devices} devices online",
+                                        "${r.online} of ${r.devices} devices are on",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -337,7 +330,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
             title = { Text("Create a room") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(newName, { newName = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(14.dp))
+                    OutlinedTextField(newName, { newName = it.take(80) }, singleLine = true, label = { Text("Room name") }, shape = RoundedCornerShape(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(newPrivate, { newPrivate = true }, label = { Text("Private") }, leadingIcon = { Icon(Icons.Filled.Lock, null, Modifier.size(18.dp)) })
                         FilterChip(!newPrivate, { newPrivate = false }, label = { Text("Public") }, leadingIcon = { Icon(Icons.Filled.Public, null, Modifier.size(18.dp)) })
@@ -381,7 +374,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
             text = {
                 OutlinedTextField(
                     value = code, onValueChange = { code = it.uppercase().trim() }, singleLine = true,
-                    label = { Text("Room code") }, shape = RoundedCornerShape(14.dp),
+                    label = { Text("Room code") }, shape = RoundedCornerShape(8.dp),
                 )
             },
             confirmButton = {
@@ -395,10 +388,35 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
 // ───────────────────────── Inside a room ─────────────────────────
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Files("Files", Icons.Filled.Folder),
-    Tasks("Tasks", Icons.Filled.Checklist),
-    Ai("AI", Icons.Filled.AutoAwesome),
-    Control("Control", Icons.Filled.Tune),
+    Wall("PCs", Icons.Outlined.GridView),
+    Files("Files", Icons.Outlined.FolderOpen),
+    Control("Control", Icons.Outlined.PowerSettingsNew),
+    Ai("Ask AI", Icons.Outlined.AutoAwesome),
+    Tasks("Tasks", Icons.Outlined.Checklist),
+}
+
+/** The tools, along the bottom. The bright line slides to the open one. */
+@Composable
+private fun ToolDock(tab: Tab, onPick: (Tab) -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val at by androidx.compose.animation.core.animateFloatAsState(tab.ordinal.toFloat(), androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)), label = "dock")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().height(3.dp).background(if (MaterialTheme.colorScheme.background == Pine) PineFrame else PineInk).drawBehind {
+                val w = size.width / Tab.values().size
+                drawRect(Lamp, androidx.compose.ui.geometry.Offset(at * w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+            })
+            Row(Modifier.fillMaxWidth().height(62.dp)) {
+                Tab.values().forEach { t ->
+                    val c = if (t == tab) ink else MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable { onPick(t) }, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(t.icon, null, Modifier.size(25.dp), tint = c); Spacer(Modifier.height(3.dp))
+                        Text(t.label, color = c, fontSize = 13.sp, fontWeight = if (t == tab) FontWeight.Bold else FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -408,7 +426,9 @@ fun RoomScreen(
     onTheme: () -> Unit = {}, onUser: (User) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(Tab.Files) }
+    var tab by remember { mutableStateOf(Tab.Wall) }
+    var inPc by remember { mutableStateOf(true) } // files: the chosen PC, or the room itself
+    val pictures = rememberPcPictures(session)
     var devices by remember { mutableStateOf(cachedJson(store, "devices:${session.code}")?.let { Api.devicesFrom(it) } ?: emptyList()) }
     var targetId by remember { mutableStateOf(store.getString("target:${session.code}")) }
     var offline by remember { mutableStateOf(false) }
@@ -442,8 +462,8 @@ fun RoomScreen(
     val target = others.firstOrNull { it.id == targetId } ?: others.firstOrNull { it.online }
     fun pick(d: DeviceRow) { targetId = d.id; store.putString("target:${session.code}", d.id); chooser = false }
 
-    // Anywhere but the file list, Back goes to the file list. In the file list Back closes the app.
-    BackHandler(enabled = tab != Tab.Files) { tab = Tab.Files }
+    // Back returns to the wall. On the wall Back closes the app.
+    BackHandler(enabled = tab != Tab.Wall) { tab = Tab.Wall }
     BackHandler(enabled = overlay == "devices") { overlay = null }
 
     LaunchedEffect(drawer.currentValue) {
@@ -464,10 +484,10 @@ fun RoomScreen(
                     @Composable
                     fun Item(icon: ImageVector, label: String, action: () -> Unit) {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(8.dp))
                                 .clickable { scope.launch { drawer.close() }; action() }.padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                        ) { Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.width(18.dp)); Text(label, fontSize = 19.sp) }
+                        ) { Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.width(18.dp)); Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
                     }
                     Item(Icons.Outlined.Devices, "Devices") { overlay = "devices"; loadDevices() }
                     Item(Icons.Outlined.SwapVert, "Send / Receive") { overlay = "transfers" }
@@ -483,7 +503,7 @@ fun RoomScreen(
                         items(shown) { c ->
                             Text(
                                 c.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 18.sp,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp))
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(8.dp))
                                     .clickable { openChat = c.optString("id"); tab = Tab.Ai; scope.launch { drawer.close() } }
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                             )
@@ -530,64 +550,44 @@ fun RoomScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                            Text(tab.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
-                    navigationIcon = {
-                        Surface(onClick = { scope.launch { drawer.open() } }, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.padding(start = 12.dp).size(44.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Menu, "Menu") }
+                        Row(Modifier.clickable { tab = Tab.Wall }, verticalAlignment = Alignment.CenterVertically) {
+                            FileLinkLogo(34.dp); Spacer(Modifier.width(12.dp))
+                            Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, letterSpacing = (-0.6).sp)
                         }
                     },
                     actions = {
                         val liveN = Transfers.jobs.count { it.live }
-                        Surface(onClick = { Transfers.dialog = true }, shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(44.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                BadgedBox(badge = { if (liveN > 0) Badge { Text("$liveN") } }) { Icon(Icons.Filled.Download, "Transfers") }
-                            }
+                        IconButton(onClick = { Transfers.dialog = true }, modifier = Modifier.size(48.dp)) {
+                            BadgedBox(badge = { if (liveN > 0) Badge { Text("$liveN") } }) { Icon(Icons.Outlined.Download, "Transfers", Modifier.size(26.dp)) }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Surface(onClick = { chooser = true }, shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.widthIn(max = 190.dp).height(44.dp)) {
-                            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                                Text(target?.name ?: "Select", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
+                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Menu, "Menu", Modifier.size(26.dp)) }
+                        Spacer(Modifier.width(4.dp))
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 )
             },
             bottomBar = {
                 Column {
                     TransfersBar()
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                        Tab.values().forEach { t ->
-                            NavigationBarItem(
-                                selected = tab == t, onClick = { tab = t },
-                                icon = { Icon(t.icon, t.label) }, label = { Text(t.label) },
-                            )
-                        }
-                    }
+                    ToolDock(tab) { tab = it }
                 }
             },
         ) { pad ->
-            // A new section rises into place instead of jumping in.
-            val rise = remember(tab) { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(tab) { rise.animateTo(1f, androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-            Box(Modifier.padding(pad).fillMaxSize().graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 28.dp.toPx() }) {
+            // Every tool switches on like a screen.
+            val shown = remember(tab) { androidx.compose.animation.core.Animatable(if (tab == Tab.Wall) 1f else 0f) }
+            LaunchedEffect(tab) { shown.animateTo(1f, androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f))) }
+            Column(Modifier.padding(pad).fillMaxSize()) {
+            if (tab != Tab.Wall) PcRail(others, target?.id, if (tab == Tab.Files) !inPc || target == null else null, pictures, { inPc = false }) { pick(it); inPc = true }
+            Box(Modifier.weight(1f).fillMaxWidth().switchOn { shown.value }) {
                 when (tab) {
-                    Tab.Files -> FilesTab(session, user, store, target)
+                    Tab.Wall -> WallTab(session, others, loading, offline, target?.id, pictures,
+                        onOpen = { pick(it); inPc = true; tab = Tab.Files }, onFiles = { inPc = false; tab = Tab.Files }, onAsk = { tab = Tab.Ai }, onRefresh = { loadDevices() })
+                    Tab.Files -> key(inPc, target?.id) { FilesTab(session, user, store, target, inPc && target != null) }
                     Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
                     Tab.Ai -> AiTab(session, user, target, openChat = openChat, newChatKey = newChatKey, onOpenedChat = { openChat = null }) { chooser = true }
                     Tab.Control -> LoadGate(user, onUser, "control") { ControlCenter(session, user, store, target, onChoose = { chooser = true }, devices = others, onTarget = { d -> targetId = d.id; store.putString("target:${session.code}", d.id) }) }
                 }
+            }
             }
         }
     }
@@ -633,10 +633,10 @@ fun RoomScreen(
                             ListItem(
                                 headlineContent = { Text(d.name, fontWeight = FontWeight.Medium) },
                                 supportingContent = { Text(if (d.online) "Online" else "Offline") },
-                                leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (d.online) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                leadingContent = { DeviceFace(d.name, d.online) },
                                 trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { pick(d) },
                             )
                         }
                         is PcEntry.Group -> {
@@ -644,10 +644,10 @@ fun RoomScreen(
                             ListItem(
                                 headlineContent = { Text(e.title, fontWeight = FontWeight.Medium) },
                                 supportingContent = { Text("${e.members.size} users · ${e.members.count { it.first.online }} connected") },
-                                leadingContent = { Icon(Icons.Filled.Computer, null, tint = if (e.members.any { it.first.online }) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                leadingContent = { DeviceFace(e.title, e.members.any { it.first.online }) },
                                 trailingContent = { Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, "Users") },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable { open = !open },
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open },
                             )
                             if (open) e.members.forEach { (d, user) ->
                                 ListItem(
@@ -655,7 +655,7 @@ fun RoomScreen(
                                     supportingContent = { Text(if (d.online) "Online" else "Offline") },
                                     trailingContent = { if (d.id == target?.id) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                    modifier = Modifier.padding(start = 28.dp).clip(RoundedCornerShape(16.dp)).clickable { pick(d) },
+                                    modifier = Modifier.padding(start = 28.dp).clip(RoundedCornerShape(8.dp)).clickable { pick(d) },
                                 )
                             }
                         }
@@ -670,10 +670,9 @@ private val HAS_PICTURE = Regex("\\.(png|jpe?g|jfif|gif|webp|bmp|heic|avif|tiff?
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?) {
+fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?, pcMode: Boolean) {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
-    var pcMode by remember { mutableStateOf(false) }
     var path by remember { mutableStateOf("/") }
     var folders by remember { mutableStateOf<List<FolderRow>>(emptyList()) }
     var files by remember { mutableStateOf<List<FileRow>>(emptyList()) }
@@ -850,13 +849,9 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
 
     Column(Modifier.fillMaxSize()) {
         OfflineBanner(offline)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(!pcMode, { pcMode = false; path = "/"; selected.clear(); selecting = false }, label = { Text("Room storage") }, leadingIcon = { Icon(Icons.Filled.Cloud, null, Modifier.size(18.dp)) })
-            FilterChip(pcMode, { pcMode = true; path = "/"; selected.clear(); selecting = false }, label = { Text(target?.name ?: "PC files", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
-        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (path == "/") (if (pcMode) "Shared folder" else "All files") else path,
+                if (path == "/") (if (pcMode) target?.name ?: "PC files" else "Kept in the room") else path,
                 style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -869,7 +864,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
             }
         }
         if (searching) OutlinedTextField(
-            query, { query = it }, singleLine = true, shape = RoundedCornerShape(28.dp),
+            query, { query = it }, singleLine = true, shape = RoundedCornerShape(8.dp),
             placeholder = { Text(if (pcMode) "Search this folder and its subfolders" else "Search this folder") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") } },
@@ -893,7 +888,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                             leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
                             trailingContent = { Icon(Icons.Filled.ChevronRight, null) },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
                                 onClick = { selected.clear(); path = f.path },
                                 onLongClick = { props = PropItem(f.name, f.path, true, 0L, f.path) },
                             ),
@@ -916,7 +911,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                 }) { Icon(Icons.Filled.Download, "Download") }
                             },
                             colors = ListItemDefaults.colors(containerColor = if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
-                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).combinedClickable(
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(
                                 onClick = {
                                     if (selecting) { if (picked) selected.remove(f.id) else selected.add(f.id) }
                                     else if (pcMode) props = PropItem(f.name, f.id, false, f.size, f.id)
@@ -934,7 +929,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?)
                                 supportingContent = { Text(pth.substringBeforeLast('/', "/").ifEmpty { "/" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingContent = { Icon(if (isDir) Icons.Filled.Folder else Icons.Filled.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary) },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable {
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                     if (isDir) { query = ""; searching = false; path = pth } else props = PropItem(pth.substringAfterLast('/'), pth, false, 0L, pth)
                                 },
                             )
@@ -1089,12 +1084,12 @@ fun DevicesTab(
                 val mine = d.id == session.deviceId
                 Card(
                     onClick = { if (selecting) { if (!mine) { if (d.id in picked) picked.remove(d.id) else picked.add(d.id) } } else if (d.kind != "web") details = d },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (selecting) Checkbox(d.id in picked, { if (it) picked.add(d.id) else picked.remove(d.id) }, enabled = !mine)
-                        Icon(if (d.kind == "web") Icons.Filled.PhoneAndroid else Icons.Filled.Computer, null, tint = MaterialTheme.colorScheme.primary)
+                        if (d.kind == "web") Icon(Icons.Outlined.PhoneAndroid, null, Modifier.size(44.dp).padding(8.dp)) else DeviceFace(d.name, d.online)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(d.name + if (mine) "  (this phone)" else "", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1104,8 +1099,6 @@ fun DevicesTab(
                             )
                             if (d.id == selectedId) Text("Selected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         }
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (d.online) Color(0xFF34C759) else Color(0xFF8E8E93)))
-                        Spacer(Modifier.width(6.dp))
                         Text(if (d.online) "Online" else "Offline", style = MaterialTheme.typography.labelMedium)
                         Box {
                             IconButton(onClick = { menu = d }) { Icon(Icons.Filled.MoreVert, "Device options") }
@@ -1125,7 +1118,7 @@ fun DevicesTab(
         AlertDialog(
             onDismissRequest = { rename = null },
             title = { Text("Rename device") },
-            text = { OutlinedTextField(newName, { newName = it.take(23) }, singleLine = true, label = { Text("Name") }, shape = RoundedCornerShape(14.dp)) },
+            text = { OutlinedTextField(newName, { newName = it.take(23) }, singleLine = true, label = { Text("Name") }, shape = RoundedCornerShape(8.dp)) },
             confirmButton = {
                 TextButton(enabled = newName.isNotBlank(), onClick = {
                     rename = null
@@ -1181,7 +1174,7 @@ fun DevicesTab(
 @Composable
 fun MoreTab(session: RoomSession, user: User, store: Store, onExit: () -> Unit, onLogout: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(18.dp)) {
                 Text(user.nickname ?: user.username, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(user.tierLabel.ifBlank { "FileLink account" } + " plan", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1190,10 +1183,10 @@ fun MoreTab(session: RoomSession, user: User, store: Store, onExit: () -> Unit, 
                 Text("This phone appears as \"${session.deviceName}\"", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+        OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("Back to rooms")
         }
-        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
         }
         Text(
@@ -1276,7 +1269,7 @@ private fun PropertiesSheet(
                     headlineContent = { Text(label, color = if (danger) MaterialTheme.colorScheme.error else Color.Unspecified) },
                     leadingContent = { Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = !busy) { onClick() },
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy) { onClick() },
                 )
             }
             if (busy) LoadingRow()
@@ -1346,7 +1339,7 @@ fun BusyDialog(text: String) {
         onDismissRequest = {},
         properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
     ) {
-        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                 ClaudeSpinner(Modifier.size(28.dp), strokeWidth = 3.dp)
                 Spacer(Modifier.width(16.dp))

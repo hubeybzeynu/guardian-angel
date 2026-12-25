@@ -28,64 +28,43 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** The FileLink logo, drawn exactly like the website's: dark tile, blue-to-violet ring, blue arrow. */
+/** The FileLink logo: a phone held in front of a PC that is on. The same shapes as the website's. */
 @Composable
 fun FileLinkLogo(size: Dp, modifier: Modifier = Modifier) {
-    val light = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
     Canvas(modifier.size(size)) {
         val k = this.size.width / 512f
-        val ring = Brush.linearGradient(
-            listOf(Color(0xFF4F9AEB), Color(0xFF7B87EE)),
-            start = Offset(0f, 0f), end = Offset(this.size.width, this.size.height),
-        )
-        drawRoundRect(if (light) Color(0xFFFFFFFF) else Color(0xFF18171C), Offset(3f * k, 3f * k), Size(506f * k, 506f * k), CornerRadius(124f * k))
-        drawRoundRect(ring, Offset(3f * k, 3f * k), Size(506f * k, 506f * k), CornerRadius(124f * k), style = Stroke(5f * k))
-        val arrow = Path().apply {
-            moveTo(170.4f * k, 167.7f * k)
-            lineTo(359f * k, 256.2f * k)
-            lineTo(170.4f * k, 344.7f * k)
-            lineTo(196f * k, 256.2f * k)
-            close()
-        }
-        val blue = Color(0xFF2982F3)
-        val st = Stroke(18f * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawPath(arrow, blue, style = st)
-        drawLine(blue, Offset(196f * k, 256.2f * k), Offset(359f * k, 256.2f * k), strokeWidth = 18f * k, cap = StrokeCap.Round)
+        fun box(x: Float, y: Float, w: Float, h: Float, r: Float, c: Color) = drawRoundRect(c, Offset(x * k, y * k), Size(w * k, h * k), CornerRadius(r * k))
+        box(0f, 0f, 512f, 512f, 96f, Pine)
+        box(118f, 96f, 318f, 224f, 22f, Lamp)
+        box(250f, 318f, 54f, 50f, 0f, Lamp); box(178f, 366f, 198f, 36f, 0f, Lamp)
+        box(58f, 186f, 152f, 246f, 34f, Pine); box(78f, 206f, 112f, 206f, 18f, Mist)
     }
 }
 
-/** Opening screen: the phone and the PC join, then the app opens. */
+/** Opening screen: the logo switches on, then the screen closes to a line and the app is there. */
 @Composable
 fun SplashScreen(onDone: () -> Unit) {
-    val enter = remember { Animatable(0f) }
-    val leave = remember { Animatable(0f) }
+    val on = remember { Animatable(0f) }
+    val off = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        enter.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 160f))
+        on.animateTo(1f, tween(560, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f)))
+        delay(650); off.animateTo(1f, tween(380, easing = CubicBezierEasing(0.6f, 0f, 0.3f, 1f))); onDone()
     }
-    LaunchedEffect(Unit) { delay(1700); leave.animateTo(1f, tween(320, easing = FastOutLinearInEasing)); onDone() }
-    StageBackground {
-        Column(
-            Modifier.align(Alignment.Center).padding(horizontal = 32.dp).scale((0.86f + 0.14f * enter.value) * (1f + 0.5f * leave.value))
-                .alpha((enter.value * (1f - leave.value)).coerceIn(0f, 1f)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            LinkScene("linked", Modifier.fillMaxWidth())
-            Spacer(Modifier.height(28.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FileLinkLogo(48.dp)
-                Spacer(Modifier.width(14.dp))
-                Text("FileLink", color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.Bold, fontSize = 32.sp)
-            }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).switchOn { 1f - off.value * 0.999f }.background(Pine), contentAlignment = Alignment.Center) {
+        Row(Modifier.switchOn { on.value }.background(Pine).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FileLinkLogo(64.dp)
+            Spacer(Modifier.width(16.dp))
+            Text("FileLink", color = Mist, fontWeight = FontWeight.ExtraBold, fontSize = 46.sp, letterSpacing = (-1.6).sp)
         }
     }
 }
 
-/** The loading spinner: one blue arc turning on its own, the same blue as the website. */
+/** The loading spinner: one blue arc turning on its own, in the main colour. */
 @Composable
 fun ClaudeSpinner(
     modifier: Modifier = Modifier,
     strokeWidth: androidx.compose.ui.unit.Dp = 3.dp,
-    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color(0xFF2982F3),
+    color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
 ) {
     val t = rememberInfiniteTransition(label = "spin")
     val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "angle")
@@ -109,7 +88,7 @@ fun LoadingRow() {
 }
 
 /**
- * Opens a section the way the website does: a blue spinner while the account is read from the database again
+ * Opens a section the way the website does: a spinner while the account is read from the database again
  * (so the plan and name are current), then the section. Shows the section anyway if the phone is offline.
  */
 @Composable
@@ -134,6 +113,7 @@ fun LoadGate(user: User, onUser: (User) -> Unit, key: Any?, content: @Composable
 @Composable
 fun ClaudeDots(modifier: Modifier = Modifier, dot: androidx.compose.ui.unit.Dp = 4.dp) {
     val t = rememberInfiniteTransition(label = "dots")
+    val dotColor = MaterialTheme.colorScheme.primary
     val ph by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "ph")
     Canvas(modifier.then(Modifier.size(width = dot * 5.2f, height = dot * 2.6f))) {
         val r = dot.toPx() / 2f
@@ -141,7 +121,7 @@ fun ClaudeDots(modifier: Modifier = Modifier, dot: androidx.compose.ui.unit.Dp =
             val x = (ph + (2 - i) * 0.18f) % 1f
             val wave = kotlin.math.sin(x * Math.PI.toFloat()).coerceIn(0f, 1f)
             drawCircle(
-                color = androidx.compose.ui.graphics.Color(0xFF2982F3).copy(alpha = 0.35f + 0.65f * wave),
+                color = dotColor.copy(alpha = 0.35f + 0.65f * wave),
                 radius = r * (0.8f + 0.5f * wave),
                 center = androidx.compose.ui.geometry.Offset(r * 1.3f + i * r * 3.2f, size.height / 2f - wave * r * 0.9f),
             )

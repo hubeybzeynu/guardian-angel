@@ -110,17 +110,17 @@ fun FileLinkPicker(onDismiss: () -> Unit, onPicked: (List<Uri>) -> Unit) {
             if (tab == 2) {
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Documents, music, archives, downloads and anything else on this phone.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { browse.launch("*/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+                    Button(onClick = { browse.launch("*/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
                         Icon(Icons.Filled.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("Browse phone files")
                     }
-                    OutlinedButton(onClick = { browse.launch("application/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Documents and archives") }
-                    OutlinedButton(onClick = { browse.launch("audio/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Audio") }
+                    OutlinedButton(onClick = { browse.launch("application/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) { Text("Documents and archives") }
+                    OutlinedButton(onClick = { browse.launch("audio/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) { Text("Audio") }
                 }
             } else if (!allowed) {
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Allow FileLink to see your photos and videos to pick them here, or browse the phone instead.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { asked.launch(mediaPermissions()) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Allow access") }
-                    OutlinedButton(onClick = { browse.launch(if (tab == 1) "video/*" else "image/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) { Text("Browse phone") }
+                    Button(onClick = { asked.launch(mediaPermissions()) }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) { Text("Allow access") }
+                    OutlinedButton(onClick = { browse.launch(if (tab == 1) "video/*" else "image/*") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) { Text("Browse phone") }
                 }
             } else {
                 if (items.isEmpty()) Text("Nothing found.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)

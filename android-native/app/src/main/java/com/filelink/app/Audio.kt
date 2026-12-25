@@ -226,7 +226,7 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
             }
         }
 
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Call, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Call ${target.name}", fontWeight = FontWeight.SemiBold) }
                 Text("Talk and listen at the same time. Your voice plays on the PC and its microphone plays here, in short pieces.", style = MaterialTheme.typography.bodySmall)
@@ -240,14 +240,14 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
                 }
                 RecRow(recCall) { recCall = it }
                 Button(
-                    enabled = mode == null || mode == "call", modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+                    enabled = mode == null || mode == "call", modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
                     colors = if (mode == "call") ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors(),
                     onClick = { if (mode == "call") end() else begin("call") },
                 ) { Icon(if (mode == "call") Icons.Filled.CallEnd else Icons.Filled.Call, null); Spacer(Modifier.width(8.dp)); Text(if (mode == "call") "End call" else "Start call") }
             }
         }
 
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Volume on this phone: ${(myVolume * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
                 Slider(myVolume, { myVolume = it; volumeNow.set(it) })
@@ -264,16 +264,16 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
         Text("Listen", fontWeight = FontWeight.SemiBold)
         Text("Hear what the microphone of ${target.name} picks up, in short pieces.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         RecRow(recListen) { recListen = it }
-        Button(enabled = mode == null || mode == "listen", modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), onClick = { if (mode == "listen") end() else begin("listen") }) {
+        Button(enabled = mode == null || mode == "listen", modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp), onClick = { if (mode == "listen") end() else begin("listen") }) {
             Icon(if (mode == "listen") Icons.Filled.Stop else Icons.Filled.Hearing, null); Spacer(Modifier.width(8.dp)); Text(if (mode == "listen") "Stop listening (${mmss(secs)})" else "Listen to PC")
         }
         if (mode == "listen") LoadingRow()
         HorizontalDivider()
 
         Text("Speak on the PC", fontWeight = FontWeight.SemiBold)
-        OutlinedTextField(text, { text = it }, label = { Text("What should the PC say?") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+        OutlinedTextField(text, { text = it }, label = { Text("What should the PC say?") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp))
         Button(
-            enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp),
+            enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp),
             onClick = {
                 scope.launch {
                     busy = true
@@ -289,7 +289,7 @@ fun AudioSection(session: RoomSession, target: DeviceRow?) {
         if (busy) LoadingRow()
         Text("Or talk with your own voice", color = MaterialTheme.colorScheme.onSurfaceVariant)
         RecRow(recSpeak) { recSpeak = it }
-        OutlinedButton(enabled = mode == null || mode == "talk", modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), onClick = { if (mode == "talk") end() else begin("talk") }) {
+        OutlinedButton(enabled = mode == null || mode == "talk", modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp), onClick = { if (mode == "talk") end() else begin("talk") }) {
             Icon(if (mode == "talk") Icons.Filled.Stop else Icons.Filled.Mic, null); Spacer(Modifier.width(8.dp)); Text(if (mode == "talk") "Stop talking (${mmss(secs)})" else "Talk to PC")
         }
         if (mode == "talk") LoadingRow()
@@ -326,7 +326,7 @@ private fun PlayFileCard(session: RoomSession, target: DeviceRow, onNote: (Strin
         }
     }
     fun op(o: String) = scope.launch { runCatching { Api.rpc(session, target.id, "media", mapOf("op" to o)) }.onFailure { onNote("⚠ " + (it.message ?: "No connection.")) } }
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Play a file on the PC", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
             status?.let { Text(it) }

@@ -89,7 +89,7 @@ internal fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> 
 @Composable
 internal fun Group(content: @Composable ColumnScope.() -> Unit) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
@@ -135,7 +135,7 @@ fun SettingsScreen(
                             supportingContent = { Text("@${user.username}") },
                             leadingContent = { FileLinkLogo(40.dp) },
                             trailingContent = {
-                                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                                     Text(user.tierLabel.ifBlank { "Free" }, Modifier.padding(horizontal = 12.dp, vertical = 5.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             },
@@ -173,7 +173,7 @@ fun SettingsScreen(
                         Row3(Icons.Filled.DeleteForever, "Delete my data", "How to remove your account and files") { page = "delete-data" }
                         Row3(Icons.Filled.Info, "About", "FileLink for Android") { page = "about" }
                     }
-                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp)) {
+                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
                         Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
                     }
                 }
@@ -186,7 +186,7 @@ fun SettingsScreen(
                     var cur by remember { mutableStateOf(store.theme()) }
                     listOf("system" to "Follow the phone", "dark" to "Dark", "light" to "Light").forEach { (k, label) ->
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (cur == k) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth().clickable { cur = k; store.setTheme(k); onTheme() },
                         ) {
@@ -251,7 +251,7 @@ private fun HelpPage(help: JSONObject?) {
             val f = faq.getJSONObject(i)
             var open by remember { mutableStateOf(false) }
             Surface(
-                shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().animateContentSize().clickable { open = !open },
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -267,7 +267,7 @@ private fun HelpPage(help: JSONObject?) {
             }
         }
         Button(
-            onClick = { open(ctx, "mailto:$email") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(25.dp),
+            onClick = { open(ctx, "mailto:$email") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp),
         ) { Icon(Icons.Filled.Email, null); Spacer(Modifier.width(8.dp)); Text("Still stuck? Email $email") }
     }
 }
@@ -321,7 +321,7 @@ private fun AboutPage() {
         )
         Spacer(Modifier.height(10.dp))
         UpdateChecker()
-        OutlinedButton(onClick = { open(ctx, Api.sites.first()) }, shape = RoundedCornerShape(24.dp)) { Text("Open the website") }
-        OutlinedButton(onClick = { open(ctx, "mailto:hubeybzeynu@gmail.com") }, shape = RoundedCornerShape(24.dp)) { Text("Contact support") }
+        OutlinedButton(onClick = { open(ctx, Api.sites.first()) }, shape = RoundedCornerShape(8.dp)) { Text("Open the website") }
+        OutlinedButton(onClick = { open(ctx, "mailto:hubeybzeynu@gmail.com") }, shape = RoundedCornerShape(8.dp)) { Text("Contact support") }
     }
 }
