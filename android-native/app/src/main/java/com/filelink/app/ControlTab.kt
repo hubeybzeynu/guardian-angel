@@ -108,6 +108,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     LaunchedEffect(target?.id) {
         val t = target ?: return@LaunchedEffect
         frame = null; live = false; lastPoint = null; note = null
+        if (t === NoPc) return@LaunchedEffect
         try {
             screen = Api.screenSize(session, t.id)
         } catch (e: Exception) {
@@ -160,7 +161,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     // Keyboard mode needs the list of apps.
     suspend fun loadApps() {
-        val t = target ?: return
+        val t = target?.takeIf { it !== NoPc } ?: return
         appsLoading = true
         try {
             apps = Api.typeTargets(session, t.id)

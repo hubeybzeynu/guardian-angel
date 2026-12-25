@@ -19,6 +19,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,7 +51,9 @@ private enum class Section(val title: String, val sub: String, val icon: ImageVe
 fun ControlCenter(session: RoomSession, user: User, store: Store, target: DeviceRow?, onChoose: () -> Unit, devices: List<DeviceRow> = emptyList(), onTarget: (DeviceRow) -> Unit = {}) {
     var section by remember { mutableStateOf<Section?>(null) }
     var extra by remember { mutableStateOf(setOf<String>()) }
-    val team = listOfNotNull(target) + devices.filter { it.id in extra && it.id != target?.id }
+    // Without a PC every section is still shown, with NoPc in its place, but nothing in it can be pressed.
+    val pc = target ?: NoPc
+    val team = listOf(pc) + devices.filter { target != null && it.id in extra && it.id != target.id }
     val rank = tierRank(user.tierLabel)
     // Flag an agent that is older than the newest FileLink agent, so it is easy to see it needs an update.
     var latestAgent by remember { mutableStateOf<String?>(null) }
@@ -97,24 +103,24 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     Icon(sec.icon, null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(10.dp))
                     Text(sec.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Choose device", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
+                    AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Select PC", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
                 }
-                Box(Modifier.weight(1f)) {
+                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Terminal, Section.Wake, Section.Audit), devices.any { it.online && it.kind != "web" }, onChoose, Modifier.weight(1f)) {
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
-                        Section.Screen -> ControlTab(session, store, target, PanelMode.Cursor)
-                        Section.Keyboard -> ControlTab(session, store, target, PanelMode.Keyboard)
-                        Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, target, rank, team) } }
-                        Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, target, team) } }
-                        Section.Clipboard -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, target, team) } }
-                        Section.Audio -> AudioSection(session, target)
-                        Section.Apps -> AppsSection(session, target)
+                        Section.Screen -> ControlTab(session, store, pc, PanelMode.Cursor)
+                        Section.Keyboard -> ControlTab(session, store, pc, PanelMode.Keyboard)
+                        Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, pc, rank, team) } }
+                        Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, pc, team) } }
+                        Section.Clipboard -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, pc, team) } }
+                        Section.Audio -> AudioSection(session, pc)
+                        Section.Apps -> AppsSection(session, pc)
                         Section.Terminal -> TerminalSection(session, target, user, devices, onTarget, store)
-                        Section.OpenLink -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { OpenLinkSection(session, target, team) } }
-                        Section.Display -> if (target == null) NeedDevice() else DisplaySection(session, target, rank)
-                        Section.Info -> if (target == null) NeedDevice() else PcInfoSection(session, target)
-                        Section.Agent -> if (target == null) NeedDevice() else Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { AgentSection(session, target, team) } }
+                        Section.OpenLink -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { OpenLinkSection(session, pc, team) } }
+                        Section.Display -> DisplaySection(session, pc, rank)
+                        Section.Info -> PcInfoSection(session, pc)
+                        Section.Agent -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { AgentSection(session, pc, team) } }
                         Section.Wake -> WakeSection(session, store, devices)
-                        Section.Macros -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MacrosSection(session, store, target, team) } }
+                        Section.Macros -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MacrosSection(session, store, pc, team) } }
                         Section.Audit -> AuditSection(session)
                     }
                 }
@@ -204,6 +210,46 @@ fun MultiTargets(devices: List<DeviceRow>, target: DeviceRow?, picked: Set<Strin
         confirmButton = { Button(onClick = { onChange(draft); open = false }) { Text("Select${if (draft.isNotEmpty()) " (${draft.size + 1})" else ""}") } },
         dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
     )
+}
+
+/** Stands in for a PC while none is chosen. Api.call refuses its empty id, so nothing can be sent to it. */
+internal val NoPc = DeviceRow(id = "", name = "the PC", platform = "windows", online = false, kind = "agent", version = "")
+
+/**
+ * A section that works on a PC. While [need] is true everything in it is shown and can be scrolled, but taps do nothing except light
+ * up the line on top that says a PC must be selected.
+ */
+@Composable
+private fun NeedPc(need: Boolean, anyOn: Boolean, onChoose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    var asked by remember { mutableIntStateOf(0) }
+    var lit by remember { mutableStateOf(false) }
+    LaunchedEffect(asked) { if (asked > 0) { lit = true; delay(450); lit = false } }
+    val ground by androidx.compose.animation.animateColorAsState(if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer, label = "asked")
+    val ink = if (lit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+    Column(modifier) {
+        if (need) Surface(shape = RoundedCornerShape(8.dp), color = ground, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (anyOn) "Select at least one PC to use this." else "No PC is on. Switch one on, then select it to use this.", Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onChoose, shape = RoundedCornerShape(8.dp)) { Text("Select PC") }
+            }
+        }
+        Box(
+            Modifier.weight(1f).alpha(if (need) 0.55f else 1f).pointerInput(need) {
+                if (!need) return@pointerInput
+                awaitPointerEventScope {
+                    var from = androidx.compose.ui.geometry.Offset.Zero
+                    while (true) {
+                        // Before the section sees it: a finger that is lifted without having scrolled would be a tap.
+                        for (c in awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes) {
+                            if (c.changedToDown()) from = c.position
+                            else if (c.changedToUp()) { if ((c.position - from).getDistance() < viewConfiguration.touchSlop) asked++; c.consume() }
+                        }
+                    }
+                }
+            },
+        ) { content() }
+    }
 }
 
 @Composable
@@ -436,6 +482,7 @@ private fun AppsSection(session: RoomSession, target: DeviceRow?) {
     var loading by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf<String?>(null) }
     fun load() {
+        if (target === NoPc) { loading = false; note = "The open apps of the PC are listed here."; return }
         scope.launch {
             loading = true
             try { apps = Api.typeTargets(session, target.id); note = null } catch (e: Exception) { note = if (e is ApiException) e.message else "No connection." }

@@ -593,6 +593,7 @@ fun PcInfoSection(session: RoomSession, target: DeviceRow) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(target.id, tick) {
         rows = null; err = null
+        if (target === NoPc) { rows = listOf("Computer", "Windows", "Processor", "Memory", "Graphics", "Disks", "Network", "On for").map { it to "—" }; return@LaunchedEffect }
         try { rows = pcRows(Api.rpc(session, target.id, "sysinfo")) } catch (e: Exception) { err = errText(e) }
     }
     Column(Modifier.fillMaxSize()) {

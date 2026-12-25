@@ -211,6 +211,7 @@ object Api {
         user: User? = null,
         readTimeoutMs: Int = 60_000,
     ): JSONObject = withContext(Dispatchers.IO) {
+        if (fields["target"] == "") throw ApiException("Select at least one PC first", 400) // the sections are shown without a PC too
         val body = JSONObject().put("action", action)
         if (session != null) {
             body.put("deviceId", session.deviceId).put("deviceToken", session.deviceToken)

@@ -55,6 +55,8 @@ fun Story3D(onDone: () -> Unit, onFail: () -> Unit) {
     val top = with(density) { WindowInsets.statusBars.getTop(density).toDp().value.toInt() }
     // An old system part may stop without a word.
     LaunchedEffect(Unit) { delay(if (emulator) 60_000 else 7_000); if (!ready) onFail() }
+    // The status bar may be measured after the page was asked for.
+    LaunchedEffect(top, ready) { if (ready) web?.evaluateJavascript("document.querySelector('.s3').style.setProperty('--top','${top}px')", null) }
     BackHandler(enabled = step > 0) { web?.evaluateJavascript("document.querySelector('.s3-back').click()", null) }
     Box(Modifier.fillMaxSize().background(ground).navigationBarsPadding(), contentAlignment = Alignment.Center) {
         AndroidView(
