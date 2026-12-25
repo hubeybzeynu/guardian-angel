@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val store = Store(applicationContext)
         Api.store = store
-        // The demo ends with the app: next time it starts at the sign-in screen again.
+        // The demo ends with the app: next time it starts from the beginning.
         if (!Demo.active && store.cacheGet("demo") != null) { store.clearBg(); store.setUser(null); store.cachePut("introSeen", "1") }
         Notifier.ensureChannel(this)
         Notifier.schedule(this)
@@ -145,7 +145,7 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
     var loggingOut by remember { mutableStateOf(false) }
     val u = user
     val s = session
-    UpdatePrompt()
+    if (!BuildConfig.DEMO) UpdatePrompt()
     if (askLogout) AlertDialog(
         onDismissRequest = { askLogout = false },
         title = { Text("Log out?") },
@@ -183,12 +183,13 @@ fun FileLinkApp(store: Store, onTheme: () -> Unit) {
         Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Text("Demo. The PCs are not real.", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                TextButton(onClick = { MainActivity.live = null; store.clearBg(); store.setUser(null); session = null; user = null; Demo.stop() }) { Text("Leave demo") }
+                TextButton(onClick = { MainActivity.live = null; store.clearBg(); store.setUser(null); session = null; user = null; Demo.stop() }) { Text("Start again") }
             }
         }
     }
     Box(if (Demo.active && u != null) Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars) else Modifier.weight(1f)) { when {
-        u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); if (Demo.active) store.cachePut("demo", "1"); user = nu })
+        u == null && BuildConfig.DEMO -> DemoStart { nu -> store.setUser(nu); store.cachePut("demo", "1"); user = nu }
+        u == null -> LoginScreen(onDone = { nu -> store.setUser(nu); user = nu })
         s == null -> RoomsScreen(
             user = u, store = store,
             onEnter = { session = it; MainActivity.live = it; store.saveBg(it) },

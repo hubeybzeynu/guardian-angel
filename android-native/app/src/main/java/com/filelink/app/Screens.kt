@@ -147,16 +147,6 @@ fun LoginScreen(onDone: (User) -> Unit) {
         TextButton(onClick = { creating = !creating; error = null }) {
             Text(if (creating) "I already have an account" else "No account yet? Create one")
         }
-        if (!creating) {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            OutlinedButton(enabled = !busy && !joined, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp), onClick = {
-                busy = true; error = null
-                scope.launch {
-                    try { finish(Demo.start(ctx)) } catch (e: Exception) { error = "The demo could not start. Update Android System WebView and try again." }
-                    busy = false
-                }
-            }) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("Try the demo") }
-        }
         if (!creating) TextButton(onClick = { forgot = true; rErr = null; rCode = ""; rPass = "" }) { Text("Forgot password?") }
         LegalRow { legal = it }
         }
@@ -492,7 +482,7 @@ fun RoomScreen(
                     Item(Icons.Outlined.Devices, "Devices") { overlay = "devices"; loadDevices() }
                     Item(Icons.Outlined.SwapVert, "Send / Receive") { overlay = "transfers" }
                     Item(Icons.Outlined.Download, "Downloads") { overlay = "downloads" }
-                    Item(Icons.Outlined.MeetingRoom, "Rooms") { onExit() }
+                    Item(Icons.Outlined.MeetingRoom, "Your rooms") { onExit() }
                     Item(Icons.Outlined.Link, "Connectors") { overlay = "settings:connectors" }
                     Item(Icons.Outlined.AutoAwesome, "AI providers") { overlay = "settings:aiproviders" }
                     Item(Icons.Outlined.WorkspacePremium, "Plans") { overlay = "settings:plans" }
@@ -1184,7 +1174,7 @@ fun MoreTab(session: RoomSession, user: User, store: Store, onExit: () -> Unit, 
             }
         }
         OutlinedButton(onClick = onExit, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
-            Icon(Icons.Filled.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("Back to rooms")
+            Icon(Icons.Filled.ArrowBack, null); Spacer(Modifier.width(8.dp)); Text("Your rooms")
         }
         OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
             Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
@@ -1346,5 +1336,29 @@ fun BusyDialog(text: String) {
                 Text(text, style = MaterialTheme.typography.bodyLarge)
             }
         }
+    }
+}
+
+/** FileLink Demo opens straight into its pretend lab: nothing to sign in to. */
+@Composable
+fun DemoStart(onDone: (User) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var failed by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(0) }
+    LaunchedEffect(again) {
+        failed = false
+        try { onDone(Demo.start(ctx)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = true }
+    }
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
+        Text("FileLink Demo", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (failed) "The demo could not start. Update Android System WebView in the Play Store, then try again."
+            else "Setting up a computer lab with four pretend PCs. Nothing you do here reaches a real PC.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(20.dp))
+        if (failed) Button(onClick = { again++ }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text("Try again") }
+        else LoadingRow()
     }
 }

@@ -89,6 +89,7 @@ fun Monitor(d: DeviceRow, picture: ImageBitmap?, picked: Boolean, small: Boolean
         else if (!d.online && lit.value > 0f) lit.animateTo(0f, tween(300))
     }
     val src = remember { MutableInteractionSource() }
+    val shot = screens[d.name]
     Column(modifier.semantics { contentDescription = "${d.name}, ${if (d.online) "on" else "off"}" }.clickable(src, null, onClick = onPick)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val w = maxWidth
@@ -100,7 +101,11 @@ fun Monitor(d: DeviceRow, picture: ImageBitmap?, picked: Boolean, small: Boolean
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 10.5f).clip(RoundedCornerShape(w * 0.05f)).background(frame).padding(w * 0.036f)) {
                     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(w * 0.024f)).background(off), contentAlignment = Alignment.Center) {
                         Words(Color(0xFF8B8B92))
-                        if (lit.value > 0f) Box(Modifier.fillMaxSize().switchOn { lit.value }.background(Lamp), contentAlignment = Alignment.Center) { Words(Color.White) }
+                        if (lit.value > 0f) Box(Modifier.fillMaxSize().switchOn { lit.value }.background(Lamp), contentAlignment = Alignment.Center) { if (shot == null) Words(Color.White) }
+                        if (shot != null) {
+                            Image(shot, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, colorFilter = if (d.online) null else androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF6A6A70), androidx.compose.ui.graphics.BlendMode.Multiply))
+                            Text(label, Modifier.align(Alignment.TopStart).padding(w * 0.02f).background(Color(0xB8000000), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp), color = Color.White, fontSize = if (small) 10.sp else 14.sp, lineHeight = if (small) 13.sp else 18.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                         if (picture != null) Image(picture, null, Modifier.align(Alignment.BottomEnd).padding(w * 0.04f).size(w * 0.22f).clip(CircleShape).border(1.dp, Color.White, CircleShape), contentScale = ContentScale.Crop)
                     }
                 }
@@ -115,9 +120,27 @@ fun Monitor(d: DeviceRow, picture: ImageBitmap?, picked: Boolean, small: Boolean
     }
 }
 
+/** The latest picture of each PC's screen, by PC name (each PC sends one every 20 minutes). */
+private val screens = androidx.compose.runtime.mutableStateMapOf<String, ImageBitmap>()
+
 /** The Windows account pictures of the room's PCs. */
 @Composable
 fun rememberPcPictures(session: RoomSession): Map<String, ImageBitmap> {
+    LaunchedEffect(session.code) {
+        screens.clear()
+        while (true) {
+            val now = withContext(Dispatchers.Default) {
+                runCatching {
+                    val o = Api.call("devicePreviews", session = session).optJSONObject("previews") ?: return@runCatching null
+                    o.keys().asSequence().mapNotNull { k ->
+                        runCatching { val b = Base64.decode(o.getJSONObject(k).getString("url").substringAfter("base64,"), Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }.getOrNull()?.let { k to it }
+                    }.toMap()
+                }.getOrNull()
+            }
+            if (now != null) { screens.keys.retainAll(now.keys); screens.putAll(now) }
+            delay(60_000)
+        }
+    }
     val got by produceState<Map<String, ImageBitmap>>(emptyMap(), session.code) {
         value = withContext(Dispatchers.Default) {
             runCatching {

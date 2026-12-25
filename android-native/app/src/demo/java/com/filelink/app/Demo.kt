@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * "Try the demo": the real app with pretend PCs. The pretend FileLink server (assets/demo-server.js, the website's own demo)
+ * FileLink Demo: the same app with pretend PCs. The pretend FileLink server (assets/demo-server.js, the website's own demo)
  * runs in a hidden web view, and the app talks to it at an address that exists on this phone only (127.0.0.1).
  * Nothing is sent over the internet, and it is all gone when the app closes.
  */

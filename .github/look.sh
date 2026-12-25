@@ -12,12 +12,15 @@ if len(m)>n:
 P
 }
 up() { adb shell input swipe 500 1800 500 500 300; sleep 2; }
-P=com.filelink.app
-adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 9; shot 01-intro
-tap Skip; sleep 5; adb shell dumpsys window | grep mCurrentFocus
-for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocus | grep -q "$P/" && break; adb shell input keyevent 4; sleep 1; done
-adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6; shot 02-login
-tap "Try the demo"; sleep 12; shot 03-rooms
+open_app() { adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; }
+settle() { for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocus | grep -q "$P/" && break; adb shell input keyevent 4; sleep 1; done; open_app; sleep 6; }
+# The real app: its sign-in screen must not offer a demo.
+P=com.filelink.app; open_app; sleep 9; shot 01-real-intro
+tap Skip; sleep 5; settle; shot 02-real-login; tap "Try the demo"
+adb shell am force-stop $P
+# FileLink Demo, next to it: opens by itself.
+adb install -r android/FileLink-Demo.apk
+P=com.filelink.app.demo; open_app; sleep 9; tap Skip; sleep 5; settle; sleep 12; shot 03-rooms
 tap "Computer Lab"; sleep 8; shot 04-wall; up; shot 04b-wall
 adb shell input swipe 500 500 500 1800 300; sleep 1
 tap "LAB-PC-04, on"; sleep 7; shot 05-pc-files
