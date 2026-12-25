@@ -504,17 +504,32 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var bad by remember { mutableStateOf(false) }
+    var welcome by remember { mutableStateOf<PlanInfo?>(null) }
+    var paying by remember { mutableStateOf<PlanInfo?>(null) }
+    fun opened(p: PlanInfo) { onUser(user.copy(tierLabel = p.name)); note = null; bad = false; paying = null; welcome = p }
+    // The payment happens in the browser: look now and then whether it has arrived.
+    LaunchedEffect(paying) {
+        val p = paying ?: return@LaunchedEffect
+        repeat(150) {
+            kotlinx.coroutines.delay(4000)
+            val label = runCatching { Api.call("userMe", user = user).optString("tierLabel") }.getOrNull() ?: ""
+            if (tierRank(label) >= p.rank) { opened(p); return@LaunchedEffect }
+        }
+        paying = null
+    }
+    welcome?.let { PlanWelcome(it.name, it.lines) { welcome = null } }
 
     fun buy(p: PlanInfo) {
         scope.launch {
             busy = p.key; note = null
             try {
-                val j = Api.call("startCheckout", mapOf("tier" to p.key), user = user)
-                if (j.optBoolean("upgraded")) {
-                    onUser(user.copy(tierLabel = p.name)); note = "You are now on ${p.name}"; bad = false
-                } else {
+                // A server without online payment gives the plan directly; one with it refuses that and wants the checkout.
+                val direct = runCatching { Api.call("setTier", mapOf("tier" to p.key, "months" to 1), user = user) }.isSuccess
+                val j = if (direct) null else Api.call("startCheckout", mapOf("tier" to p.key), user = user)
+                if (j == null || j.optBoolean("upgraded")) opened(p)
+                else {
                     val url = j.optString("url")
-                    if (url.isNotBlank()) open(ctx, url) else { note = "Checkout is not available right now"; bad = true }
+                    if (url.isNotBlank()) { open(ctx, url); paying = p } else { note = "Checkout is not available right now"; bad = true }
                 }
             } catch (e: Exception) { note = errText(e); bad = true }
             busy = null

@@ -115,8 +115,22 @@ fun Monitor(d: DeviceRow, picture: ImageBitmap?, picked: Boolean, small: Boolean
         }
         Spacer(Modifier.height(if (small) 4.dp else 7.dp))
         Text(d.name, Modifier.fillMaxWidth(), fontSize = if (small) 12.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (small) TextAlign.Center else TextAlign.Start)
-        if (!small) Text(if (d.online) "On now" else "Off", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!small) Text(if (d.online) "On now" else offFor(d.seen), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else Box(Modifier.padding(top = 3.dp).fillMaxWidth().height(3.dp).background(if (picked) MaterialTheme.colorScheme.onBackground else Color.Transparent, RoundedCornerShape(2.dp)))
+    }
+}
+
+/** How long ago a PC was last on. */
+fun offFor(iso: String, now: Long = System.currentTimeMillis()): String {
+    val at = runCatching {
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.parse(iso.take(19))!!.time
+    }.getOrNull() ?: return "Off"
+    val min = (now - at) / 60_000
+    return when {
+        min < 2 -> "Just switched off"
+        min < 60 -> "Off for $min min"
+        min < 48 * 60 -> "Off for ${min / 60} h"
+        else -> "Off for ${min / 1440} days"
     }
 }
 

@@ -32,7 +32,8 @@ tap "LAB-PC-08"; sleep 3; tap "Control"; sleep 5; shot 05c-control
 tap "Ask AI"; sleep 4; shot 05d-ai; tap "Tasks"; sleep 7; shot 05e-tasks
 tap "Menu"; sleep 2; shot 06-menu
 tap "Devices"; sleep 4; shot 07-devices
-tap "LAB-PC-04"; sleep 9; shot 08-pc-page; up; shot 09-pc-page
+adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "Plans"; sleep 5; shot 07b-plans
+adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "Devices"; sleep 4; tap "LAB-PC-04"; sleep 9; shot 08-pc-page; up; shot 09-pc-page
 tap "Last 7 days"; sleep 4; up; up; up; shot 12-recordings
 tap "Play"; sleep 5; shot 13-playing
 adb shell input keyevent 4; sleep 2; shot 14-back

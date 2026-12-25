@@ -325,6 +325,7 @@ object Api {
                 d.getString("id"), clean(d, "name").ifBlank { "Device" }, clean(d, "platform"),
                 d.optBoolean("online"), clean(d, "clientKind"), clean(d, "agentVersion"), clean(d, "osInfo"),
                 d.optJSONArray("clients")?.let { c -> (0 until c.length()).map { i -> c.getJSONObject(i).let { o -> o.optString("kind") to clean(o, "version") } } } ?: emptyList(),
+                clean(d, "lastSeen"),
             )
         }
     }

@@ -218,7 +218,7 @@ ${g.map(w=>`- **${w.name}** \u2014 ${w.online?"online":"offline"} \xB7 ${w.clien
 `):"no match",value:N}});return s(`AI processed: "${t}"`,"INFO"),d(y.length?`Found ${y.length} match(es) for \u201C${w}\u201D:
 
 ${y.map(x=>`- **${x.pc}**: \`${x.path}\``).join(`
-`)}`:`No file matching \u201C${w}\u201D on the online PCs. DESIGN-PC-02 is offline and could not be searched.`)}let _=Object.values(re).find(w=>t.includes(w.name)&&w.online)??re[h.find(w=>re[w.name])?.name??""];if(_&&/running tasks|processes/i.test(t)){await u("Reading what runs on the PC\u2026");let w=[..._.processes].sort((y,x)=>x.ram-y.ram).slice(0,6);return await p("get_processes",{device:_.name},async()=>({result:w.map(y=>y.name).join(`
+`)}`:`No file matching \u201C${w}\u201D on the online PCs. DESIGN-PC-02 is offline and could not be searched.`)}let _=Object.values(re).find(w=>t.includes(w.name)&&w.online)??re[h.find(w=>re[w.name])?.name??""];if(_&&/running|processes/i.test(t)){await u("Reading what runs on the PC\u2026");let w=[..._.processes].sort((y,x)=>x.ram-y.ram).slice(0,6);return await p("get_processes",{device:_.name},async()=>({result:w.map(y=>y.name).join(`
 `),value:null})),s(`AI processed: "${t}"`,"INFO"),d(`**${_.name}** has ${_.processes.length} programs running. The biggest ones:
 
 | Program | Memory |
