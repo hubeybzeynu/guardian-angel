@@ -229,7 +229,7 @@ fun WallTab(session: RoomSession, user: User, pcs: List<DeviceRow>, loading: Boo
                     Column { Text(t, fontSize = 18.sp, fontWeight = FontWeight.Bold); Text(s, fontSize = 15.sp, color = quiet) }
                 }
                 Way(Icons.Outlined.Upload, "Send files", "A PC that is off gets them when it switches on.", onFiles)
-                Way(Icons.Outlined.AutoAwesome, "Ask for something", "Find a file, check a PC, or run a job on several at once.", onAsk)
+                Way(OwnIcons.Ai, "Ask for something", "Find a file, check a PC, or run a job on several at once.", onAsk)
             }
         }
     }

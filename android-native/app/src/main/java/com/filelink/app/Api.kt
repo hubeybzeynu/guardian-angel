@@ -198,7 +198,9 @@ object Api {
             if (!trimmed.startsWith("{")) throw IOException("The service did not answer properly ($code)")
             val j = JSONObject(trimmed)
             if (code >= 400 || (j.has("error") && !j.isNull("error"))) {
-                throw ApiException(j.optString("error", "Request failed ($code)"), code)
+                val said = j.optString("error", "Request failed ($code)")
+                // The app is newer than the website it talks to.
+                throw ApiException(if (said.startsWith("Unknown action")) "This works after the new version of the FileLink website is online." else said, code)
             }
             return j
         } finally {
@@ -249,6 +251,7 @@ object Api {
     private fun parseUser(j: JSONObject) = User(
         j.getString("userId"), j.getString("userToken"), j.getString("username"),
         j.optString("nickname").ifBlank { null }, j.optString("tierLabel", ""),
+        picture = if (j.isNull("picture")) null else j.optString("picture").ifBlank { null },
     )
 
     suspend fun login(username: String, password: String): User =

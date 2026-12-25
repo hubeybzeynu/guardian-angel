@@ -115,14 +115,20 @@ fun LoadGate(user: User, onUser: (User) -> Unit, key: Any?, content: @Composable
             val tier = j.optString("tierLabel", "")
             // An older server does not send a picture at all: keep the one we have.
             val picture = if (!j.has("picture")) user.picture else if (j.isNull("picture")) null else j.optString("picture").ifBlank { null }
-            val now = user.copy(tierLabel = tier.ifBlank { user.tierLabel }, picture = picture)
+            val now = user.copy(
+                username = j.optString("username").ifBlank { user.username }, nickname = if (j.isNull("nickname")) null else j.optString("nickname").ifBlank { null },
+                tierLabel = tier.ifBlank { user.tierLabel }, picture = picture,
+            )
             if (now != user) onUser(now)
         }
         val left = 350 - (System.currentTimeMillis() - started)
         if (left > 0) delay(left)
         ready = true
     }
-    if (ready) content() else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
+    if (ready) content() else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        ClaudeSpinner(); Spacer(Modifier.height(14.dp))
+        Text("Loading from the database", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 

@@ -79,7 +79,7 @@ internal fun Row3(icon: ImageVector, title: String, sub: String, onClick: () -> 
     ListItem(
         headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
         supportingContent = if (sub.isNotBlank()) ({ Text(sub) }) else null,
-        leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
+        leadingContent = { IconSpot(icon) },
         trailingContent = { Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick),
@@ -128,7 +128,8 @@ fun SettingsScreen(
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (page) {
-                null -> Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Read from the database each time it is opened, so a change made on the website or a PC is here too.
+                null -> LoadGate(user, onUser, "settings") { Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Group {
                         ListItem(
                             headlineContent = { Text(user.nickname ?: user.username, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) },
@@ -149,8 +150,8 @@ fun SettingsScreen(
                     Group {
                         Row3(Icons.Filled.MeetingRoom, "Rooms", "${rooms.size} rooms") { page = "rooms" }
                         Row3(Icons.Filled.Key, "PC passwords", "Unlock the settings on your PCs") { page = "pcpasswords" }
-                        Row3(Icons.Filled.Power, "Connectors", "Links for AI assistants") { page = "connectors" }
-                        Row3(Icons.Filled.AutoAwesome, "AI providers", "Your own keys, next one used when credit ends") { page = "aiproviders" }
+                        Row3(OwnIcons.Plug, "Connectors", "Links for AI assistants") { page = "connectors" }
+                        Row3(OwnIcons.AiKey, "AI providers", "Your own keys, next one used when credit ends") { page = "aiproviders" }
                     }
                     Group {
                         var autoUp by remember { mutableStateOf(Updater.auto()) }
@@ -177,7 +178,7 @@ fun SettingsScreen(
                     OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) {
                         Icon(Icons.Filled.Logout, null); Spacer(Modifier.width(8.dp)); Text("Log out")
                     }
-                }
+                } }
                 "profile" -> LoadGate(user, onUser, "profile") { ProfilePage(user, onUser, onLogout) }
                 "plans" -> LoadGate(user, onUser, "plans") { PlansPage(user, onUser) }
                 "rooms" -> LoadGate(user, onUser, "rooms") { RoomsManagePage(user, rooms, onRoomsChanged) }

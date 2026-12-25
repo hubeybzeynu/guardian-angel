@@ -53,8 +53,8 @@ enum class PanelMode(val label: String) { Keyboard("Keyboard"), Cursor("Mouse"),
 
 /** What a finger does on the screen picture. */
 private enum class Touch(val label: String, val hint: String, val icon: ImageVector) {
-    Click("Click", "Tap to click. Tap twice for a double click. Hold for a right click.", Icons.Filled.TouchApp),
-    Select("Slide", "Slide your finger to highlight text, select files, or move a window or file.", Icons.Filled.OpenWith),
+    Click("Move and click", "Slide to move the pointer. Tap to click there, tap twice for a double click, hold for a right click. Two fingers zoom.", Icons.Filled.TouchApp),
+    Select("Select", "Slide your finger to highlight text, select files, or move a window or file.", Icons.Filled.OpenWith),
     Draw("Draw", "Draw with your finger. The PC follows with the mouse button held down (Paint, whiteboards, signatures).", Icons.Filled.Draw),
     Scroll("Scroll", "Slide up or down to scroll the page under the pointer.", Icons.Filled.SwapVert),
 }
@@ -265,13 +265,17 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     fun here() = (at.x * screen.first).toInt().coerceIn(0, screen.first - 1) to (at.y * screen.second).toInt().coerceIn(0, screen.second - 1)
     // Only the newest position matters: one move is on the way at a time and the ones in between are dropped.
     var moving by remember { mutableStateOf(false) }
-    fun slide(d: Offset) {
+    fun slideBy(x: Float, y: Float) {
         val t = target ?: return
-        at = Offset((at.x + d.x * 1.6f / 1000f).coerceIn(0f, 1f), (at.y + d.y * 1.6f / 1000f * screen.first / screen.second).coerceIn(0f, 1f)); lastPoint = here()
+        at = Offset((at.x + x).coerceIn(0f, 1f), (at.y + y).coerceIn(0f, 1f)); lastPoint = here()
         if (moving) return
         moving = true
         scope.launch { var sent: Pair<Int, Int>? = null; try { while (sent != here()) { sent = here(); ctl(t.id, "cursorMove", mapOf("x" to sent.first, "y" to sent.second)); delay(if (practice != null) 16 else 60) } } catch (e: Exception) { fail(e) }; moving = false }
     }
+
+    fun slide(d: Offset) = slideBy(d.x * 1.6f / 1000f, d.y * 1.6f / 1000f * screen.first / screen.second)
+    /** How far the finger went, as a part of the screen. */
+    val slideNow by rememberUpdatedState<(Float, Float) -> Unit> { x, y -> slideBy(x, y) }
 
     var openLinkSheet by remember { mutableStateOf(false) }
     if (openLinkSheet && target != null) androidx.compose.ui.window.Dialog(onDismissRequest = { openLinkSheet = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
@@ -365,7 +369,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                             contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
                         ) else if (live) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
                         else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                            Text("Live view is off. Touch here to control; turn on Live to see the PC.",
+                            Text("Slide here to move the pointer, tap to click. Press Show the screen to see the PC.",
                                 color = if (dark) Color(0xFF8A8A8A) else Color(0xFF8A8A8A),
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(24.dp))
                         }
@@ -381,6 +385,24 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                                         onDoubleTap = { o -> click(toScreen(o, w, h), "left", true) },
                                         onLongPress = { o -> click(toScreen(o, w, h), "right", false) },
                                     )
+                                }
+                                // Sliding moves the pointer by how far the finger goes, as on the full screen. The page behind must not scroll with it.
+                                .pointerInput(touch, mouseOn) {
+                                    if (touch != Touch.Click) return@pointerInput
+                                    awaitEachGesture {
+                                        val first = awaitFirstDown(requireUnconsumed = false)
+                                        var gone = 0f; var moves = false
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            val down = ev.changes.filter { it.pressed }
+                                            if (down.isEmpty()) break
+                                            if (down.size >= 2) { moves = true; zoom = (zoom * ev.calculateZoom()).coerceIn(1f, 5f); ev.changes.forEach { it.consume() }; continue }
+                                            val c = down.first(); val d = c.position - c.previousPosition
+                                            gone += d.getDistance()
+                                            if (!moves && gone > viewConfiguration.touchSlop * 0.6f) moves = true
+                                            if (moves) { if (mouseOn && c.id == first.id) slideNow(d.x * Api.pointerSpeed / size.width, d.y * Api.pointerSpeed / size.height); c.consume() }
+                                        }
+                                    }
                                 }
                                 .pointerInput(touch, screen, mouseOn) {
                                     if (touch == Touch.Click || !mouseOn) return@pointerInput
@@ -429,7 +451,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                                     style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                                 )
                             }
-                            if (live) livePointer(Offset(at.x * size.width, at.y * size.height), 0.75f * density * pointerSize / zoom, mark)
+                            livePointer(Offset(at.x * size.width, at.y * size.height), 0.75f * density * pointerSize / zoom, mark)
                         }
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
                         IconButton(onClick = { full = true }, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)) {

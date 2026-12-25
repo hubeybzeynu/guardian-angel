@@ -379,11 +379,11 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
 // ───────────────────────── Inside a room ─────────────────────────
 
 private enum class Tab(val label: String, val icon: ImageVector) {
-    Wall("PCs", Icons.Outlined.GridView),
-    Files("Files", Icons.Outlined.FolderOpen),
-    Control("Control", Icons.Outlined.PowerSettingsNew),
-    Ai("Ask AI", Icons.Outlined.AutoAwesome),
-    Tasks("Tasks", Icons.Outlined.Checklist),
+    Wall("PCs", Icons.Filled.Monitor),
+    Files("Files", Icons.Filled.Folder),
+    Control("Control", Icons.Filled.Mouse),
+    Ai("Ask AI", OwnIcons.Ai),
+    Tasks("Tasks", Icons.Filled.Checklist),
 }
 
 /** Everything in one place: the tools as tiles, then the pages, then the AI chats. */
@@ -398,12 +398,12 @@ private fun RoomMenu(
     @Composable
     fun RowScope.Tile(icon: ImageVector, label: String, on: Boolean = false, action: () -> Unit) {
         Column(
-            Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.primary else if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
+            Modifier.weight(1f).height(98.dp).clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.primary else if (MaterialTheme.colorScheme.background == Color.Black) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
                 .clickable(onClick = action).padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             val c = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-            Icon(icon, null, Modifier.size(25.dp), tint = c)
+            IconSpot(icon, 38.dp, if (on) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primaryContainer, if (on) c else MaterialTheme.colorScheme.primary)
             Text(label, color = c, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 17.sp, letterSpacing = (-0.2).sp, maxLines = 2)
         }
     }
@@ -412,7 +412,7 @@ private fun RoomMenu(
     fun Line(icon: ImageVector, label: String, color: Color = Color.Unspecified, action: () -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = action).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color
-            Icon(icon, null, Modifier.size(23.dp), tint = c); Spacer(Modifier.width(16.dp)); Text(label, color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            IconSpot(icon, 34.dp, if (color == Color.Unspecified) MaterialTheme.colorScheme.primaryContainer else color.copy(alpha = 0.16f), if (color == Color.Unspecified) MaterialTheme.colorScheme.primary else color); Spacer(Modifier.width(14.dp)); Text(label, color = c, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -435,20 +435,20 @@ private fun RoomMenu(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(Tab.Wall, Tab.Files, Tab.Control).forEach { t -> Tile(t.icon, t.label, t == tab) { onTab(t) } } }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(Tab.Ai, Tab.Tasks).forEach { t -> Tile(t.icon, t.label, t == tab) { onTab(t) } }
-                    Tile(Icons.Outlined.SwapVert, "Send and receive") { onPage("transfers") }
+                    Tile(Icons.Filled.SwapVert, "Send and receive") { onPage("transfers") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Tile(Icons.Outlined.Devices, "Devices") { onPage("devices") }
-                    Tile(Icons.Outlined.Link, "Connectors") { onPage("settings:connectors") }
-                    Tile(Icons.Outlined.Settings, "Settings") { onPage("settings") }
+                    Tile(Icons.Filled.Devices, "Devices") { onPage("devices") }
+                    Tile(OwnIcons.Plug, "Connectors") { onPage("settings:connectors") }
+                    Tile(Icons.Filled.Settings, "Settings") { onPage("settings") }
                 }
             }
             Rule()
-            Line(Icons.Outlined.MeetingRoom, "Your rooms", action = onRooms)
-            Line(Icons.Outlined.Download, "Downloads") { onPage("downloads") }
-            Line(Icons.Outlined.AutoAwesome, "AI providers") { onPage("settings:aiproviders") }
-            Line(Icons.Outlined.WorkspacePremium, "Plans") { onPage("settings:plans") }
-            Line(Icons.Outlined.HelpOutline, "Help") { onPage("settings:help") }
+            Line(Icons.Filled.MeetingRoom, "Your rooms", action = onRooms)
+            Line(Icons.Filled.Download, "Downloads") { onPage("downloads") }
+            Line(OwnIcons.AiKey, "AI providers") { onPage("settings:aiproviders") }
+            Line(Icons.Filled.WorkspacePremium, "Plans") { onPage("settings:plans") }
+            Line(Icons.Filled.Help, "Help") { onPage("settings:help") }
             Rule()
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("AI chats", Modifier.weight(1f), color = quiet, fontSize = 15.sp)
