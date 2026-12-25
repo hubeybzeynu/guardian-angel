@@ -470,7 +470,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         }
                         Text(touch.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-                        }
+                        } }
                     }
                 } else if (m == PanelMode.Display) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
