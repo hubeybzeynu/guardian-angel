@@ -829,7 +829,7 @@ fun DisplaySection(session: RoomSession, target: DeviceRow, rank: Int) {
 // ───────────────────────── Agent ─────────────────────────
 
 internal suspend fun latestAgentVersion(): String? = withContext(Dispatchers.IO) {
-    for (base in listOf("https://filelinkhub1.vercel.app", "https://filelinkpro1.lovable.app")) {
+    for (base in listOf("https://filelinkhub.netlify.app")) {
         try {
             val c = java.net.URL("$base/cli/manifest.json?t=${System.currentTimeMillis()}").openConnection() as java.net.HttpURLConnection
             c.connectTimeout = 8000; c.readTimeout = 8000

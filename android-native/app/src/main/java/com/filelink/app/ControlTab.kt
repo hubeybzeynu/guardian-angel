@@ -140,6 +140,8 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                             val img = f.image ?: continue
                             val bmp = withContext(Dispatchers.Default) { val b = Base64.decode(img, Base64.DEFAULT); BitmapFactory.decodeByteArray(b, 0, b.size) }
                             if (bmp != null && f.seq >= last) { frame = bmp; note = null }
+                            // This server counts requests: one frame at a time, with a pause.
+                            if (f.wait > 0) { if (n > 0) return@launch; delay(f.wait.toLong()) }
                         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                             val m = e.message ?: ""
                             if (m.contains("nsupported") || m.contains("Unknown request")) old = true

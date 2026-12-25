@@ -171,7 +171,7 @@ class Store(ctx: Context) {
 /** Talks to the FileLink service. Tries the main site, then the backup one, when the first does not answer properly. */
 object Api {
     // Lovable only: the Vercel site is a different backend (and is paused), so failing over to it breaks sign-in.
-    val sites get() = listOf(Demo.site ?: "https://filelinkpro1.lovable.app")
+    val sites get() = listOf(Demo.site ?: "https://filelinkhub.netlify.app")
     var store: Store? = null
 
     private fun post(base: String, body: JSONObject, readTimeoutMs: Int): JSONObject {
@@ -387,13 +387,13 @@ object Api {
     @Volatile var liveQuality = 1
 
     /** One frame of the live view. `image` is null when nothing changed on the screen since the last frame. */
-    class LiveFrame(val seq: Int, val width: Int, val height: Int, val px: Int, val py: Int, val image: String?)
+    class LiveFrame(val seq: Int, val width: Int, val height: Int, val px: Int, val py: Int, val image: String?, val wait: Int = 0)
 
     suspend fun liveFrame(s: RoomSession, target: String): LiveFrame {
         val (scale, q, fps) = when (liveQuality) { 0 -> Triple(0.45, 50, 12); 2 -> Triple(1.0, 80, 6); else -> Triple(0.62, 62, 10) }
         val r = rpc(s, target, "liveFrame", mapOf("scale" to scale, "quality" to q, "fps" to fps))
         val p = r.optJSONObject("pointer")
-        return LiveFrame(r.optInt("seq"), r.optInt("width"), r.optInt("height"), p?.optInt("x", -1) ?: -1, p?.optInt("y", -1) ?: -1, r.optString("image").ifBlank { null })
+        return LiveFrame(r.optInt("seq"), r.optInt("width"), r.optInt("height"), p?.optInt("x", -1) ?: -1, p?.optInt("y", -1) ?: -1, r.optString("image").ifBlank { null }, r.optInt("wait"))
     }
 
     suspend fun screenshot(s: RoomSession, target: String): String {
