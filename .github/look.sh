@@ -1,5 +1,5 @@
 mkdir -p look; rm -f look/*
-adb install -r android/FileLink.apk
+adb install -g -r android/FileLink.apk
 shot() { adb exec-out screencap -p > "look/$1.png"; }
 # Taps the centre of the n-th element (from 0) whose text or description starts with $1.
 tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml /tmp/u.xml >/dev/null; python3 - "$1" "${2:-0}" <<'P'
@@ -19,18 +19,19 @@ up() { adb shell input swipe 500 1800 500 500 300; sleep 2; }
 # A slow emulator's own launcher can stop answering and put its message over everything: close that first.
 quiet() { adb shell settings put global hide_error_dialogs 1; adb shell settings put secure anr_show_background 0; tap "Wait" >/dev/null; sleep 1; }
 open_app() { quiet; adb shell monkey -p "$P" -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 3; quiet; }
+skip() { for i in 1 2 3; do adb shell input tap $(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //' | awk -Fx '{print int($1*.87), int($2*.075)}'); sleep 1; done; }
 settle() { for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocus | grep -q "$P/" && break; adb shell input keyevent 4; sleep 1; done; open_app; sleep 6; }
 # The real app: its sign-in screen must not offer a demo.
 sleep 25
 P=com.filelink.app; open_app; sleep 9; shot 01-real-intro
 tap Next; sleep 1; shot 01a-story-moving; sleep 3; shot 01b-story; tap Next; sleep 4; shot 01c-story; tap Next; sleep 4; shot 01d-story; adb shell input swipe 500 1500 500 700 200; sleep 1; shot 01e-story-moving; sleep 4; shot 01f-story
 adb shell input swipe 300 700 800 760 500; sleep 2; shot 01g-turned; adb shell input tap 540 700; adb shell input tap 540 700; sleep 3; shot 01h-near; adb logcat -d | grep -iE 'chromium|webgl' | tail -30 > look/web.txt
-tap Skip; sleep 5; settle; shot 02-real-login; tap "Try the demo"
+skip; sleep 4; shot 02a-after-skip; settle; shot 02-real-login; tap "Try the demo"
 adb shell am force-stop $P
 # FileLink Demo, next to it: opens by itself.
-adb install -r android/FileLink-Demo.apk
-P=com.filelink.app.demo; open_app; sleep 9; tap Skip; sleep 5; settle; sleep 12; shot 03-rooms
-tap "Computer Lab"; sleep 8; shot 04-wall; up; shot 04b-wall
+adb install -g -r android/FileLink-Demo.apk
+P=com.filelink.app.demo; open_app; sleep 20; shot 02b-demo-story; skip; sleep 5; settle; sleep 12; shot 03-rooms
+tap "Computer Lab"; sleep 8; shot 04-wall; tap "Menu"; sleep 2; tap "Control"; sleep 5; shot 04x-control; tap "Power"; sleep 3; shot 04x-power; tap "Shut down"; sleep 1; shot 04x-power-pressed; adb shell input keyevent 4; sleep 2; tap "Message"; sleep 3; shot 04x-message; adb shell input keyevent 4; sleep 2; tap "Screen & mouse"; sleep 3; shot 04x-screen; tap "Select PC"; sleep 3; shot 04x-select; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 2; tap "Menu"; sleep 2; tap "PCs"; sleep 4; up; shot 04b-wall
 tap "Add a PC"; sleep 4; shot 04c-add; tap Next; sleep 7; shot 04d-code; tap Close; sleep 3
 adb shell input swipe 500 500 500 1800 300; sleep 1
 tap "LAB-PC-04, on"; sleep 7; shot 05-pc-files
