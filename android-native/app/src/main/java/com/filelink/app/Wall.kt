@@ -176,7 +176,7 @@ private fun Modifier.dashed(c: Color, r: Dp) = drawBehind {
 
 /** The first screen of a room: every PC on one wall. */
 @Composable
-fun WallTab(session: RoomSession, pcs: List<DeviceRow>, loading: Boolean, offline: Boolean, chosen: String?, pictures: Map<String, ImageBitmap>, onOpen: (DeviceRow) -> Unit, onFiles: () -> Unit, onAsk: () -> Unit, onRefresh: () -> Unit) {
+fun WallTab(session: RoomSession, user: User, pcs: List<DeviceRow>, loading: Boolean, offline: Boolean, chosen: String?, pictures: Map<String, ImageBitmap>, onOpen: (DeviceRow) -> Unit, onFiles: () -> Unit, onAsk: () -> Unit, onRefresh: () -> Unit) {
     var help by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
@@ -216,7 +216,7 @@ fun WallTab(session: RoomSession, pcs: List<DeviceRow>, loading: Boolean, offlin
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 10.5f).dashed(ink.copy(alpha = 0.4f), 8.dp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Add, null, Modifier.size(34.dp)) }
                 Spacer(Modifier.height(24.dp))
                 Text("Add a PC", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("With the room code", fontSize = 14.sp, color = quiet)
+                Text("Two steps", fontSize = 14.sp, color = quiet)
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -233,12 +233,7 @@ fun WallTab(session: RoomSession, pcs: List<DeviceRow>, loading: Boolean, offlin
             }
         }
     }
-    if (help) AlertDialog(
-        onDismissRequest = { help = false },
-        title = { Text("Add a PC") },
-        text = { Text("On the PC, open ${Api.sites.first().removePrefix("https://")} and choose \"Get the Windows app\", or run the FileLink command line. Then type the room code ${session.code}. The PC appears on this wall and switches on.") },
-        confirmButton = { TextButton(onClick = { help = false; onRefresh() }) { Text("Done") } },
-    )
+    if (help) AddPcScreen(session, user, onJoined = onRefresh) { help = false; onRefresh() }
 }
 
 /** The PCs again, small, above whatever tool is open. */

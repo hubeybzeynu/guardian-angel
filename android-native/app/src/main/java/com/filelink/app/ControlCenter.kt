@@ -264,8 +264,7 @@ private fun PowerSection(session: RoomSession, target: DeviceRow?, rank: Int, te
         note?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
     }
     sending?.let { what ->
-        AlertDialog(onDismissRequest = {}, title = { Text("Sending…") }, confirmButton = {},
-            text = { Row(verticalAlignment = Alignment.CenterVertically) { ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text(what) } })
+        BusyDialog(what) { sending = null }
     }
     failMsg?.let { m ->
         AlertDialog(

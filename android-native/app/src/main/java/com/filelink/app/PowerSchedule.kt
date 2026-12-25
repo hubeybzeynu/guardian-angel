@@ -227,12 +227,7 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, team: List<Device
         }
     }
 
-    if (phase == "loading") AlertDialog(
-        onDismissRequest = {},
-        title = { Text("Scheduling…") },
-        text = { Row(verticalAlignment = Alignment.CenterVertically) { ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text("Setting the time on ${if (team.size > 1) "${team.size} devices" else target.name}") } },
-        confirmButton = {},
-    )
+    if (phase == "loading") BusyDialog("Setting the time on ${if (team.size > 1) "${team.size} devices" else target.name}") { phase = null }
     if (phase == "done") {
         val g = made
         AlertDialog(

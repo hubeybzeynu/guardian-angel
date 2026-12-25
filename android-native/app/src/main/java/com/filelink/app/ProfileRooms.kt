@@ -39,7 +39,7 @@ fun ProfilePage(user: User, onUser: (User) -> Unit, onLogout: () -> Unit = {}) {
         if (uri != null && data != null) runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(data.toByteArray()) } }.onSuccess { note = "Your data was saved"; bad = false }.onFailure { note = "Could not save the file"; bad = true }
         exported = null
     }
-    working?.let { BusyDialog(it) }
+    working?.let { BusyDialog(it) { working = null } }
 
     if (deleteOpen) AlertDialog(
         onDismissRequest = { deleteOpen = false },
@@ -160,7 +160,7 @@ fun RoomsManagePage(user: User, rooms: List<RoomRow>, onChanged: () -> Unit) {
     LaunchedEffect(Unit) { load() }
 
     var working by remember { mutableStateOf<String?>(null) }
-    working?.let { BusyDialog(it) }
+    working?.let { BusyDialog(it) { working = null } }
     fun save(code: String, fields: Map<String, Any?>, done: String) {
         scope.launch {
             working = when { fields.containsKey("joinApproval") -> if (fields["joinApproval"] == true) "Turning approval on…" else "Turning approval off…"; fields.containsKey("visibility") -> "Changing visibility…"; fields.containsKey("name") -> "Renaming room…"; else -> "Saving…" }

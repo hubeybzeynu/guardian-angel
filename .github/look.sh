@@ -19,15 +19,17 @@ settle() { for i in 1 2 3 4 5 6; do adb shell dumpsys window | grep mCurrentFocu
 # The real app: its sign-in screen must not offer a demo.
 sleep 25
 P=com.filelink.app; open_app; sleep 9; shot 01-real-intro
+tap Next; sleep 1; shot 01a-story-moving; sleep 3; shot 01b-story; tap Next; sleep 4; shot 01c-story; tap Next; sleep 4; shot 01d-story; adb shell input swipe 500 1500 500 700 200; sleep 1; shot 01e-story-moving; sleep 4; shot 01f-story
 tap Skip; sleep 5; settle; shot 02-real-login; tap "Try the demo"
 adb shell am force-stop $P
 # FileLink Demo, next to it: opens by itself.
 adb install -r android/FileLink-Demo.apk
 P=com.filelink.app.demo; open_app; sleep 9; tap Skip; sleep 5; settle; sleep 12; shot 03-rooms
 tap "Computer Lab"; sleep 8; shot 04-wall; up; shot 04b-wall
+tap "Add a PC"; sleep 4; shot 04c-add; tap Next; sleep 7; shot 04d-code; tap Close; sleep 3
 adb shell input swipe 500 500 500 1800 300; sleep 1
 tap "LAB-PC-04, on"; sleep 7; shot 05-pc-files
-tap "Room storage"; sleep 4; shot 05b-room-files
+tap "Room storage"; sleep 4; shot 05b-room-files; tap "Project_Report"; sleep 1; shot 05b2-opening; sleep 4; shot 05b3-opened; adb shell input keyevent 4; sleep 2; settle
 tap "LAB-PC-08"; sleep 3; tap "Control"; sleep 5; shot 05c-control
 tap "Ask AI"; sleep 4; shot 05d-ai; tap "Tasks"; sleep 7; shot 05e-tasks
 tap "Menu"; sleep 2; shot 06-menu

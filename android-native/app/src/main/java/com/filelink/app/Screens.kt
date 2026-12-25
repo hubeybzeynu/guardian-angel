@@ -228,12 +228,13 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
         }
     }
 
+    var entering by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun enter(c: String) {
-        scope.launch {
+        entering = scope.launch {
             busyCode = c; error = null; working = "Joining room…"
             try {
                 onEnter(Api.enterRoom(c, user, store))
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 error = msg(e)
             }
             busyCode = null; working = null
@@ -346,7 +347,7 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
             dismissButton = { TextButton(onClick = { createOpen = false }) { Text("Cancel") } },
         )
     }
-    working?.let { BusyDialog(it) }
+    working?.let { BusyDialog(it) { entering?.cancel(); entering = null; busyCode = null; working = null } }
     created?.let { (n, c) ->
         AlertDialog(
             onDismissRequest = { created = null },
@@ -570,7 +571,7 @@ fun RoomScreen(
             if (tab != Tab.Wall) PcRail(others, target?.id, if (tab == Tab.Files) !inPc || target == null else null, pictures, { inPc = false }) { pick(it); inPc = true }
             Box(Modifier.weight(1f).fillMaxWidth().switchOn { shown.value }) {
                 when (tab) {
-                    Tab.Wall -> WallTab(session, others, loading, offline, target?.id, pictures,
+                    Tab.Wall -> WallTab(session, user, others, loading, offline, target?.id, pictures,
                         onOpen = { pick(it); inPc = true; tab = Tab.Files }, onFiles = { inPc = false; tab = Tab.Files }, onAsk = { tab = Tab.Ai }, onRefresh = { loadDevices() })
                     Tab.Files -> key(inPc, target?.id) { FilesTab(session, user, store, target, inPc && target != null) }
                     Tab.Tasks -> TasksTab(session, user, target) { chooser = true }
@@ -728,6 +729,10 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?,
     var previewName by remember { mutableStateOf<String?>(null) }
     var previewBmp by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewId by remember { mutableStateOf("") }
+    var previewRow by remember { mutableStateOf<FileRow?>(null) }
+    var previewJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var previewGot by remember { mutableStateOf(0L to 0L) }
+    var previewProblem by remember { mutableStateOf<String?>(null) }
     var cutItems by remember { mutableStateOf<List<FileRow>>(emptyList()) }
     var cutFrom by remember { mutableStateOf("/") }
     var renameOne by remember { mutableStateOf<FileRow?>(null) }
@@ -735,20 +740,21 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?,
     var roomSend by remember { mutableStateOf<List<FileRow>>(emptyList()) }
     fun openPreview(f: FileRow) {
         Preview.blockReason(f.name, f.size)?.let { error = it; return }
-        previewName = f.name; previewId = f.id
-        scope.launch {
+        previewJob?.cancel()
+        previewName = f.name; previewId = f.id; previewRow = f; previewProblem = null; previewGot = 0L to f.size
+        previewJob = scope.launch {
             try {
-                val file = Preview.fetch(appCtx, session, user, f.id, f.name)
+                val file = Preview.fetch(appCtx, session, user, f.id, f.name) { previewGot = it to f.size }
                 if (Preview.isImage(f.name)) {
                     val b = Preview.bitmap(file)
                     if (b != null) { previewBmp = b; return@launch }
                 }
                 previewName = null
                 if (!Preview.open(appCtx, file)) error = "No app on this phone can open ${f.name}. Use the download button."
-            } catch (e: Exception) { previewName = null; error = msg(e) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { previewProblem = msg(e) }
         }
     }
-    if (previewName != null && previewBmp == null) BusyDialog("Opening ${previewName}…")
+    if (previewName != null && previewBmp == null) OpeningFile(previewName!!, previewGot, previewProblem, onRetry = { previewRow?.let { openPreview(it) } }, onClose = { previewJob?.cancel(); Preview.stop(); previewName = null })
     previewBmp?.let { b ->
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { previewBmp = null; previewName = null },
@@ -1141,8 +1147,7 @@ fun DevicesTab(
             dismissButton = { TextButton(onClick = { confirmBulk = false }) { Text("Cancel") } },
         )
     }
-    if (removing) AlertDialog(onDismissRequest = {}, confirmButton = {}, title = { Text("Removing…") },
-        text = { Row(verticalAlignment = Alignment.CenterVertically) { ClaudeSpinner(Modifier.size(28.dp)); Spacer(Modifier.width(16.dp)); Text("Please wait") } })
+    if (removing) BusyDialog("Removing…") { removing = false }
     delete?.let { d ->
         AlertDialog(
             onDismissRequest = { delete = null },
@@ -1322,18 +1327,24 @@ private fun PropertiesSheet(
 }
 
 
-/** Blocks the screen with a spinner while a request runs; the caller clears it on success or failure. */
+/** A spinner while a request runs. Back and the X always leave it, also when the network is gone; the caller clears it at the end. */
 @Composable
-fun BusyDialog(text: String) {
+fun BusyDialog(text: String, onClose: () -> Unit) {
+    var slow by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(text) { kotlinx.coroutines.delay(8_000); slow = true }
     androidx.compose.ui.window.Dialog(
-        onDismissRequest = {},
-        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
     ) {
         Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 24.dp, end = 8.dp, top = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 ClaudeSpinner(Modifier.size(28.dp), strokeWidth = 3.dp)
                 Spacer(Modifier.width(16.dp))
-                Text(text, style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(text, style = MaterialTheme.typography.bodyLarge)
+                    if (slow) Text("This is taking longer than usual. Your connection may be slow.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close") }
             }
         }
     }

@@ -1,1 +1,1 @@
-Each PC now shows a picture of its screen on the wall. The demo is its own app.
+A new opening with a real PC and phone. Adding a PC is two steps with a code. Files that open can always be closed, also without a connection.

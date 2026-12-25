@@ -1,7 +1,6 @@
 package com.filelink.app
 
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -182,55 +181,6 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     Button(onClick = { if (!busy) onClick() }, enabled = enabled, modifier = modifier.height(56.dp)) {
         if (busy) { ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.5.dp, color = MaterialTheme.colorScheme.onPrimary); Spacer(Modifier.width(10.dp)) }
         Text(text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-    }
-}
-
-private val STEPS = listOf(
-    Triple("ring", "All your devices, one room", "FileLink joins your PCs, phone, browser and terminal, wherever they are."),
-    Triple("code", "Connect a PC with a code", "Install FileLink on the PC, type the room code, and it stays connected."),
-    Triple("linked", "Send files both ways", "Files arrive at once on a PC that is on. If it is off, they wait in the room."),
-    Triple("control", "Use the PC from your phone", "See its screen, move the mouse, type, and open a terminal."),
-    Triple("ai", "Ask, and it gets done", "The AI assistant can find a file, check a PC or run a task for you."),
-    Triple("safe", "You decide who gets in", "Make a room private, approve new devices, and remove any device at any time."),
-)
-
-/** What FileLink does, in the same six steps as the website and the Windows app. Shown once, with Skip. */
-@Composable
-fun IntroScreen(onDone: () -> Unit) {
-    var i by remember { mutableIntStateOf(0) }
-    BackHandler(enabled = i > 0) { i-- }
-    val last = i == STEPS.lastIndex
-    StageBackground {
-        Column(Modifier.fillMaxSize()) {
-        EveningRoom {
-            LinkScene(STEPS[i].first, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 64.dp, bottom = 20.dp))
-            TextButton(onClick = onDone, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Text("Skip", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onBackground) }
-        }
-        Column(Modifier.weight(1f).navigationBarsPadding().padding(horizontal = 24.dp, vertical = 20.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                AnimatedContent(i, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(90)) }, label = "words") { n ->
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(STEPS[n].second, fontSize = 40.sp, lineHeight = 41.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp)
-                        Spacer(Modifier.height(12.dp))
-                        Text(STEPS[n].third, fontSize = 19.sp, lineHeight = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                STEPS.indices.forEach { n ->
-                    val c by animateColorAsState(if (n <= i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, label = "bar")
-                    Box(Modifier.weight(1f).height(5.dp).background(c))
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AnimatedVisibility(i > 0) {
-                    OutlinedButton(onClick = { i-- }, modifier = Modifier.height(54.dp), shape = RoundedCornerShape(8.dp)) { Text("Back", color = MaterialTheme.colorScheme.onBackground) }
-                }
-                BigButton(if (last) "Start using FileLink" else "Next", { if (last) onDone() else i++ }, Modifier.weight(1f))
-            }
-        }
-        }
     }
 }
 

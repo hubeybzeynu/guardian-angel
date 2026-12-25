@@ -447,7 +447,8 @@ private fun ChatHistorySheet(session: RoomSession, onClose: () -> Unit, onOpen: 
         } catch (e: Exception) { err = errText(e); chats = emptyList() }
     }
     LaunchedEffect(Unit) { load() }
-    working?.let { BusyDialog(it) }
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    working?.let { BusyDialog(it) { job?.cancel(); job = null; working = null } }
     ModalBottomSheet(onDismissRequest = onClose) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text("Recent chats", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -472,12 +473,12 @@ private fun ChatHistorySheet(session: RoomSession, onClose: () -> Unit, onOpen: 
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                                scope.launch {
+                                job = scope.launch {
                                     working = "Opening chat…"
                                     try {
                                         val ch = Api.call("chatGet", mapOf("chatId" to c.optString("id")), session = session).getJSONObject("chat")
                                         onOpen(ch.optString("id"), ch.optJSONArray("messages") ?: JSONArray())
-                                    } catch (e: Exception) { err = errText(e) }
+                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { err = errText(e) }
                                     working = null
                                 }
                             },

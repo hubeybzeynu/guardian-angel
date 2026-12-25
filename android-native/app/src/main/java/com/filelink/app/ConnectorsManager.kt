@@ -193,7 +193,7 @@ fun ConnectorsPage(user: User) {
         }
     }
 
-    working?.let { BusyDialog(it) }
+    working?.let { BusyDialog(it) { working = null } }
     shown?.let { (name, url) ->
         AlertDialog(
             onDismissRequest = {},
