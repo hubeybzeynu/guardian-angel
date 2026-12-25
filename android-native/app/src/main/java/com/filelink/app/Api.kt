@@ -154,6 +154,8 @@ class Store(ctx: Context) {
         p.edit().remove("session:$code").apply()
     }
 
+    fun number(k: String, d: Float) = p.getFloat(k, d)
+    fun setNumber(k: String, v: Float) { p.edit().putFloat(k, v).apply() }
     fun theme(): String = p.getString("theme", "system") ?: "system"
     fun setTheme(t: String) {
         p.edit().putString("theme", t).apply()
@@ -391,6 +393,10 @@ object Api {
     /** One picture of the PC screen as base64 JPEG. */
     /** Live picture quality: 0 = Fast (small), 1 = Balanced, 2 = Sharp. Older agents ignore it. */
     @Volatile var liveQuality = 1
+    /** How big and how fast the pointer is on the live screen. Kept on this phone. */
+    val pointerSize get() = store?.number("pointerSize", 0.8f) ?: 0.8f
+    val pointerSpeed get() = store?.number("pointerSpeed", 1f) ?: 1f
+    fun keepPointer(size: Float? = null, speed: Float? = null) { size?.let { store?.setNumber("pointerSize", it) }; speed?.let { store?.setNumber("pointerSpeed", it) } }
 
     /** One frame of the live view. `image` is null when nothing changed on the screen since the last frame. */
     class LiveFrame(val seq: Int, val width: Int, val height: Int, val px: Int, val py: Int, val image: String?, val wait: Int = 0)

@@ -111,7 +111,7 @@ fun SettingsScreen(
 
     BackHandler(enabled = page != null) { page = null }
     val title = when (page) {
-        "profile" -> "Profile"; "plans" -> "Plans & pricing"; "rooms" -> "Rooms"; "connectors" -> "Connectors"; "aiproviders" -> "AI providers"
+        "profile" -> "Profile"; "plans" -> "Plans & pricing"; "rooms" -> "Rooms"; "connectors" -> "Connectors"; "pcpasswords" -> "PC passwords"; "aiproviders" -> "AI providers"
         "appearance" -> "Appearance"; "help" -> "Help"; "privacy" -> "Privacy Policy"; "terms" -> "Terms of Service"
         "refunds" -> "Refund Policy"; "cookies" -> "Cookie Policy"; "delete-data" -> "Delete my data"
         "about" -> "About"; else -> "Settings"
@@ -148,6 +148,7 @@ fun SettingsScreen(
                     }
                     Group {
                         Row3(Icons.Filled.MeetingRoom, "Rooms", "${rooms.size} rooms") { page = "rooms" }
+                        Row3(Icons.Filled.Key, "PC passwords", "Unlock the settings on your PCs") { page = "pcpasswords" }
                         Row3(Icons.Filled.Power, "Connectors", "Links for AI assistants") { page = "connectors" }
                         Row3(Icons.Filled.AutoAwesome, "AI providers", "Your own keys, next one used when credit ends") { page = "aiproviders" }
                     }
@@ -180,6 +181,7 @@ fun SettingsScreen(
                 "profile" -> LoadGate(user, onUser, "profile") { ProfilePage(user, onUser, onLogout) }
                 "plans" -> LoadGate(user, onUser, "plans") { PlansPage(user, onUser) }
                 "rooms" -> LoadGate(user, onUser, "rooms") { RoomsManagePage(user, rooms, onRoomsChanged) }
+                "pcpasswords" -> Column(Modifier.verticalScroll(rememberScrollState())) { PcPasswordsPage(user) }
                 "connectors" -> LoadGate(user, onUser, "connectors") { ConnectorsPage(user) }
                 "aiproviders" -> AiProvidersPage(user)
                 "appearance" -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

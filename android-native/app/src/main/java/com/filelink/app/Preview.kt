@@ -18,8 +18,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -92,7 +90,7 @@ object Preview {
 fun OpeningFile(name: String, got: Pair<Long, Long>, problem: String?, onRetry: () -> Unit, onClose: () -> Unit) {
     var slow by remember(name, problem) { mutableStateOf(false) }
     LaunchedEffect(name, problem) { delay(8_000); slow = true }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+    FullScreen(onClose) {
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -56,6 +56,15 @@ fun FileLinkTheme(mode: String = "system", content: @Composable () -> Unit) {
             error = Color(0xFFC22727), onError = Color(0xFFFFFFFF),
         )
     }
+    // The clock and the buttons of the phone follow the app's own light or dark, not the phone's: dark signs on black cannot be read.
+    val act = androidx.compose.ui.platform.LocalContext.current.activity() as? MainActivity
+    LaunchedEffect(dark, act) {
+        val none = android.graphics.Color.TRANSPARENT
+        act?.enableEdgeToEdge(
+            if (dark) androidx.activity.SystemBarStyle.dark(none) else androidx.activity.SystemBarStyle.light(none, none),
+            if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.BLACK) else androidx.activity.SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.WHITE),
+        )
+    }
     val shapes = androidx.compose.material3.Shapes(
         extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
         small = androidx.compose.foundation.shape.RoundedCornerShape(6.dp),
@@ -107,7 +116,7 @@ class MainActivity : ComponentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     if (splash) SplashScreen { splash = false }
                     else if (intro) IntroScreen { store.cachePut("introSeen", "1"); intro = false; askPermissions() }
-                    else FileLinkApp(store, onTheme = { mode = store.theme() })
+                    else OnTop.Host { FileLinkApp(store, onTheme = { mode = store.theme() }) }
                 }
             }
         }

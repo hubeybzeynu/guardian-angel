@@ -37,8 +37,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -126,7 +124,7 @@ private suspend fun PointerInputScope.trackpad(
 
 @Composable
 fun RemoteFullScreen(
-    frame: Bitmap?, screen: Pair<Int, Int>, live: Boolean, busy: Boolean, note: String?,
+    frame: Bitmap?, screen: Pair<Int, Int>, live: Boolean, busy: Boolean, note: String?, onTake: (() -> Unit)? = null,
     onLive: (Boolean) -> Unit, onClose: () -> Unit,
     onClick: (Int, Int, String, Boolean) -> Unit,
     onPath: (List<Pair<Int, Int>>) -> Unit,
@@ -216,7 +214,8 @@ fun RemoteFullScreen(
     var menu by remember { mutableStateOf(false) }
     var immersive by remember { mutableStateOf(false) }   // full screen: only the PC screen, no header / toolbar / board
     var settings by remember { mutableStateOf(false) }
-    var speed by remember { mutableFloatStateOf(1f) }     // pointer speed
+    var speed by remember { mutableFloatStateOf(Api.pointerSpeed) }     // pointer speed
+    var pointer by remember { mutableFloatStateOf(Api.pointerSize) }
     val typeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val termFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(typing) { if (typing) { delay(150); runCatching { typeFocus.requestFocus() } } }
@@ -281,81 +280,23 @@ fun RemoteFullScreen(
         pan = Offset((pan.x * f + p.x).coerceIn(-mx, mx), (pan.y * f + p.y).coerceIn(-my, my))
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        // A Dialog window keeps its old size after a rotation; force it back to the whole screen.
-        val dlgView = androidx.compose.ui.platform.LocalView.current
-        val orientNow = androidx.compose.ui.platform.LocalConfiguration.current.orientation
-        val sizeNow = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp to it.screenHeightDp }
-        SideEffect {
-            (dlgView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { w ->
-                w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
-                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-                w.setGravity(android.view.Gravity.FILL)
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
-                w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                if (android.os.Build.VERSION.SDK_INT >= 28) {
-                    w.attributes = w.attributes.also { it.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
-                }
-                androidx.core.view.WindowInsetsControllerCompat(w, dlgView).also {
-                    it.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    it.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                }
-            }
-        }
-        // Height of the phone keyboard, measured from the visible part of the window (the insets API does not reach this dialog).
-        var kbPx by remember { mutableIntStateOf(0) }
-        DisposableEffect(dlgView) {
-            val l = android.view.ViewTreeObserver.OnGlobalLayoutListener {
-                val r = android.graphics.Rect(); dlgView.getWindowVisibleDisplayFrame(r)
-                val root = dlgView.rootView; val loc = IntArray(2); root.getLocationOnScreen(loc)
-                val d = (loc[1] + root.height) - r.bottom
-                kbPx = if (d > root.height * 0.15f) d else 0
-            }
-            dlgView.viewTreeObserver.addOnGlobalLayoutListener(l)
-            onDispose { runCatching { dlgView.viewTreeObserver.removeOnGlobalLayoutListener(l) } }
-        }
-        key(orientNow, sizeNow) {
+    FullScreen(onClose = { if (settings) settings = false else onClose() }) {
+        HideBars()
+        // Turned to the other side: the picture starts again in the middle, a moved picture would be off the screen.
+        val sideways = androidx.compose.ui.platform.LocalConfiguration.current.orientation
+        LaunchedEffect(sideways) { pan = Offset.Zero; zoom = 1f; launcher = Offset.Unspecified; menu = false }
         Surface(Modifier.fillMaxSize(), color = Color.Black) {
             // The keyboard pushes everything up (imePadding) so the typing box and the screen stay visible above it.
-            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).windowInsetsPadding(WindowInsets.systemBars).padding(bottom = with(androidx.compose.ui.platform.LocalDensity.current) { kbPx.toDp() })) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))) {
                 val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                val imeUp = kbPx > 0
+                val imeUp = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
                 // Full screen button + mouse settings (pen and pointer speed)
                 @Composable fun ActionButtons() {
                     IconButton(onClick = { uiTouch(); immersive = !immersive; menu = false }) {
                         Icon(if (immersive) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, if (immersive) "Exit full screen" else "Full screen", tint = Color.White)
                     }
                     Box {
-                        IconButton(onClick = { uiTouch(); settings = true }) { Icon(Icons.Filled.Tune, "Mouse settings", tint = Color.White) }
-                        // Compact panel: the three pen types in one row and the pointer speed under them, so it fits in landscape too.
-                        DropdownMenu(expanded = settings, onDismissRequest = { uiTouch(); settings = false }) {
-                            Column(Modifier.width(236.dp).padding(horizontal = 10.dp, vertical = 2.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                    Pen.values().forEach { p ->
-                                        Column(
-                                            Modifier.clip(RoundedCornerShape(8.dp))
-                                                .background(if (p == pen) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f) else Color.Transparent)
-                                                .clickable { uiTouch(); pen = p; typing = false; term = false; settings = false }
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            Icon(p.icon, p.label, Modifier.size(22.dp))
-                                            Text(p.label, fontSize = 10.sp, maxLines = 1)
-                                        }
-                                    }
-                                }
-                                var q by remember { mutableStateOf(Api.liveQuality) }
-                                Text("Picture", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    listOf("Fast", "Balanced", "Sharp").forEachIndexed { i, l ->
-                                        FilterChip(q == i, { uiTouch(); q = i; Api.liveQuality = i }, label = { Text(l, fontSize = 10.sp, maxLines = 1) })
-                                    }
-                                }
-                                Text("Pointer speed  ${"%.1f".format(speed)}×", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
-                                Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..3f, modifier = Modifier.height(32.dp))
-                            }
-                        }
+                        IconButton(onClick = { uiTouch(); settings = !settings; menu = false }) { Icon(Icons.Filled.Tune, "Mouse settings", tint = Color.White) }
                     }
                 }
                 if (!immersive && !(landscape && imeUp)) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -435,7 +376,7 @@ fun RemoteFullScreen(
                             // Arrow cursor, drawn at a constant size whatever the zoom
                             val cx = cursor.x * size.width
                             val cy = cursor.y * size.height
-                            livePointer(Offset(cx, cy), 0.95f * density / zoom, mark)
+                            livePointer(Offset(cx, cy), 0.75f * density * pointer / zoom, mark)
                         }
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.BottomCenter))
@@ -443,7 +384,13 @@ fun RemoteFullScreen(
                         Modifier.align(Alignment.TopEnd).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)).blockTouches(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) { ActionButtons() }
-                    note?.let { Text(it, color = Color(0xFFFF8A80), modifier = Modifier.align(Alignment.TopCenter).padding(8.dp), style = MaterialTheme.typography.bodySmall) }
+                    note?.let {
+                        // Beside the buttons in the corner, never under them.
+                        Row(Modifier.align(Alignment.TopCenter).padding(start = 8.dp, top = 8.dp, end = if (immersive) 104.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(it, Modifier.weight(1f, fill = false), color = if (onTake != null) Color.White else Color(0xFFFF8A80), style = MaterialTheme.typography.bodySmall)
+                            onTake?.let { t -> TextButton(onClick = { uiTouch(); t() }) { Text("Take over") } }
+                        }
+                    }
 
                     // Landscape: circular menu around a hub button (second circle for the extra actions). Drag the hub to move it.
                     if (landscape || immersive) {
@@ -668,7 +615,74 @@ fun RemoteFullScreen(
                     }
                 }
             }
-        }
+            // Drawn on this screen itself, not in a window of its own: a window beside a full-screen dialog is put in the wrong place on
+            // many phones and hung over the edge. Here it always fits, upright and sideways, and scrolls when the screen is low.
+            if (settings) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { uiTouch(); settings = false } })
+                BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).windowInsetsPadding(WindowInsets.systemBars).padding(8.dp)) {
+                    LiveSettings(
+                        Modifier.align(Alignment.TopEnd).padding(top = 48.dp).widthIn(max = 320.dp).fillMaxWidth().heightIn(max = maxHeight - 48.dp),
+                        pen, { uiTouch(); pen = it; typing = false; term = false },
+                        speed, { speed = it; Api.keepPointer(speed = it) },
+                        pointer, { pointer = it; Api.keepPointer(size = it) },
+                    ) { uiTouch(); settings = false }
+                }
+            }
         }
     }
 }
+
+/** Pen, picture, pointer speed and pointer size of the live screen. */
+@Composable
+private fun LiveSettings(
+    modifier: Modifier, pen: Pen, onPen: (Pen) -> Unit, speed: Float, onSpeed: (Float) -> Unit, size: Float, onSize: (Float) -> Unit, onClose: () -> Unit,
+) {
+    Surface(modifier.pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(16.dp), color = Color(0xFF1C1C1E), contentColor = Color.White, shadowElevation = 12.dp) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Mouse", Modifier.weight(1f), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "Close settings", tint = Color.White) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pen.values().forEach { p ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                            .background(if (p == pen) MaterialTheme.colorScheme.primary.copy(alpha = 0.32f) else Color(0xFF2C2C2E))
+                            .clickable { onPen(p) }.padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(p.icon, p.label, Modifier.size(22.dp), tint = Color.White)
+                        Text(p.label, fontSize = 11.sp, maxLines = 1, color = Color.White)
+                    }
+                }
+            }
+            Stepper("Pointer size", "${(size * 100).toInt()}%", size, 0.4f..2f, 0.1f, onSize)
+            Stepper("Pointer speed", "${"%.1f".format(speed)}×", speed, 0.5f..3f, 0.1f, onSpeed)
+            var q by remember { mutableStateOf(Api.liveQuality) }
+            Text("Picture", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Fast", "Balanced", "Sharp").forEachIndexed { i, l ->
+                    Box(
+                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (q == i) MaterialTheme.colorScheme.primary else Color(0xFF2C2C2E))
+                            .clickable { q = i; Api.liveQuality = i },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(l, fontSize = 12.sp, maxLines = 1, color = if (q == i) MaterialTheme.colorScheme.onPrimary else Color.White) }
+                }
+            }
+        }
+    }
+}
+
+/** A value with a smaller and a bigger button beside its slider. */
+@Composable
+fun Stepper(name: String, value: String, now: Float, range: ClosedFloatingPointRange<Float>, step: Float, set: (Float) -> Unit) {
+    Column {
+        Row { Text(name, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium); Text(value, style = MaterialTheme.typography.labelMedium) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { set((now - step).coerceIn(range)) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Remove, "$name smaller") }
+            Slider(now, set, Modifier.weight(1f).height(36.dp), valueRange = range)
+            IconButton(onClick = { set((now + step).coerceIn(range)) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Add, "$name bigger") }
+        }
+    }
+}
+

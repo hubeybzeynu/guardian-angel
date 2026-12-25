@@ -492,6 +492,7 @@ fun RoomScreen(
     var recents by remember { mutableStateOf<List<org.json.JSONObject>>(emptyList()) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     PowerWatch(session)
+    PcAskWatch(store)
 
     fun loadDevices() {
         scope.launch {
@@ -522,15 +523,13 @@ fun RoomScreen(
             recents = (0 until a.length()).map { a.getJSONObject(it) }
         }
     }
-    // The menu comes from the right, where its button is: the drawer reads right to left, everything in it left to right.
-    val ltr = androidx.compose.ui.platform.LocalLayoutDirection
-    CompositionLocalProvider(ltr provides androidx.compose.ui.unit.LayoutDirection.Rtl) {
+    // The menu comes from the left, where its button is.
     ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            ModalDrawerSheet(Modifier.width(348.dp), drawerShape = RoundedCornerShape(0.dp), drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer, windowInsets = WindowInsets(0, 0, 0, 0)) {
-                CompositionLocalProvider(ltr provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+            ModalDrawerSheet(Modifier.widthIn(max = 348.dp).fillMaxWidth(0.9f), drawerShape = RoundedCornerShape(0.dp), drawerContainerColor = MaterialTheme.colorScheme.surfaceContainer, windowInsets = WindowInsets(0, 0, 0, 0)) {
+                run {
                     fun go(action: () -> Unit) { scope.launch { drawer.close() }; action() }
                     RoomMenu(
                         user, tab, recents,
@@ -546,7 +545,6 @@ fun RoomScreen(
             }
         },
     ) {
-        CompositionLocalProvider(ltr provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -558,12 +556,14 @@ fun RoomScreen(
                             if (tab != Tab.Wall) Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
+                    navigationIcon = {
+                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Menu, "Menu", Modifier.size(30.dp)) }
+                    },
                     actions = {
                         val liveN = Transfers.jobs.count { it.live }
                         IconButton(onClick = { Transfers.dialog = true }, modifier = Modifier.size(48.dp)) {
                             BadgedBox(badge = { if (liveN > 0) Badge { Text("$liveN") } }) { Icon(Icons.Outlined.Download, "Transfers", Modifier.size(26.dp)) }
                         }
-                        IconButton(onClick = { scope.launch { drawer.open() } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Menu, "Menu", Modifier.size(30.dp)) }
                         Spacer(Modifier.width(4.dp))
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -590,8 +590,6 @@ fun RoomScreen(
             }
             }
         }
-        }
-    }
     }
 
     TransfersDialog()

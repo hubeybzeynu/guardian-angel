@@ -401,7 +401,7 @@ internal fun DevicePage(session: RoomSession, pc: String, online: Boolean, onCon
     @Composable fun Head(t: String) = Text(t, Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
     val about by produceState<List<Pair<String, String>>?>(null, pc, online) { if (online) value = runCatching { pcRows(Api.rpc(session, pc, "sysinfo")) }.getOrNull() }
     // Over the whole app, so the list behind it keeps its place.
-    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    FullScreen(onClose) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to all devices") }
@@ -416,6 +416,7 @@ internal fun DevicePage(session: RoomSession, pc: String, online: Boolean, onCon
                 Head("About this PC")
                 rows.forEach { (k, v) -> Row { Text(k, Modifier.weight(0.4f), color = grey, style = MaterialTheme.typography.bodyMedium); Text(v, Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium) } }
             }
+            PcSettingsSection(session, pc) { Head(it) }
             if (online) OpenNow(session, pc) else Text("This PC is off. What it did before is below.", color = grey)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(1 to "Last 24 hours", 7 to "Last 7 days").forEachIndexed { i, (d, l) -> SegmentedButton(days == d, { days = d }, SegmentedButtonDefaults.itemShape(i, 2)) { Text(l) } }

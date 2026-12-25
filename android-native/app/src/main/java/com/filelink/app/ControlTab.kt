@@ -108,7 +108,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     var keysOn by remember { mutableStateOf(true) }
     var marksOn by remember { mutableStateOf(true) }
     var zoom by remember { mutableFloatStateOf(1f) }
-    var pointerSize by remember { mutableFloatStateOf(1f) }
+    var pointerSize by remember { mutableFloatStateOf(Api.pointerSize) }
     fun show(what: String) {
         did = Did(what)
         if (marksOn) scope.launch { mark.show(when (what) { "up" -> PointerMark.Kind.Up; "down" -> PointerMark.Kind.Down; "right" -> PointerMark.Kind.RightClick; else -> PointerMark.Kind.Click }) }
@@ -119,8 +119,11 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         return org.json.JSONObject()
     }
 
+    // Only one at a time uses the mouse and keyboard of a PC. This one is held by somebody else.
+    var inUse by remember(target?.id) { mutableStateOf(false) }
     fun fail(e: Throwable) {
         note = if (e is ApiException) e.message else "No connection. Check your internet."
+        inUse = e is ApiException && e.status == 409 && e.message?.contains("is using") == true
     }
 
     suspend fun grab() {
@@ -213,7 +216,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         scope.launch {
             busy = true
             try {
-                block(); note = null
+                block(); note = null; inUse = false
             } catch (e: Exception) {
                 fail(e)
             }
@@ -288,8 +291,17 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     if (target != null && remoteAlert) RemoteAlertSheet(session, target) { remoteAlert = false }
     if (target != null && remoteSend) RemoteSendFile(session, target) { remoteSend = false }
     if (target != null && remoteFiles) RemoteExplorerSheet(session, target) { remoteFiles = false }
+    // Free again: the line goes away by itself.
+    LaunchedEffect(inUse, target?.id) {
+        while (inUse && target != null) {
+            kotlinx.coroutines.delay(4_000)
+            val by = runCatching { Api.call("pcUser", mapOf("target" to target.id), session = session) }.getOrNull() ?: continue
+            if (by.isNull("usedBy") || by.optJSONObject("usedBy")?.optBoolean("mine") == true) { inUse = false; note = null }
+        }
+    }
+    fun take() { act { Api.call("pcTake", mapOf("target" to (target?.id ?: "")), session = session, user = store.getUser()) } }
     if (full && target != null) RemoteFullScreen(
-        frame = if (live) frame else null, screen = screen, live = live, busy = busy, note = note,
+        frame = if (live) frame else null, screen = screen, live = live, busy = busy, note = note, onTake = if (inUse) ({ take() }) else null,
         onLive = { live = it }, onClose = { full = false },
         onClick = { x, y, b, d -> click(x to y, b, d) },
         onPath = { pts ->
@@ -426,7 +438,12 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                     }
                 }
             }
-            note?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall) }
+            if (inUse) Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(note ?: "Somebody else is using this PC.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.width(8.dp)); Button(onClick = { take() }, shape = RoundedCornerShape(8.dp)) { Text("Take over") }
+                }
+            } else note?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall) }
 
             if (practice == null) Button(onClick = { live = !live }, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(50.dp),
                 colors = if (live) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors()) {
@@ -475,7 +492,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                 } else if (m == PanelMode.Display) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Named("Zoom", "${(zoom * 100).toInt()}%"); Slider(zoom, { zoom = it }, valueRange = 1f..5f)
-                        Named("Pointer size", "${(pointerSize * 100).toInt()}%"); Slider(pointerSize, { pointerSize = it }, valueRange = 0.6f..3f)
+                        Stepper("Pointer size", "${(pointerSize * 100).toInt()}%", pointerSize, 0.4f..2f, 0.1f) { pointerSize = it; Api.keepPointer(size = it) }
                         OnOff("Show clicks and scrolling", marksOn) { marksOn = it }
                         OutlinedButton(onClick = { full = true }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp)) { Icon(Icons.Filled.Fullscreen, null); Spacer(Modifier.width(8.dp)); Text("Full screen") }
                     }
