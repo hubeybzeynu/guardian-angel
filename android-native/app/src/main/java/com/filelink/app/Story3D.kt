@@ -62,6 +62,8 @@ fun Story3D(onDone: () -> Unit, onFail: () -> Unit) {
             factory = { ctx ->
                 WebView(ctx).apply {
                     web = this
+                    // Without this the page is told that its window has no height.
+                    layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
                     setBackgroundColor(ground.toArgb())
                     isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
                     settings.javaScriptEnabled = true

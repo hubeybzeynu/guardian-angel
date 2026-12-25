@@ -12,8 +12,8 @@ android {
         applicationId = "com.filelink.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 160
-        versionName = "5.4.1"
+        versionCode = 161
+        versionName = "5.4.2"
         vectorDrawables.useSupportLibrary = true
     }
     // Two separate apps: FileLink connects to your real PCs, FileLink Demo only shows pretend ones.
