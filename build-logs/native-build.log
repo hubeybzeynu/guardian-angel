@@ -11,12 +11,11 @@ Daemon will be stopped at the end of the build
 > Task :app:generateDemoReleaseResources
 > Task :app:packageDemoReleaseResources
 > Task :app:createDemoReleaseCompatibleScreenManifests
-> Task :app:mergeDemoReleaseResources
 > Task :app:extractDeepLinksDemoRelease
+> Task :app:mergeDemoReleaseResources
 > Task :app:parseDemoReleaseLocalResources
 > Task :app:processDemoReleaseMainManifest
 > Task :app:processDemoReleaseManifest
-> Task :app:processDemoReleaseManifestForPackage
 > Task :app:javaPreCompileDemoRelease
 > Task :app:extractProguardFiles
 > Task :app:mergeDemoReleaseJniLibFolders
@@ -26,21 +25,22 @@ Daemon will be stopped at the end of the build
 > Task :app:stripDemoReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
 
-> Task :app:processDemoReleaseResources
 > Task :app:desugarDemoReleaseFileDependencies
 > Task :app:extractDemoReleaseNativeSymbolTables
 > Task :app:mergeDemoReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:processDemoReleaseManifestForPackage
+> Task :app:checkDemoReleaseDuplicateClasses
 > Task :app:mergeDemoReleaseStartupProfile
+> Task :app:processDemoReleaseResources
 > Task :app:mergeDemoReleaseShaders
 > Task :app:compileDemoReleaseShaders NO-SOURCE
 > Task :app:generateDemoReleaseAssets UP-TO-DATE
-> Task :app:checkDemoReleaseDuplicateClasses
 > Task :app:mergeDemoReleaseAssets
-> Task :app:compressDemoReleaseAssets
 > Task :app:extractDemoReleaseVersionControlInfo
+> Task :app:compressDemoReleaseAssets
 > Task :app:collectDemoReleaseDependencies
-> Task :app:optimizeDemoReleaseResources
 > Task :app:sdkDemoReleaseDependencyData
+> Task :app:optimizeDemoReleaseResources
 > Task :app:writeDemoReleaseAppMetadata
 > Task :app:writeDemoReleaseSigningConfigVersions
 > Task :app:preRealReleaseBuild UP-TO-DATE
@@ -56,9 +56,14 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:mergeRealReleaseResources
 > Task :app:processRealReleaseMainManifest
 > Task :app:processRealReleaseManifest
-> Task :app:processRealReleaseManifestForPackage
 > Task :app:javaPreCompileRealRelease
+> Task :app:processRealReleaseManifestForPackage
 > Task :app:mergeRealReleaseJniLibFolders
+
+> Task :app:compileDemoReleaseKotlin
+e: The daemon has terminated unexpectedly on startup attempt #1 with error code: 0. The daemon process output:
+    1. Kotlin compile daemon is ready
+
 > Task :app:mergeRealReleaseNativeLibs
 > Task :app:processRealReleaseResources
 
@@ -78,13 +83,12 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:generateRealReleaseAssets UP-TO-DATE
 > Task :app:mergeRealReleaseAssets
 > Task :app:extractRealReleaseVersionControlInfo
+> Task :app:optimizeRealReleaseResources
 > Task :app:compressRealReleaseAssets
 > Task :app:collectRealReleaseDependencies
 > Task :app:sdkRealReleaseDependencyData
 > Task :app:writeRealReleaseAppMetadata
-> Task :app:optimizeRealReleaseResources
 > Task :app:writeRealReleaseSigningConfigVersions
-> Task :app:compileDemoReleaseKotlin
 > Task :app:compileRealReleaseKotlin
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/AiTab.kt:414:81 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:129:52 'var isSpeakerphoneOn: Boolean' is deprecated. Deprecated in Java.
@@ -203,28 +207,28 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:compileRealReleaseJavaWithJavac
 > Task :app:generateRealReleaseLintVitalReportModel
 > Task :app:mergeDemoReleaseJavaResource
-> Task :app:mergeDexDemoRelease
 > Task :app:lintVitalAnalyzeDemoRelease
+> Task :app:mergeDexDemoRelease
 > Task :app:dexBuilderRealRelease
 > Task :app:compileDemoReleaseArtProfile
+> Task :app:lintVitalAnalyzeRealRelease
 > Task :app:mergeDexRealRelease
 > Task :app:mergeRealReleaseGlobalSynthetics
 > Task :app:compileRealReleaseArtProfile
 > Task :app:processRealReleaseJavaRes
-> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageDemoRelease
 > Task :app:createDemoReleaseApkListingFileRedirect
+> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageRealRelease
 > Task :app:createRealReleaseApkListingFileRedirect
-> Task :app:lintVitalAnalyzeRealRelease
-> Task :app:lintVitalReportDemoRelease
-> Task :app:lintVitalDemoRelease
-> Task :app:assembleDemoRelease
 > Task :app:lintVitalReportRealRelease
 > Task :app:lintVitalRealRelease
 > Task :app:assembleRealRelease
+> Task :app:lintVitalReportDemoRelease
+> Task :app:lintVitalDemoRelease
+> Task :app:assembleDemoRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798271012044.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798277095457.json
 
-BUILD SUCCESSFUL in 2m 47s
+BUILD SUCCESSFUL in 3m 58s
 96 actionable tasks: 96 executed
