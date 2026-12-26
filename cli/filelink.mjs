@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FileLink CLI (single-file build of filelink-cli 1.9.28). Source: filelink-cli/. Do not edit.
+// FileLink CLI (single-file build of filelink-cli 1.16.0). Source: filelink-cli/. Do not edit.
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn2, res, err3) => function __init() {
@@ -300,17 +300,17 @@ async function Lr() {
 async function Xn() {
   return await import("node:crypto");
 }
-async function fs6() {
+async function fs7() {
   let { createHash: t } = await Xn(), e = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
   if (!e) throw new h("The server has no secret to protect the GitHub token", 500);
   return t("sha256").update(`filelink-github:${e}`).digest();
 }
 async function hs(t) {
-  let { createCipheriv: e, randomBytes: n } = await Xn(), r = n(12), i = e("aes-256-gcm", await fs6(), r), o = Buffer.concat([i.update(t, "utf8"), i.final()]);
+  let { createCipheriv: e, randomBytes: n } = await Xn(), r = n(12), i = e("aes-256-gcm", await fs7(), r), o = Buffer.concat([i.update(t, "utf8"), i.final()]);
   return [r, i.getAuthTag(), o].map((a) => a.toString("base64")).join(".");
 }
 async function gs(t) {
-  let { createDecipheriv: e } = await Xn(), [n, r, i] = t.split(".").map((a) => Buffer.from(a, "base64")), o = e("aes-256-gcm", await fs6(), n);
+  let { createDecipheriv: e } = await Xn(), [n, r, i] = t.split(".").map((a) => Buffer.from(a, "base64")), o = e("aes-256-gcm", await fs7(), n);
   return o.setAuthTag(r), Buffer.concat([o.update(i), o.final()]).toString("utf8");
 }
 async function Mr(t, e, n = {}) {
@@ -7166,11 +7166,11 @@ __export(wol_exports, {
   sendMagicPacket: () => sendMagicPacket
 });
 import dgram4 from "node:dgram";
-import os15 from "node:os";
-function parseMac(text) {
-  const hex = String(text ?? "").trim().replace(/[:\-.]/g, "");
-  if (!/^[0-9a-fA-F]{12}$/.test(hex)) return null;
-  return Buffer.from(hex, "hex");
+import os13 from "node:os";
+function parseMac(text2) {
+  const hex2 = String(text2 ?? "").trim().replace(/[:\-.]/g, "");
+  if (!/^[0-9a-fA-F]{12}$/.test(hex2)) return null;
+  return Buffer.from(hex2, "hex");
 }
 function buildMagicPacket(mac) {
   const m = Buffer.isBuffer(mac) ? mac : parseMac(mac);
@@ -7179,8 +7179,8 @@ function buildMagicPacket(mac) {
 }
 function ownMacs() {
   const out = [];
-  for (const [name, list] of Object.entries(os15.networkInterfaces())) {
-    for (const i of list || []) {
+  for (const [name, list2] of Object.entries(os13.networkInterfaces())) {
+    for (const i of list2 || []) {
       if (i.internal || !i.mac || i.mac === "00:00:00:00:00:00" || i.family !== "IPv4") continue;
       out.push({ name, mac: i.mac, address: i.address });
     }
@@ -7189,8 +7189,8 @@ function ownMacs() {
 }
 function broadcastTargets() {
   const t = /* @__PURE__ */ new Set(["255.255.255.255"]);
-  for (const list of Object.values(os15.networkInterfaces())) {
-    for (const i of list || []) {
+  for (const list2 of Object.values(os13.networkInterfaces())) {
+    for (const i of list2 || []) {
       if (i.internal || i.family !== "IPv4" || !i.netmask) continue;
       const a = i.address.split(".").map(Number);
       const m = i.netmask.split(".").map(Number);
@@ -7285,9 +7285,9 @@ var ctx = {
   /** The upload in flight (if any), so Ctrl+C can cancel it instead of leaving a half-finished record. */
   activeUpload: null
 };
-function shellAllowed(now2 = Date.now()) {
+function shellAllowed(now = Date.now()) {
   if (!ctx.shellEnabled) return false;
-  if (ctx.controlUntil && now2 >= ctx.controlUntil) {
+  if (ctx.controlUntil && now >= ctx.controlUntil) {
     ctx.shellEnabled = false;
     ctx.controlUntil = 0;
     return false;
@@ -7301,9 +7301,12 @@ import os2 from "node:os";
 import fs from "node:fs";
 var STATE_FILE = path2.join(os2.homedir(), ".filelink.json");
 var INBOX = path2.resolve(process.cwd(), "filelink-inbox");
+var MOVED = { "https://filelinkhub.vercel.app": "https://filelinkhub.netlify.app" };
+var movedOrigin = (origin) => MOVED[String(origin || "").replace(/\/+$/, "")] || origin;
+var moved = (s) => s?.origin ? { ...s, origin: movedOrigin(s.origin) } : s;
 function loadState() {
   try {
-    return JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    return moved(JSON.parse(fs.readFileSync(STATE_FILE, "utf8")));
   } catch {
     return null;
   }
@@ -7322,19 +7325,19 @@ function parseLink(link) {
     const url = new URL(raw);
     const code = url.searchParams.get("code") || url.pathname.split("/").filter(Boolean).pop();
     if (!code) throw new Error("That link has no room code in it");
-    return { origin: url.origin, code: code.toUpperCase() };
+    return { origin: movedOrigin(url.origin), code: code.toUpperCase() };
   }
-  const saved = loadState();
-  if (!saved?.origin) throw new Error("Use the full link the website gave you the first time");
-  return { origin: saved.origin, code: raw.toUpperCase() };
+  const saved2 = loadState();
+  if (!saved2?.origin) throw new Error("Use the full link the website gave you the first time");
+  return { origin: saved2.origin, code: raw.toUpperCase() };
 }
 var ACCOUNT_FILE = path2.join(os2.homedir(), ".filelink-account.json");
-var OFFICIAL_ORIGIN = "https://filelinkpro1.lovable.app";
-var DEFAULT_ORIGIN = /^https?:\/\//i.test(process.env.FILELINK_SERVER || "") ? process.env.FILELINK_SERVER.replace(/\/+$/, "") : OFFICIAL_ORIGIN;
+var OFFICIAL_ORIGIN = "https://filelinkhub.netlify.app";
+var DEFAULT_ORIGIN = /^https?:\/\//i.test(process.env.FILELINK_SERVER || "") ? movedOrigin(process.env.FILELINK_SERVER) : OFFICIAL_ORIGIN;
 var defaultOrigin = () => DEFAULT_ORIGIN;
 function loadAccount() {
   try {
-    return JSON.parse(fs.readFileSync(ACCOUNT_FILE, "utf8"));
+    return moved(JSON.parse(fs.readFileSync(ACCOUNT_FILE, "utf8")));
   } catch {
     return null;
   }
@@ -7412,8 +7415,8 @@ function classifyInterface(name, address) {
 var KIND_LABEL = { wifi: "Wi-Fi", cable: "Cable (Ethernet)", "direct-cable": "Direct cable to another PC", other: "Network" };
 function describeInterfaces(ifaces = os3.networkInterfaces()) {
   const rows = [];
-  for (const [name, list] of Object.entries(ifaces)) {
-    for (const i of list ?? []) {
+  for (const [name, list2] of Object.entries(ifaces)) {
+    for (const i of list2 ?? []) {
       if (!i || i.family !== "IPv4" || i.internal) continue;
       rows.push({ name, address: i.address, kind: classifyInterface(name, i.address) });
     }
@@ -7440,27 +7443,30 @@ var c = {
   cyan: "\x1B[36m",
   yellow: "\x1B[33m",
   red: "\x1B[31m",
-  // Matches the app/site icon's blue (a bright, slightly cyan-leaning blue
-  // on near-black) — used only by banner() below, everything else keeps
-  // the original palette.
+  // The frames of the drawn PCs, and a screen that is on (white letters on blue) or off.
   blue: "\x1B[38;5;33m",
-  blueBright: "\x1B[38;5;75m"
+  blueBright: "\x1B[38;5;75m",
+  lit: "\x1B[48;5;33;38;5;231;1m",
+  unlit: "\x1B[48;5;236;38;5;247m"
 };
 var say = (m = "") => console.log(m);
 var err = (m) => console.log(`${c.red}! ${m}${c.reset}`);
 var ok = (m) => console.log(`${c.green}${m}${c.reset}`);
 var info = (m) => console.log(`${c.dim}${m}${c.reset}`);
+function screenLabel(name) {
+  const number = String(name).match(/(\d{1,3})(?!.*\d)/)?.[1];
+  if (number) return number;
+  const words2 = String(name).split(/[\s._-]+/).filter(Boolean);
+  return (words2.length > 1 ? words2.map((w) => w[0]).join("") : String(name)).slice(0, 2).toUpperCase();
+}
+function face(name, on2) {
+  const label = screenLabel(name);
+  const pad = 5 - label.length;
+  return `${on2 ? c.lit : c.unlit}${" ".repeat(Math.ceil(pad / 2))}${label}${" ".repeat(Math.floor(pad / 2))}${c.reset}`;
+}
 function banner() {
-  const line1 = `  ${c.blueBright}\u25BA${c.reset} ${c.bold}${c.blueBright}FileLink${c.reset}` + " ".repeat(18);
-  const line2 = `  ${c.dim}send \xB7 receive \xB7 remote PC${c.reset}  `;
-  say(
-    [
-      `${c.blue}\u256D\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256E${c.reset}`,
-      `${c.blue}\u2502${c.reset}${line1}${c.blue}\u2502${c.reset}`,
-      `${c.blue}\u2502${c.reset}${line2}${c.blue}\u2502${c.reset}`,
-      `${c.blue}\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256F${c.reset}`
-    ].join("\n")
-  );
+  say(`${c.lit}  FileLink  ${c.reset}`);
+  say(`${c.dim}Your PCs, from any terminal${c.reset}`);
 }
 function humanSize(n) {
   const units = ["B", "KB", "MB", "GB"];
@@ -7471,6 +7477,50 @@ function humanSize(n) {
     i++;
   }
   return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)}${units[i]}`;
+}
+var SYMBOLS = [["\u2705\u2714\u2611", "\u2713"], ["\u274C\u2716\u2718\u26D4\u{1F6AB}", "\u2717"], ["\u26A0\u{1F6A8}", "!"], ["\u2139", "i"], ["\u{1F4A1}", "\u2022"], ["\u25B6", "\u25BA"]];
+function plainSymbols(text2) {
+  return String(text2).replace(
+    /([\u2139\u231A-\u23FF\u25B6\u2600-\u27BF\u2B00-\u2BFF\u{1F000}-\u{1FAFF}])[\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*( ?)/gu,
+    (_m2, ch, gap) => {
+      if ("\u2713\u2717".includes(ch)) return ch + gap;
+      const hit2 = SYMBOLS.find(([set2]) => [...set2].includes(ch));
+      return hit2 ? hit2[1] + gap : "";
+    }
+  );
+}
+async function animatedBanner(out = process.stdout) {
+  const L = c.blue;
+  const R = c.reset;
+  const frame = (n) => {
+    const line = "\u2501".repeat(Math.min(n, 4) * 5).padStart(Math.floor(10 + Math.min(n, 4) * 2.5)).padEnd(20);
+    const full = n > 4;
+    const row = (t) => full ? `${c.lit}${t}${R}` : t === "      FileLink      " ? `${c.blueBright}${line}${R}` : " ".repeat(20);
+    return [
+      `           ${L}\u256D\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256E${R}`,
+      `  \u256D\u2500\u2500\u2500\u2500\u2500\u256E  ${L}\u2502${R}${row(" ".repeat(20))}${L}\u2502${R}`,
+      `  \u2502${c.lit}     ${R}\u2502  ${L}\u2502${R}${row("      FileLink      ")}${L}\u2502${R}`,
+      `  \u2502     \u2502  ${L}\u2502${R}${row(" ".repeat(20))}${L}\u2502${R}`,
+      `  \u2502     \u2502  ${L}\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u252C\u252C\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256F${R}`,
+      `  \u2570\u2500\u2500\u2500\u2500\u2500\u256F          ${L}\u2500\u2500\u2534\u2534\u2500\u2500${R}`
+    ];
+  };
+  if ((out.columns || 80) < 40) return banner();
+  const still = !out.isTTY || process.env.CI || process.env.NO_COLOR;
+  if (still) {
+    out.write(frame(5).join("\n") + "\n");
+    return;
+  }
+  const rows = frame(0).length;
+  out.write("\x1B[?25l");
+  try {
+    for (let n = 0; n <= 5; n++) {
+      out.write((n ? `\x1B[${rows}A` : "") + frame(n).map((l) => `\x1B[2K${l}`).join("\n") + "\n");
+      await new Promise((r) => setTimeout(r, n === 0 ? 180 : 70));
+    }
+  } finally {
+    out.write("\x1B[?25h");
+  }
 }
 
 // filelink-cli/src/api/retry.mjs
@@ -7492,9 +7542,9 @@ function reconnectDelay(attempt, rand = Math.random) {
   const factor = 1 + (rand() * 2 - 1) * RECONNECT_JITTER;
   return Math.max(1, Math.round(base * factor));
 }
-async function sleepWhile(ms2, keepGoing) {
+async function sleepWhile(ms2, keepGoing, step2 = 250) {
   const end = Date.now() + ms2;
-  while (keepGoing() && Date.now() < end) await sleep(Math.min(250, Math.max(1, end - Date.now())));
+  while (keepGoing() && Date.now() < end) await sleep(Math.min(step2, Math.max(1, end - Date.now())));
 }
 var REQUEST_TIMEOUT_MS = envMs("FILELINK_REQUEST_TIMEOUT_MS", 2e4, 50);
 var RETRY_BASE_MS = envMs("FILELINK_RETRY_BASE_MS", 400, 1);
@@ -7518,7 +7568,7 @@ function linkRestored() {
   ok(`reconnected after ${secs(Date.now() - linkState.since)}`);
   return true;
 }
-async function waitForServer(deadline2) {
+async function waitForServer(deadline) {
   for (let attempt = 0; ; attempt++) {
     await sleep(reconnectDelay(attempt));
     try {
@@ -7526,31 +7576,31 @@ async function waitForServer(deadline2) {
       if (![502, 503, 504].includes(r.status)) return true;
     } catch {
     }
-    if (Date.now() >= deadline2) return false;
+    if (Date.now() >= deadline) return false;
   }
 }
 async function withRetry(fn2, tries = 5) {
-  const deadline2 = Date.now() + TRANSFER_WAIT_MS;
+  const deadline = Date.now() + TRANSFER_WAIT_MS;
   let waited = false;
   for (; ; ) {
-    let last;
+    let last2;
     for (let i = 0; i < tries; i++) {
       try {
         const v = await fn2(i);
         if (waited) ok("connection is back \u2014 continuing");
         return v;
       } catch (e) {
-        last = e;
+        last2 = e;
         if (!isTransient(e) || i === tries - 1) break;
         await sleep(Math.min(8e3, RETRY_BASE_MS * 2 ** i));
       }
     }
-    if (!isOffline(last) || Date.now() >= deadline2) throw last;
+    if (!isOffline(last2) || Date.now() >= deadline) throw last2;
     if (!waited) {
       waited = true;
       info(`connection lost \u2014 waiting for FileLink, retrying every ${secs(RECONNECT_MS)}`);
     }
-    if (!await waitForServer(deadline2)) throw last;
+    if (!await waitForServer(deadline)) throw last2;
   }
 }
 
@@ -7693,6 +7743,206 @@ async function uploadFileTo(abs, { folder, to: to2 }) {
   throw lastErr;
 }
 
+// filelink-cli/src/cli/control.mjs
+import fs4 from "node:fs";
+import path4 from "node:path";
+import { spawn } from "node:child_process";
+var EDGE = /^["']|["']$/g;
+var words = (line) => (line.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((w) => w.replace(EDGE, ""));
+async function pcs() {
+  const { devices } = await api("devices");
+  return devices.filter((d) => d.clientKind !== "web" && d.platform !== "connector");
+}
+function pick(list2, asked2) {
+  if (!asked2) throw new Error("Which PC? Example: run LAB-PC-04 ipconfig");
+  if (/^(all|\*)$/i.test(asked2)) {
+    const on2 = list2.filter((d) => d.online);
+    if (!on2.length) throw new Error("No PC is on right now");
+    return on2;
+  }
+  return asked2.split(",").map((part) => {
+    const w = part.trim().replace(/^@/, "").toLowerCase();
+    const same2 = list2.find((d) => d.name.toLowerCase() === w);
+    const like = same2 ? [same2] : list2.filter((d) => d.name.toLowerCase().startsWith(w));
+    if (like.length > 1) throw new Error(`"${part}" fits ${like.map((d) => d.name).join(", ")}. Type more of the name`);
+    if (!like.length) throw new Error(`No PC is called "${part}". Type devices to see them`);
+    if (!like[0].online) throw new Error(`${like[0].name} is off`);
+    return like[0];
+  });
+}
+function when(text2, now = /* @__PURE__ */ new Date()) {
+  const clock2 = /^(\d{1,2}):(\d{2})$/.exec(text2);
+  if (clock2) {
+    const at2 = new Date(now);
+    at2.setHours(Number(clock2[1]), Number(clock2[2]), 0, 0);
+    if (at2 <= now) at2.setDate(at2.getDate() + 1);
+    return Math.round((at2 - now) / 1e3);
+  }
+  const m = /^(\d+)\s*(s|m|min|h)?$/i.exec(text2);
+  if (!m) return null;
+  return Number(m[1]) * { s: 1, m: 60, min: 60, h: 3600 }[(m[2] ?? "m").toLowerCase()];
+}
+var control = (pc2, command, extra = {}) => api("control", { target: pc2.name, command, ...extra });
+async function runOn(pc2, command, print) {
+  const { callId } = await api("rpcExec", { target: pc2.name, method: "exec", params: { command } });
+  let shown = 0;
+  for (; ; ) {
+    const r = await api("rpcStatus", { callId });
+    for (const chunk of (r.chunks ?? []).slice(shown)) print(typeof chunk === "string" ? chunk : chunk?.text ?? "");
+    shown = r.chunks?.length ?? shown;
+    if (r.status === "done") return r.result?.code ?? 0;
+    if (r.status === "error") throw new Error(r.error ?? "It did not work");
+    await new Promise((go2) => setTimeout(go2, 450));
+  }
+}
+var HELP = {
+  run: "run <pc|a,b|all> <command>",
+  screen: "screen <pc>",
+  open: "open <pc> <address, file or program>",
+  type: "type <pc> <text>",
+  keys: "keys <pc> ctrl+x",
+  msg: "msg <pc|all> <text>",
+  clip: "clip <pc> [text]",
+  apps: "apps <pc>",
+  end: "end <pc> <number from apps>",
+  power: "power <pc|a,b|all> shutdown|restart|sleep|lock|logout [in 10m | at 20:30] [together]",
+  cancel: "cancel <pc|all>"
+};
+var CONTROL_COMMANDS = /* @__PURE__ */ new Set([...Object.keys(HELP), "plans", "overview"]);
+async function controlCommand(name, args, ask3) {
+  if (!CONTROL_COMMANDS.has(name)) return false;
+  if (name === "plans") return await plans(), true;
+  if (name === "overview") return await overview(), true;
+  if (!args.length) return err(`Use it like this: ${HELP[name]}`), true;
+  const list2 = pick(await pcs(), args[0]);
+  const rest = args.slice(1);
+  const text2 = rest.join(" ");
+  const need = () => {
+    if (!text2) throw new Error(`Use it like this: ${HELP[name]}`);
+    return text2;
+  };
+  if (name === "run") {
+    need();
+    await Promise.all(
+      list2.map(async (pc2) => {
+        let out = "";
+        const many = list2.length > 1;
+        const code = await runOn(pc2, text2, (t) => many ? out += t : process.stdout.write(t)).catch((e) => (out += e.message, 1));
+        if (many) say(`
+${c.bold}${pc2.name}${c.reset}${code ? ` ${c.dim}(code ${code})${c.reset}` : ""}
+${out.trimEnd()}`);
+        else if (out) err(out);
+        else say("");
+      })
+    );
+  } else if (name === "screen") {
+    const r = await api("rpc", { target: list2[0].name, method: "screenshot", params: { preview: false } });
+    const pic = r.result?.image ?? r.result?.data;
+    if (!pic) throw new Error("The PC sent no picture");
+    fs4.mkdirSync(INBOX, { recursive: true });
+    const file2 = path4.join(INBOX, `${list2[0].name.replace(/[^\w.-]+/g, "_")}-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.jpg`);
+    fs4.writeFileSync(file2, Buffer.from(String(pic).replace(/^data:[^,]+,/, ""), "base64"));
+    ok(`saved ${file2}`);
+    if (process.platform === "win32") spawn("cmd", ["/c", "start", "", file2], { detached: true, stdio: "ignore" }).unref();
+  } else if (name === "open") {
+    await runOn(list2[0], `start "" "${need().replace(/"/g, "")}"`, () => {
+    });
+    ok(`opened on ${list2[0].name}`);
+  } else if (name === "type") {
+    await control(list2[0], "keyboardType", { text: need(), enter: false });
+    ok(`typed on ${list2[0].name}`);
+  } else if (name === "keys") {
+    await control(list2[0], "keyboardShortcut", { keys: need().replace(/\s+/g, "").toLowerCase() });
+    ok(`pressed ${text2} on ${list2[0].name}`);
+  } else if (name === "msg") {
+    need();
+    for (const pc2 of list2) {
+      await control(pc2, "alert", { title: "Message", content: text2, kind: "info" });
+      ok(`shown on ${pc2.name}`);
+    }
+  } else if (name === "clip") {
+    if (text2) {
+      await api("rpc", { target: list2[0].name, method: "clipboardWrite", params: { text: text2 } });
+      ok(`copied on ${list2[0].name}. Press Ctrl+V there`);
+    } else {
+      const r = await api("rpc", { target: list2[0].name, method: "clipboardHistory", params: {} });
+      const l = r.result?.entries ?? [];
+      if (!l.length) info("nothing was copied there yet");
+      for (const x of l.slice(0, 10)) say(`  ${c.dim}${new Date(x.at ?? x.ts).toLocaleTimeString()}${c.reset}  ${x.text.slice(0, 200)}`);
+    }
+  } else if (name === "apps") {
+    const r = await api("rpc", { target: list2[0].name, method: "tasklist", params: {} });
+    const l = (r.result?.processes ?? []).filter((p) => p.windowTitle?.trim());
+    if (!l.length) info("no window is open there");
+    for (const p of l) say(`  ${String(p.pid).padStart(6)}  ${c.cyan}${p.name}${c.reset}  ${p.windowTitle}`);
+  } else if (name === "end") {
+    if (!/^\d+$/.test(text2)) throw new Error(`Use it like this: ${HELP.end}`);
+    if (await ask3(`End ${text2} on ${list2[0].name}? Work that is not saved is lost.`)) await runOn(list2[0], `taskkill /pid ${text2} /f`, (t) => process.stdout.write(t));
+  } else if (name === "power") await power(list2, rest, ask3);
+  else if (name === "cancel") await cancel(list2);
+  return true;
+}
+async function power(list2, rest, ask3) {
+  const action = { off: "shutdown", reboot: "restart" }[rest[0]] ?? rest[0];
+  if (!["shutdown", "restart", "sleep", "lock", "logout"].includes(action)) throw new Error(`Use it like this: ${HELP.power}`);
+  const together = rest.some((w) => /^(together|--all-at-once)$/i.test(w));
+  const i = rest.findIndex((w) => /^(in|at)$/i.test(w));
+  const seconds = i < 0 ? 0 : when(rest[i + 1] ?? "");
+  if (seconds === null || i >= 0 && !seconds) throw new Error("When? Example: in 10m, in 2h, at 20:30");
+  if (seconds && !["shutdown", "restart"].includes(action)) throw new Error("Only shutdown and restart can be planned");
+  const at2 = new Date(Date.now() + seconds * 1e3);
+  const names = list2.map((d) => d.name).join(", ");
+  if (action !== "lock" && !await ask3(`${action} ${names}${seconds ? ` at ${at2.toLocaleTimeString()}` : " now"}?`)) return info("nothing was done");
+  let done = 0;
+  const one = async (pc2) => {
+    try {
+      await control(pc2, action, seconds || ["shutdown", "restart"].includes(action) ? { seconds } : {});
+      if (seconds) await api("schedulePower", { target: pc2.name, powerAction: action, fireAt: at2.toISOString() });
+      ok(`${++done} of ${list2.length}  ${pc2.name}`);
+    } catch (e) {
+      err(`${pc2.name}: ${e.message}`);
+    }
+  };
+  if (together) await Promise.all(list2.map(one));
+  else for (const pc2 of list2) await one(pc2);
+}
+async function plans() {
+  const { schedules } = await api("listSchedules");
+  const l = schedules.filter((p) => Date.parse(p.fire_at) > Date.now());
+  if (!l.length) return info("nothing is planned");
+  for (const p of l) say(`  ${p.device_name}  ${p.action} at ${new Date(p.fire_at).toLocaleString()}  ${c.dim}(in ${Math.round((Date.parse(p.fire_at) - Date.now()) / 6e4)} min)${c.reset}`);
+}
+async function cancel(list2) {
+  const { schedules } = await api("listSchedules");
+  for (const pc2 of list2) {
+    await control(pc2, "cancelShutdown").catch((e) => err(`${pc2.name}: ${e.message}`));
+    for (const p of schedules.filter((s) => s.device_name === pc2.name)) await api("cancelSchedule", { scheduleId: p.id });
+    ok(`${pc2.name}: nothing is planned any more`);
+  }
+}
+async function overview() {
+  const l = await pcs();
+  say(`${c.bold}${l.filter((d) => d.online).length} of ${l.length} PCs are on${c.reset}`);
+  for (const d of [...l].sort((a, b) => b.online - a.online || a.name.localeCompare(b.name)))
+    say(`  ${d.online ? `${c.green ?? ""}on ${c.reset}` : `${c.dim}off${c.reset}`}  ${d.name}${d.mode === "controlled" ? `  ${c.dim}(agent only)${c.reset}` : ""}${d.online || !d.lastSeen ? "" : `  ${c.dim}last on ${new Date(d.lastSeen).toLocaleString()}${c.reset}`}`);
+  await plans();
+}
+var CONTROL_HELP = `
+${c.bold}Working on another PC${c.reset}  (a PC is a name, the start of a name, "a,b" or all)
+  ${c.cyan}overview${c.reset}                 every PC, on or off, and what is planned
+  ${c.cyan}run <pc> <command>${c.reset}       run a command there and see its output (run all ipconfig)
+  ${c.cyan}screen <pc>${c.reset}              a picture of its screen, saved and opened
+  ${c.cyan}open <pc> <what>${c.reset}         open a web address, a file or a program
+  ${c.cyan}type <pc> <text>${c.reset}         type into the window in front
+  ${c.cyan}keys <pc> ctrl+x${c.reset}         press keys (alt+tab, win+d, enter)
+  ${c.cyan}msg <pc> <text>${c.reset}          show a message
+  ${c.cyan}clip <pc> [text]${c.reset}         put text in its clipboard, or see what was copied
+  ${c.cyan}apps <pc>${c.reset}   ${c.cyan}end <pc> <number>${c.reset}   open programs, and end one
+  ${c.cyan}power <pc> shutdown${c.reset}      also restart, sleep, lock, logout; add "in 10m" or "at 20:30";
+                            several PCs go one by one, or at once with "together"
+  ${c.cyan}plans${c.reset}   ${c.cyan}cancel <pc>${c.reset}          planned shutdowns, and stop one
+`;
+
 // filelink-cli/src/utils/prompts.mjs
 import readline from "node:readline";
 function askPassword() {
@@ -7747,14 +7997,14 @@ function askLine(prompt) {
 // filelink-cli/src/lan/command.mjs
 import crypto6 from "node:crypto";
 import dgram3 from "node:dgram";
-import fs8 from "node:fs";
+import fs9 from "node:fs";
 import os8 from "node:os";
-import path7 from "node:path";
-import { spawn as spawn2 } from "node:child_process";
+import path8 from "node:path";
+import { spawn as spawn3 } from "node:child_process";
 
 // filelink-cli/src/lan/hostlink.mjs
 import crypto3 from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn as spawn2 } from "node:child_process";
 var gate = { password: null, key: crypto3.randomBytes(24).toString("hex") };
 var COOKIE = "fl_host_pw";
 var token = () => crypto3.createHmac("sha256", gate.key).update(gate.password ?? "").digest("hex");
@@ -7801,7 +8051,7 @@ function startTunnel(port) {
   return new Promise((resolve, reject) => {
     let p;
     try {
-      p = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"] });
+      p = spawn2("cloudflared", ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "pipe", "pipe"] });
     } catch (e) {
       return reject(e);
     }
@@ -7836,17 +8086,17 @@ var removeName = (name, secret) => fetch(`${defaultOrigin()}/api/public/hostlink
 
 // filelink-cli/src/lan/server.mjs
 import dgram2 from "node:dgram";
-import fs7 from "node:fs";
+import fs8 from "node:fs";
 import http from "node:http";
 import os7 from "node:os";
-import path6 from "node:path";
+import path7 from "node:path";
 
 // filelink-cli/src/lan/store.mjs
 import crypto4 from "node:crypto";
-import fs4 from "node:fs";
+import fs5 from "node:fs";
 import os4 from "node:os";
-import path4 from "node:path";
-var lanDir = () => path4.resolve(process.env.FILELINK_LAN_DIR || path4.join(os4.homedir(), ".filelink", "lan"));
+import path5 from "node:path";
+var lanDir = () => path5.resolve(process.env.FILELINK_LAN_DIR || path5.join(os4.homedir(), ".filelink", "lan"));
 var rid = (n = 16) => crypto4.randomBytes(n).toString("hex");
 var ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 var roomCode = () => Array.from(crypto4.randomBytes(6), (b) => ALPHABET[b % ALPHABET.length]).join("");
@@ -7856,49 +8106,49 @@ var cleanName = (s, fallback = "file") => {
 };
 var cleanLabel = (s, fallback = "device") => String(s ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40) || fallback;
 function openStore(dir = lanDir()) {
-  fs4.mkdirSync(path4.join(dir, "bucket"), { recursive: true });
-  const dbPath = path4.join(dir, "db.json");
+  fs5.mkdirSync(path5.join(dir, "bucket"), { recursive: true });
+  const dbPath = path5.join(dir, "db.json");
   let db = { rooms: [], devices: [], files: [] };
   try {
-    db = { ...db, ...JSON.parse(fs4.readFileSync(dbPath, "utf8")) };
+    db = { ...db, ...JSON.parse(fs5.readFileSync(dbPath, "utf8")) };
   } catch {
   }
-  const save = () => {
+  const save2 = () => {
     const tmp = dbPath + ".tmp";
-    fs4.writeFileSync(tmp, JSON.stringify(db));
-    fs4.renameSync(tmp, dbPath);
+    fs5.writeFileSync(tmp, JSON.stringify(db));
+    fs5.renameSync(tmp, dbPath);
   };
-  const bucketPath = (roomCodeValue, fileId) => path4.join(dir, "bucket", roomCodeValue, fileId);
+  const bucketPath = (roomCodeValue, fileId) => path5.join(dir, "bucket", roomCodeValue, fileId);
   return {
     dir,
     db,
-    save,
+    save: save2,
     bucketPath,
     createRoom(name, createdBy) {
       let code = roomCode();
       while (db.rooms.some((r) => r.code === code)) code = roomCode();
       const room = { code, name: cleanLabel(name, "Shared drive"), createdBy: cleanLabel(createdBy, "host"), createdAt: Date.now() };
       db.rooms.push(room);
-      fs4.mkdirSync(path4.join(dir, "bucket", code), { recursive: true });
-      save();
+      fs5.mkdirSync(path5.join(dir, "bucket", code), { recursive: true });
+      save2();
       return room;
     },
     addDevice(name, key) {
       const existing = key && db.devices.find((d2) => d2.key === key);
       if (existing) {
         existing.name = cleanLabel(name, existing.name);
-        save();
+        save2();
         return existing;
       }
       const d = { id: rid(6), key: key || rid(8), name: cleanLabel(name), token: rid(24), createdAt: Date.now() };
       db.devices.push(d);
-      save();
+      save2();
       return d;
     },
     addFile(roomCodeValue, name, size, from, id = rid(8)) {
       const f = { id, room: roomCodeValue, name: cleanName(name), size, from: cleanLabel(from, "host"), at: Date.now() };
       db.files.push(f);
-      save();
+      save2();
       return f;
     }
   };
@@ -8200,27 +8450,27 @@ function browse({ timeoutMs = 2500 } = {}) {
 
 // filelink-cli/src/lan/webassets.mjs
 import crypto5 from "node:crypto";
-import fs5 from "node:fs";
-import path5 from "node:path";
+import fs6 from "node:fs";
+import path6 from "node:path";
 import zlib from "node:zlib";
 var embedded = () => true ? String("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") : "";
 var WEB_FILES = ["index.html", "app.js", "app.css"];
 function resolveWebDir(shippedDir, storeDir, blob = embedded()) {
-  if (fs5.existsSync(path5.join(shippedDir, "app.js")) && fs5.existsSync(path5.join(shippedDir, "index.html"))) return shippedDir;
+  if (fs6.existsSync(path6.join(shippedDir, "app.js")) && fs6.existsSync(path6.join(shippedDir, "index.html"))) return shippedDir;
   if (!blob) return null;
   try {
     const id = crypto5.createHash("sha256").update(blob).digest("hex").slice(0, 12);
-    const dir = path5.join(storeDir, "web-" + id);
-    if (!WEB_FILES.every((f) => fs5.existsSync(path5.join(dir, f)))) {
-      const files = JSON.parse(zlib.brotliDecompressSync(Buffer.from(blob, "base64")).toString("utf8"));
+    const dir = path6.join(storeDir, "web-" + id);
+    if (!WEB_FILES.every((f) => fs6.existsSync(path6.join(dir, f)))) {
+      const files2 = JSON.parse(zlib.brotliDecompressSync(Buffer.from(blob, "base64")).toString("utf8"));
       const tmp = dir + ".tmp-" + process.pid;
-      fs5.rmSync(tmp, { recursive: true, force: true });
-      fs5.mkdirSync(tmp, { recursive: true });
-      for (const f of WEB_FILES) fs5.writeFileSync(path5.join(tmp, f), String(files[f] ?? ""));
-      fs5.rmSync(dir, { recursive: true, force: true });
-      fs5.renameSync(tmp, dir);
+      fs6.rmSync(tmp, { recursive: true, force: true });
+      fs6.mkdirSync(tmp, { recursive: true });
+      for (const f of WEB_FILES) fs6.writeFileSync(path6.join(tmp, f), String(files2[f] ?? ""));
+      fs6.rmSync(dir, { recursive: true, force: true });
+      fs6.renameSync(tmp, dir);
     }
-    for (const e of fs5.readdirSync(storeDir)) if (/^web-[0-9a-f]{12}$/.test(e) && e !== "web-" + id) fs5.rmSync(path5.join(storeDir, e), { recursive: true, force: true });
+    for (const e of fs6.readdirSync(storeDir)) if (/^web-[0-9a-f]{12}$/.test(e) && e !== "web-" + id) fs6.rmSync(path6.join(storeDir, e), { recursive: true, force: true });
     return dir;
   } catch (e) {
     console.error("local website could not be unpacked:", e.message);
@@ -8242,7 +8492,7 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
   const store = openStore(dir);
   const { db } = store;
   const started = Date.now();
-  const pending = /* @__PURE__ */ new Map();
+  const pending2 = /* @__PURE__ */ new Map();
   const nearby = /* @__PURE__ */ new Map();
   const approvedKeys = /* @__PURE__ */ new Set();
   let udp = null, beaconTimer = null, server;
@@ -8282,12 +8532,12 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
     req.on("error", reject);
   });
   const roomView = (r) => ({ code: r.code, name: r.name, createdBy: r.createdBy, files: db.files.filter((f) => f.room === r.code).length });
-  const webDir = resolveWebDir(path6.join(path6.dirname(fileURLToPath(import.meta.url)), "web"), store.dir);
+  const webDir = resolveWebDir(path7.join(path7.dirname(fileURLToPath(import.meta.url)), "web"), store.dir);
   let webApi = null;
   const getWebApi = async () => {
     if (webApi !== null) return webApi || null;
     try {
-      webApi = (await Promise.resolve().then(() => (init_api(), api_exports))).createLocalApi(path6.join(store.dir, "website"));
+      webApi = (await Promise.resolve().then(() => (init_api(), api_exports))).createLocalApi(path7.join(store.dir, "website"));
     } catch (e) {
       webApi = false;
       console.error("local website unavailable:", e.message);
@@ -8316,8 +8566,8 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
       if (checkGate(req, res, url, isOwner)) return;
       if (webDir) {
         if (req.method === "GET" && (p === "/app.js" || p === "/app.css")) {
-          res.writeHead(200, { "content-type": MIME[path6.extname(p)], "cache-control": "no-cache" });
-          return res.end(fs7.readFileSync(path6.join(webDir, p.slice(1))));
+          res.writeHead(200, { "content-type": MIME[path7.extname(p)], "cache-control": "no-cache" });
+          return res.end(fs8.readFileSync(path7.join(webDir, p.slice(1))));
         }
         if (p.startsWith("/api/local/")) {
           const api3 = await getWebApi();
@@ -8462,7 +8712,7 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
         }
         if (req.method === "GET" && p !== "/classic" && !p.startsWith("/api/") && !p.startsWith("/__local_storage/")) {
           res.writeHead(200, { "content-type": MIME[".html"], "cache-control": "no-store" });
-          return res.end(fs7.readFileSync(path6.join(webDir, "index.html")));
+          return res.end(fs8.readFileSync(path7.join(webDir, "index.html")));
         }
       }
       if (req.method === "GET" && (p === "/" || p === "/index.html" || p === "/classic")) {
@@ -8490,19 +8740,19 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
           return json(res, 200, { status: "accepted", token: d.token, name: d.name });
         }
         const id = rid(6);
-        pending.set(id, { id, name: label, key, addr: String(req.socket.remoteAddress).replace("::ffff:", ""), at: Date.now(), status: "pending" });
+        pending2.set(id, { id, name: label, key, addr: String(req.socket.remoteAddress).replace("::ffff:", ""), at: Date.now(), status: "pending" });
         return json(res, 200, { status: "pending", requestId: id });
       }
       const jm = p.match(/^\/api\/join\/([a-f0-9]+)$/);
       if (jm && req.method === "GET") {
-        const r = pending.get(jm[1]);
+        const r = pending2.get(jm[1]);
         if (!r) return json(res, 404, { error: "unknown request" });
         if (r.status === "accepted") {
-          pending.delete(r.id);
+          pending2.delete(r.id);
           return json(res, 200, { status: "accepted", token: r.token, name: r.name });
         }
         if (r.status === "rejected") {
-          pending.delete(r.id);
+          pending2.delete(r.id);
           return json(res, 200, { status: "rejected" });
         }
         return json(res, 200, { status: "pending" });
@@ -8511,13 +8761,13 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
       if (p === "/api/pending" && req.method === "GET") {
         if (!me.owner) return json(res, 403, { error: "host only" });
         const cutoff = Date.now() - 10 * 6e4;
-        for (const [k, v] of pending) if (v.at < cutoff) pending.delete(k);
-        return json(res, 200, { pending: [...pending.values()].filter((r) => r.status === "pending").map(({ id, name: n, addr, at: at2 }) => ({ id, name: n, addr, at: at2 })) });
+        for (const [k, v] of pending2) if (v.at < cutoff) pending2.delete(k);
+        return json(res, 200, { pending: [...pending2.values()].filter((r) => r.status === "pending").map(({ id, name: n, addr, at: at2 }) => ({ id, name: n, addr, at: at2 })) });
       }
       const am = p.match(/^\/api\/pending\/([a-f0-9]+)\/(accept|reject)$/);
       if (am && req.method === "POST") {
         if (!me.owner) return json(res, 403, { error: "host only" });
-        const r = pending.get(am[1]);
+        const r = pending2.get(am[1]);
         if (!r) return json(res, 404, { error: "unknown request" });
         if (am[2] === "reject") r.status = "rejected";
         else {
@@ -8586,11 +8836,11 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
         if (method === "control" && !HOST_COMMANDS.has(String(b.params?.command))) return json(res, 400, { error: "command not allowed" });
         const callId = rid(8);
         const answer = new Promise((resolve) => {
-          const timer = setTimeout(() => {
+          const timer2 = setTimeout(() => {
             answers.delete(callId);
             resolve({ error: "The PC did not answer in time." });
           }, 3e4);
-          answers.set(callId, { resolve, timer });
+          answers.set(callId, { resolve, timer: timer2 });
         });
         if (!queues.has(dev.id)) queues.set(dev.id, []);
         queues.get(dev.id).push({ id: callId, method, params: b.params ?? {} });
@@ -8620,7 +8870,7 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
           if (!f) return json(res, 404, { error: "file not found" });
           const file2 = store.bucketPath(room.code, f.id);
           res.writeHead(200, { "content-type": "application/octet-stream", "content-length": f.size, "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, "x-content-type-options": "nosniff" });
-          return fs7.createReadStream(file2).pipe(res);
+          return fs8.createReadStream(file2).pipe(res);
         }
         if (req.method === "POST" && !fm2[2]) {
           const fileName = cleanName(url.searchParams.get("name") || req.headers["x-file-name"]);
@@ -8628,8 +8878,8 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
           if (declared > MAX_UPLOAD) return json(res, 413, { error: "file too large" });
           const id = rid(8);
           const dest = store.bucketPath(room.code, id);
-          fs7.mkdirSync(path6.dirname(dest), { recursive: true });
-          const out = fs7.createWriteStream(dest + ".part");
+          fs8.mkdirSync(path7.dirname(dest), { recursive: true });
+          const out = fs8.createWriteStream(dest + ".part");
           let size = 0, aborted = false;
           req.on("data", (c2) => {
             size += c2.length;
@@ -8642,12 +8892,12 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
           req.pipe(out);
           out.on("finish", () => {
             if (aborted) return;
-            fs7.renameSync(dest + ".part", dest);
+            fs8.renameSync(dest + ".part", dest);
             json(res, 200, { file: store.addFile(room.code, fileName, size, me.name, id) });
           });
           const fail = () => {
             try {
-              fs7.rmSync(dest + ".part", { force: true });
+              fs8.rmSync(dest + ".part", { force: true });
             } catch {
             }
           };
@@ -8663,7 +8913,7 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
           const f = db.files.find((x) => x.id === fm2[2] && x.room === room.code);
           if (f) {
             try {
-              fs7.rmSync(store.bucketPath(room.code, f.id), { force: true });
+              fs8.rmSync(store.bucketPath(room.code, f.id), { force: true });
             } catch {
             }
             db.files = db.files.filter((x) => x !== f);
@@ -8737,7 +8987,7 @@ async function startLanHost({ name = os7.hostname(), port = 8787, dir, beacons =
     name,
     dir: store.dir,
     store,
-    pending,
+    pending: pending2,
     nearby,
     localUrl: `http://localhost:${actualPort}`,
     lanUrls: lanAddresses().map((a) => `http://${a}:${actualPort}`),
@@ -8760,23 +9010,23 @@ var flag = (args, n) => {
   return i >= 0 ? args[i + 1] : void 0;
 };
 var sleep2 = (ms2) => new Promise((r) => setTimeout(r, ms2));
-var hostFile = () => path7.join(lanDir(), "host.json");
-var clientFile = () => path7.join(lanDir(), "client.json");
+var hostFile = () => path8.join(lanDir(), "host.json");
+var clientFile = () => path8.join(lanDir(), "client.json");
 var readJson = (f) => {
   try {
-    return JSON.parse(fs8.readFileSync(f, "utf8"));
+    return JSON.parse(fs9.readFileSync(f, "utf8"));
   } catch {
     return null;
   }
 };
 var writeJson = (f, v) => {
-  fs8.mkdirSync(path7.dirname(f), { recursive: true });
-  fs8.writeFileSync(f, JSON.stringify(v), { mode: 384 });
+  fs9.mkdirSync(path8.dirname(f), { recursive: true });
+  fs9.writeFileSync(f, JSON.stringify(v), { mode: 384 });
 };
 function openBrowser(url) {
   try {
     const [cmd, args] = process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
-    spawn2(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {
+    spawn3(cmd, args, { stdio: "ignore", detached: true }).on("error", () => {
     }).unref();
   } catch {
   }
@@ -8841,13 +9091,13 @@ async function lanStart(args) {
       return;
     }
     gate.password = pw;
-    const cfg = readJson(path7.join(lanDir(), "hostlink.json")) || {};
+    const cfg = readJson(path8.join(lanDir(), "hostlink.json")) || {};
     linkSecret = cfg.secret || crypto6.randomBytes(24).toString("hex");
     try {
       info("Opening a tunnel so other networks can reach this PC\u2026");
       tunnel = await startTunnel(host.port);
       const link = await registerName(linkName.toLowerCase(), tunnel.url, linkSecret);
-      writeJson(path7.join(lanDir(), "hostlink.json"), { name: linkName.toLowerCase(), secret: linkSecret });
+      writeJson(path8.join(lanDir(), "hostlink.json"), { name: linkName.toLowerCase(), secret: linkSecret });
       ok(`Room link: ${link}`);
       say("  Visitors open that link and type the password. Files, database and bucket stay on this PC.");
       writeJson(hostFile(), { port: host.port, pid: process.pid, startedAt: Date.now(), link });
@@ -8868,7 +9118,7 @@ async function lanStart(args) {
   tunnel?.stop();
   if (linkName) await removeName(linkName.toLowerCase(), linkSecret);
   try {
-    fs8.rmSync(hostFile(), { force: true });
+    fs9.rmSync(hostFile(), { force: true });
   } catch {
   }
   ok("Local host stopped. Your rooms and files are kept.");
@@ -8910,7 +9160,7 @@ async function lanStop() {
     info("The local host was not running (cleaned up).");
   }
   try {
-    fs8.rmSync(hostFile(), { force: true });
+    fs9.rmSync(hostFile(), { force: true });
   } catch {
   }
 }
@@ -8925,11 +9175,11 @@ async function lanStatus() {
 function discover(key, name, ms2 = 5e3) {
   return new Promise((resolve) => {
     const s = dgram3.createSocket({ type: "udp4", reuseAddr: true });
-    let done = false, timer;
+    let done = false, timer2;
     const finish = (v) => {
       if (done) return;
       done = true;
-      clearInterval(timer);
+      clearInterval(timer2);
       try {
         s.close();
       } catch {
@@ -8955,16 +9205,16 @@ function discover(key, name, ms2 = 5e3) {
         });
       };
       send3();
-      timer = setInterval(send3, 1500);
+      timer2 = setInterval(send3, 1500);
       setTimeout(() => finish(null), ms2);
     });
   });
 }
 async function lanJoinClient(args) {
-  const saved = readJson(clientFile());
+  const saved2 = readJson(clientFile());
   const ni2 = args.indexOf("--name");
-  const reuse = saved && !args.some((a, i) => !a.startsWith("--") && i !== ni2 + 1);
-  if (reuse && await call(saved.url, "/api/devices", { token: saved.token }).then(() => true, () => false)) return saved;
+  const reuse = saved2 && !args.some((a, i) => !a.startsWith("--") && i !== ni2 + 1);
+  if (reuse && await call(saved2.url, "/api/devices", { token: saved2.token }).then(() => true, () => false)) return saved2;
   await lanJoin(args, { keep: true });
   return readJson(clientFile());
 }
@@ -9040,16 +9290,16 @@ async function lanClient(sub, rest) {
     }
     if (sub === "send") {
       const file2 = rest[1];
-      if (!file2 || !fs8.existsSync(file2)) {
+      if (!file2 || !fs9.existsSync(file2)) {
         err("File not found.");
         process.exitCode = 1;
         return;
       }
-      const st2 = fs8.statSync(file2);
-      const r = await fetch(`${c2.url}/api/rooms/${code}/files?name=${encodeURIComponent(path7.basename(file2))}`, { method: "POST", headers: { ...c2.token ? { "x-device-token": c2.token } : {}, "content-length": String(st2.size) }, body: fs8.createReadStream(file2), duplex: "half" });
+      const st2 = fs9.statSync(file2);
+      const r = await fetch(`${c2.url}/api/rooms/${code}/files?name=${encodeURIComponent(path8.basename(file2))}`, { method: "POST", headers: { ...c2.token ? { "x-device-token": c2.token } : {}, "content-length": String(st2.size) }, body: fs9.createReadStream(file2), duplex: "half" });
       const j2 = await r.json();
       if (!r.ok) throw new Error(j2.error);
-      ok(`Sent ${path7.basename(file2)} (${humanSize(st2.size)}) to room ${code}.`);
+      ok(`Sent ${path8.basename(file2)} (${humanSize(st2.size)}) to room ${code}.`);
       return;
     }
     if (sub === "get") {
@@ -9059,12 +9309,12 @@ async function lanClient(sub, rest) {
         process.exitCode = 1;
         return;
       }
-      const list = (await call(c2.url, `/api/rooms/${code}/files`, { token: c2.token })).files.find((f) => f.id === id);
-      if (!list) throw new Error("file not found");
-      const dest = rest[2] || list.name;
+      const list2 = (await call(c2.url, `/api/rooms/${code}/files`, { token: c2.token })).files.find((f) => f.id === id);
+      if (!list2) throw new Error("file not found");
+      const dest = rest[2] || list2.name;
       const r = await fetch(`${c2.url}/api/rooms/${code}/files/${id}`, { headers: c2.token ? { "x-device-token": c2.token } : {} });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      fs8.writeFileSync(dest, Buffer.from(await r.arrayBuffer()));
+      fs9.writeFileSync(dest, Buffer.from(await r.arrayBuffer()));
       ok(`Saved ${dest}`);
     }
   } catch (e) {
@@ -9080,8 +9330,8 @@ var ROOM_TYPES = [
   { id: "own", label: "Own database + bucket, URL from Vercel", note: "data stays on this PC; a link like <site>/r/<name> + password reaches it from any network" }
 ];
 async function cmdRoom(args) {
-  const pick = args[0];
-  let type = ROOM_TYPES.find((t) => t.id === pick || t.id === { 1: "online", 2: "localhost", 3: "own" }[pick]);
+  const pick2 = args[0];
+  let type = ROOM_TYPES.find((t) => t.id === pick2 || t.id === { 1: "online", 2: "localhost", 3: "own" }[pick2]);
   if (!type) {
     say("\nWhere should the new room live?");
     ROOM_TYPES.forEach((t, i) => say(`  ${i + 1}) ${t.label}
@@ -9103,10 +9353,1373 @@ async function cmdRoom(args) {
   return cmdLan(["start", "--no-open", "--link", name, "--password", pw]);
 }
 
+// filelink-cli/src/transfers/download.mjs
+import fs10 from "node:fs";
+import crypto7 from "node:crypto";
+import path9 from "node:path";
+var safeUrl = (url) => {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return "(invalid url)";
+  }
+};
+var NOT_YET_VISIBLE_TRIES = 5;
+async function fetchVerified(url, dest, { size, sha256 }) {
+  const part = `${dest}.part`;
+  fs10.rmSync(part, { force: true });
+  const hash = crypto7.createHash("sha256");
+  let have = 0;
+  const startedAt = Date.now();
+  let failure;
+  let notYetVisible = 0;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const res = await fetch(url, have > 0 ? { headers: { range: `bytes=${have}-` } } : {});
+      if (have > 0 && res.status !== 206) {
+        have = 0;
+        fs10.rmSync(part, { force: true });
+        throw Object.assign(new Error("server does not support resume"), { restart: true });
+      }
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {
+        });
+        const e = new Error(`Download failed (${res.status}) at ${safeUrl(url)}`);
+        e.status = res.status;
+        throw e;
+      }
+      const out = fs10.createWriteStream(part, { flags: have > 0 ? "a" : "w" });
+      try {
+        for await (const piece of res.body) {
+          hash.update(piece);
+          have += piece.length;
+          if (!out.write(piece)) await new Promise((r) => out.once("drain", r));
+          progressLine("downloading", have, size, startedAt);
+        }
+      } finally {
+        await new Promise((r) => out.end(r));
+      }
+      failure = null;
+      break;
+    } catch (e) {
+      failure = e;
+      if (e.restart) {
+        return fetchVerifiedFresh(url, dest, { size, sha256 });
+      }
+      if (e.status === 404 && have === 0 && ++notYetVisible < NOT_YET_VISIBLE_TRIES) {
+        attempt--;
+        await sleep(Math.min(8e3, RETRY_BASE_MS * 2 ** (notYetVisible - 1)));
+        continue;
+      }
+      if (!isTransient(e)) break;
+      await sleep(500 * 2 ** attempt);
+    }
+  }
+  if (failure) {
+    fs10.rmSync(part, { force: true });
+    throw failure;
+  }
+  if (size != null && have !== size) {
+    fs10.rmSync(part, { force: true });
+    throw new Error(`incomplete download: got ${have} of ${size} bytes`);
+  }
+  const digest = hash.digest("hex");
+  if (sha256 && digest !== sha256) {
+    fs10.rmSync(part, { force: true });
+    throw new Error("download is corrupt: SHA-256 does not match");
+  }
+  fs10.renameSync(part, dest);
+  return { size: have, sha256: digest, verified: sha256 ? "sha256" : "size" };
+}
+async function fetchVerifiedFresh(url, dest, { size, sha256 }) {
+  const part = `${dest}.part`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => {
+    });
+    throw Object.assign(new Error(`Download failed (${res.status}) at ${safeUrl(url)}`), { status: res.status });
+  }
+  const hash = crypto7.createHash("sha256");
+  let have = 0;
+  const out = fs10.createWriteStream(part);
+  try {
+    for await (const piece of res.body) {
+      hash.update(piece);
+      have += piece.length;
+      if (!out.write(piece)) await new Promise((r) => out.once("drain", r));
+    }
+  } finally {
+    await new Promise((r) => out.end(r));
+  }
+  const digest = hash.digest("hex");
+  if (size != null && have !== size || sha256 && digest !== sha256) {
+    fs10.rmSync(part, { force: true });
+    throw new Error("download failed verification");
+  }
+  fs10.renameSync(part, dest);
+  return { size: have, sha256: digest, verified: sha256 ? "sha256" : "size" };
+}
+async function downloadTransfer(id, fileName, folderPath) {
+  const meta = await api("download", { transferId: id });
+  let baseDir = INBOX;
+  if (folderPath) {
+    const candidate = path9.resolve(ctx.sharedRoot, "." + folderPath.replace(/\\/g, "/"));
+    if (candidate.startsWith(path9.resolve(ctx.sharedRoot) + path9.sep) || candidate === path9.resolve(ctx.sharedRoot)) {
+      baseDir = candidate;
+    }
+  }
+  fs10.mkdirSync(baseDir, { recursive: true });
+  let dest = path9.join(baseDir, fileName);
+  let n = 1;
+  while (fs10.existsSync(dest)) {
+    const ext = path9.extname(fileName);
+    dest = path9.join(baseDir, `${path9.basename(fileName, ext)} (${n++})${ext}`);
+  }
+  try {
+    await fetchVerified(meta.url, dest, { size: meta.size, sha256: meta.sha256 });
+  } catch (e) {
+    return err(`Could not receive ${fileName}: ${e.message}`);
+  }
+  ok(`received ${path9.basename(dest)}  ${c.dim}${dest}${c.reset}`);
+  return dest;
+}
+
+// filelink-cli/src/cli/commands.mjs
+import os14 from "node:os";
+import fs14 from "node:fs";
+import path14 from "node:path";
+
+// filelink-cli/src/agent/media.mjs
+import fs13 from "node:fs";
+import path12 from "node:path";
+import os11 from "node:os";
+import { spawn as spawn5, spawnSync, execSync as execSync3 } from "node:child_process";
+
+// filelink-cli/src/agent/system.mjs
+import os10 from "node:os";
+import fs12 from "node:fs";
+import path11 from "node:path";
+import crypto9 from "node:crypto";
+import { spawn as spawn4 } from "node:child_process";
+
+// filelink-cli/src/device/identity.mjs
+import fs11 from "node:fs";
+import path10 from "node:path";
+import os9 from "node:os";
+import crypto8 from "node:crypto";
+import { execSync } from "node:child_process";
+function getDeviceKey() {
+  try {
+    const dir = process.platform === "win32" ? path10.join(process.env.LOCALAPPDATA || path10.join(os9.homedir(), "AppData", "Local"), "FileLink") : path10.join(process.env.XDG_CONFIG_HOME || path10.join(os9.homedir(), ".config"), "filelink");
+    const file2 = path10.join(dir, "device.json");
+    const read = () => {
+      try {
+        const k = JSON.parse(fs11.readFileSync(file2, "utf8")).deviceKey;
+        return typeof k === "string" && /^[A-Za-z0-9_-]{22,64}$/.test(k) ? k : null;
+      } catch {
+        return null;
+      }
+    };
+    const existing = read();
+    if (existing) return existing;
+    fs11.mkdirSync(dir, { recursive: true });
+    const key = crypto8.randomBytes(24).toString("base64url");
+    try {
+      fs11.writeFileSync(file2, JSON.stringify({ deviceKey: key }, null, 2), { flag: "wx" });
+      return key;
+    } catch (e) {
+      return read() || (e.code === "EEXIST" ? null : key);
+    }
+  } catch {
+    return null;
+  }
+}
+function fixWin11Caption(caption) {
+  if (!caption || !/windows 10/i.test(caption)) return caption;
+  const build = parseInt(String(os9.release()).split(".").pop() || "0", 10);
+  return build >= 22e3 ? caption.replace(/windows 10/i, "Windows 11") : caption;
+}
+function detectOS() {
+  if (process.platform !== "win32") return `${process.platform} ${os9.release()}`;
+  try {
+    const out = execSync('powershell -command "(Get-CimInstance Win32_OperatingSystem).Caption"', {
+      encoding: "utf8",
+      timeout: 8e3
+    }).trim();
+    if (out) return fixWin11Caption(out);
+  } catch {
+  }
+  try {
+    const out = execSync("wmic os get Caption /value", { encoding: "utf8", timeout: 8e3 });
+    const m = out.match(/Caption=(.+)/);
+    if (m?.[1]) return fixWin11Caption(m[1].trim());
+  } catch {
+  }
+  return "Windows";
+}
+function getMachineId() {
+  try {
+    let raw = "";
+    if (process.platform === "win32") {
+      const out = execSync("reg query HKLM\\SOFTWARE\\Microsoft\\Cryptography /v MachineGuid", { encoding: "utf8", timeout: 5e3, windowsHide: true });
+      raw = /MachineGuid\s+REG_SZ\s+(\S+)/i.exec(out)?.[1] || "";
+    } else {
+      for (const f of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
+        try {
+          raw = fs11.readFileSync(f, "utf8").trim();
+          if (raw) break;
+        } catch {
+        }
+      }
+    }
+    return raw ? crypto8.createHash("sha256").update("filelink-pc:" + raw).digest("hex").slice(0, 16) : null;
+  } catch {
+    return null;
+  }
+}
+function getOsUser() {
+  try {
+    return os9.userInfo().username || null;
+  } catch {
+    return process.env.USERNAME || process.env.USER || null;
+  }
+}
+
+// filelink-cli/src/utils/shell.mjs
+import { execSync as execSync2 } from "node:child_process";
+function shellQuote(text2) {
+  return `'${text2.replace(/'/g, "'\\''")}'`;
+}
+function runSync(command, timeout = 5e3) {
+  try {
+    return execSync2(command, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] }).trim();
+  } catch {
+    return "";
+  }
+}
+function parseWmicCsv(text2) {
+  const lines = text2.split("\n").filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const header = lines[0].split(",").map((h2) => h2.replace(/^"|"$/g, "").trim());
+  return lines.slice(1).map((line) => {
+    const cols = line.split(",").map((c2) => c2.replace(/^"|"$/g, "").trim());
+    const row = {};
+    header.forEach((h2, i) => row[h2] = cols[i]);
+    return row;
+  });
+}
+function psEncode(script) {
+  return Buffer.from(script, "utf16le").toString("base64");
+}
+function runPs(script, timeout = 15e3) {
+  try {
+    return execSync2(
+      `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${psEncode(script)}`,
+      { encoding: "utf8", timeout, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }
+    ).trim();
+  } catch (e) {
+    const msg = String(e?.stderr || e?.stdout || e?.message || e).replace(/#< CLIXML[\s\S]*$/m, "").trim().split("\n").filter(Boolean).slice(0, 3).join(" ");
+    throw new Error(e?.killed ? "Screen capture timed out" : msg || "PowerShell failed");
+  }
+}
+
+// filelink-cli/src/agent/system.mjs
+function msgBoxScript(title, content, kind, yesNo, mode) {
+  const q = (v, max) => String(v ?? "").slice(0, max).replace(/'/g, "''");
+  const icon = { info: 64, warning: 48, error: 16, question: 32 }[String(kind)] ?? 64;
+  const T2 = q(title || "Message", 120);
+  const C = q(content, 2e3);
+  if (mode === "text") {
+    return `
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$f = New-Object Windows.Forms.Form; $f.Text = '${T2}'; $f.TopMost = $true; $f.StartPosition = 'CenterScreen'
+$f.ClientSize = New-Object Drawing.Size(420, 170); $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
+$l = New-Object Windows.Forms.Label; $l.Text = '${C}'; $l.SetBounds(12, 10, 396, 60)
+$t = New-Object Windows.Forms.TextBox; $t.SetBounds(12, 80, 396, 24)
+$ok = New-Object Windows.Forms.Button; $ok.Text = 'Send'; $ok.SetBounds(238, 124, 80, 30); $ok.DialogResult = 'OK'
+$no = New-Object Windows.Forms.Button; $no.Text = 'Cancel'; $no.SetBounds(328, 124, 80, 30); $no.DialogResult = 'Cancel'
+$f.Controls.AddRange(@($l, $t, $ok, $no)); $f.AcceptButton = $ok; $f.CancelButton = $no
+$f.Add_Shown({ $f.Activate(); $t.Focus() })
+$r = $f.ShowDialog()
+if ($r -eq 'OK') { Write-Output ('ANSWER:' + $t.Text) } else { Write-Output 'ANSWER:' }
+`;
+  }
+  const flags = icon | (yesNo ? 4 : 0) | 65536 | 262144;
+  return `
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class FLMsg { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int MessageBoxW(IntPtr h, string text, string caption, uint type); [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId(); [DllImport("wtsapi32.dll", CharSet=CharSet.Unicode)] public static extern bool WTSSendMessageW(IntPtr s, int sid, string t, int tl, string m, int ml, uint style, int timeout, out int resp, bool wait); }'
+$r = 0; $done = $false
+try {
+  $sid = [FLMsg]::WTSGetActiveConsoleSessionId()
+  $mine = (Get-Process -Id $PID).SessionId
+  if ($sid -ne 0xFFFFFFFF -and $sid -ne $mine) {
+    $t = '${T2}'; $m = '${C}'
+    $ok = [FLMsg]::WTSSendMessageW([IntPtr]::Zero, [int]$sid, $t, $t.Length * 2, $m, $m.Length * 2, ${flags}, 0, [ref]$r, $true)
+    if ($ok) { $done = $true }
+  }
+} catch {}
+if (-not $done) { $r = [FLMsg]::MessageBoxW([IntPtr]::Zero, '${C}', '${T2}', ${flags}) }
+Write-Output ('RESULT:' + $(if ($r -eq 6) { 'Yes' } elseif ($r -eq 7) { 'No' } else { 'OK' }))
+`;
+}
+function getSysInfo() {
+  const hostname = os10.hostname();
+  const osCaption = detectOS();
+  let cpu = "";
+  let ramTotal = 0;
+  let ramUsed = 0;
+  let uptime = "";
+  try {
+    cpu = runSync('powershell -command "(Get-CimInstance Win32_Processor).Name"');
+  } catch {
+  }
+  if (!cpu) {
+    try {
+      const rows = parseWmicCsv(runSync("wmic cpu get Name /format:csv"));
+      cpu = rows.find((r) => r.Name)?.Name || "";
+    } catch {
+    }
+  }
+  try {
+    const total = Number(
+      runSync('powershell -command "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"')
+    );
+    const free = Number(
+      runSync('powershell -command "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"')
+    ) * 1024;
+    if (total) ramTotal = total;
+    if (free) ramUsed = total - free;
+  } catch {
+  }
+  try {
+    const up2 = runSync(
+      'powershell -command "(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | Select-Object Days,Hours,Minutes | ConvertTo-Csv -NoTypeInformation"'
+    );
+    const rows = parseWmicCsv(up2);
+    const r = rows[0] || {};
+    const parts = [
+      r.Days && `${r.Days}d`,
+      r.Hours && `${r.Hours}h`,
+      r.Minutes && `${r.Minutes}m`
+    ].filter(Boolean);
+    uptime = parts.join(" ") || "";
+  } catch {
+  }
+  const drives = [];
+  try {
+    const out = runSync(
+      'powershell -command "Get-CimInstance Win32_LogicalDisk | Where-Object {$_.DriveType -eq 3} | Select-Object DeviceID,FreeSpace,Size | ConvertTo-Csv -NoTypeInformation"'
+    );
+    parseWmicCsv(out).forEach((r) => {
+      const total = Number(r.Size);
+      const free = Number(r.FreeSpace);
+      if (total) drives.push({ letter: r.DeviceID, free: free || 0, total });
+    });
+  } catch {
+  }
+  const network = [];
+  try {
+    const nics = os10.networkInterfaces();
+    for (const [name, addrs] of Object.entries(nics)) {
+      for (const a of addrs || []) {
+        if (a.family === "IPv4" && !a.internal) {
+          network.push({ name, ip: a.address, mac: a.mac });
+        }
+      }
+    }
+  } catch {
+  }
+  return {
+    hostname,
+    os: osCaption,
+    osVersion: osCaption,
+    cpu,
+    ramTotal,
+    ramUsed,
+    uptime,
+    drives,
+    network
+  };
+}
+var fallbackIconCache = /* @__PURE__ */ new Map();
+var FALLBACK_PALETTE = [
+  "#3B82F6",
+  "#10B981",
+  "#F59E0B",
+  "#EF4444",
+  "#8B5CF6",
+  "#EC4899",
+  "#06B6D4",
+  "#F97316"
+];
+function fallbackIcon(name) {
+  const key = String(name || "").toLowerCase();
+  if (fallbackIconCache.has(key)) return fallbackIconCache.get(key);
+  const clean2 = key.endsWith(".exe") ? key.slice(0, -4) : key;
+  const parts = clean2.split(/[\s\-_.]+/).filter(Boolean);
+  let letters = "?";
+  if (parts.length >= 2) letters = (parts[0][0] + parts[1][0]).toUpperCase();
+  else if (parts.length === 1 && parts[0]) letters = parts[0][0].toUpperCase();
+  let hash = 0;
+  for (const ch of key) hash = hash * 31 + ch.charCodeAt(0) | 0;
+  const color = FALLBACK_PALETTE[Math.abs(hash) % FALLBACK_PALETTE.length];
+  const fontSize = letters.length > 1 ? 13 : 16;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16" fill="${color}"/><text x="16" y="17" text-anchor="middle" dominant-baseline="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${fontSize}" font-weight="700" fill="#fff">${letters}</text></svg>`;
+  const uri = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  fallbackIconCache.set(key, uri);
+  return uri;
+}
+function getTasklist() {
+  const processes = [];
+  const ramMap = /* @__PURE__ */ new Map();
+  try {
+    const out = runSync("tasklist /fo csv /nh");
+    out.split("\n").forEach((line) => {
+      const cols = line.split('","').map((c2) => c2.replace(/^"|"$/g, ""));
+      const name = cols[0];
+      const pid = cols[1];
+      const ram = cols[4]?.replace(/[^0-9]/g, "");
+      if (name && pid) ramMap.set(pid, { name, ram: Number(ram) * 1024 || 0 });
+    });
+  } catch {
+  }
+  const cpuMap = /* @__PURE__ */ new Map();
+  try {
+    const out = runSync(
+      "wmic path Win32_PerfFormattedData_PerfProc_Process get Name,IDProcess,PercentProcessorTime /format:csv"
+    );
+    parseWmicCsv(out).forEach((r) => {
+      const pid = r.IDProcess || r.idProcess;
+      const cpu = Number(r.PercentProcessorTime);
+      if (pid) cpuMap.set(pid, cpu || 0);
+    });
+  } catch {
+  }
+  const iconMap = /* @__PURE__ */ new Map();
+  const pidToPath = /* @__PURE__ */ new Map();
+  const titleMap = /* @__PURE__ */ new Map();
+  const metaMap = /* @__PURE__ */ new Map();
+  try {
+    const cacheDir = path11.join(os10.tmpdir(), "filelink-icon-cache");
+    if (!fs12.existsSync(cacheDir)) fs12.mkdirSync(cacheDir, { recursive: true });
+    const listPs = 'Get-Process | ForEach-Object { "$($_.Id)|$($_.Path)|$($_.MainWindowTitle)" }';
+    const listOut = runSync(
+      `powershell -NoProfile -Command "${listPs.replace(/"/g, '\\"')}"`,
+      1e4
+    );
+    listOut.split("\n").forEach((line) => {
+      const i1 = line.indexOf("|");
+      if (i1 === -1) return;
+      const i2 = line.indexOf("|", i1 + 1);
+      if (i2 === -1) return;
+      const pid = line.slice(0, i1).trim();
+      const exePath = line.slice(i1 + 1, i2).trim();
+      const title = line.slice(i2 + 1).trim();
+      if (!pid) return;
+      titleMap.set(pid, title);
+      if (exePath) pidToPath.set(pid, exePath);
+    });
+    const iconFile = (exe) => {
+      let date = 0;
+      try {
+        date = Math.round(fs12.statSync(exe).mtimeMs);
+      } catch {
+      }
+      return path11.join(cacheDir, `${crypto9.createHash("md5").update(`${exe}|${date}`).digest("hex")}.png`);
+    };
+    const uncachedPaths = [];
+    for (const exePath of new Set(pidToPath.values())) {
+      const cacheFile = iconFile(exePath);
+      if (fs12.existsSync(cacheFile)) {
+        const b64 = fs12.readFileSync(cacheFile).toString("base64");
+        iconMap.set(exePath, `data:image/png;base64,${b64}`);
+      } else {
+        uncachedPaths.push(exePath);
+      }
+    }
+    if (uncachedPaths.length) {
+      const pathsLiteral = uncachedPaths.slice(0, 90).map((p) => `'${p.replace(/'/g, "''")}'`).join(",");
+      const ps3 = [
+        "Add-Type -AssemblyName System.Drawing;",
+        `@(${pathsLiteral}) | ForEach-Object {`,
+        "  $exePath = $_;",
+        "  try {",
+        "    $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath);",
+        "    if ($ico) {",
+        "      $bmp = New-Object System.Drawing.Bitmap(32,32);",
+        "      $g = [System.Drawing.Graphics]::FromImage($bmp);",
+        "      $g.DrawIcon($ico, 0, 0, 32, 32);",
+        "      $ms = New-Object System.IO.MemoryStream;",
+        "      $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png);",
+        "      $b64 = [Convert]::ToBase64String($ms.ToArray());",
+        '      Write-Output "$exePath|$b64";',
+        "      $ico.Dispose(); $bmp.Dispose(); $g.Dispose(); $ms.Dispose();",
+        "    }",
+        "  } catch {}",
+        "}"
+      ].join(" ");
+      const out = runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '\\"')}"`, 15e3);
+      out.split("\n").forEach((line) => {
+        const idx = line.indexOf("|");
+        if (idx === -1) return;
+        const exePath = line.slice(0, idx).trim();
+        const b64 = line.slice(idx + 1).trim();
+        if (!exePath || !b64) return;
+        iconMap.set(exePath, `data:image/png;base64,${b64}`);
+        try {
+          const cacheFile = iconFile(exePath);
+          fs12.writeFileSync(cacheFile, Buffer.from(b64, "base64"));
+        } catch {
+        }
+      });
+    }
+  } catch {
+  }
+  try {
+    const metaPs = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CommandLine)" }';
+    const out = runSync(`powershell -NoProfile -Command "${metaPs.replace(/"/g, '\\"')}"`, 12e3);
+    const browserRe = /^(chrome|msedge|brave|opera|opera_gx|vivaldi|chromium|firefox|arc)\.exe$/i;
+    out.split("\n").forEach((line) => {
+      const parts = line.replace(/\r$/, "").split("|");
+      if (parts.length < 3) return;
+      const [pid, ppid, name] = parts;
+      const cmd = parts.slice(3).join("|");
+      const meta = { ppid: (ppid || "").trim() };
+      if (browserRe.test((name || "").trim())) {
+        const pm2 = cmd.match(/--profile-directory=("([^"]+)"|(\S+))/);
+        if (pm2) meta.profile = pm2[2] || pm2[3];
+        const fm2 = cmd.match(/(?:-P|-profile)\s+("([^"]+)"|(\S+))/);
+        if (!meta.profile && fm2) meta.profile = (fm2[2] || fm2[3]).split(/[\\/]/).pop();
+        const tm = cmd.match(/--type=(\S+)/);
+        meta.role = tm ? tm[1] : "browser";
+      }
+      metaMap.set((pid || "").trim(), meta);
+    });
+  } catch {
+  }
+  const haveTitles = titleMap.size > 0;
+  for (const [pid, { name, ram }] of ramMap) {
+    const meta = metaMap.get(pid) || {};
+    processes.push({
+      pid,
+      name,
+      ram,
+      cpu: cpuMap.get(pid) ?? 0,
+      disk: 0,
+      network: 0,
+      gpu: 0,
+      icon: iconMap.get(pidToPath.get(pid)) || fallbackIcon(name),
+      // Always a string when we could read titles, so "no window" is
+      // distinguishable from "agent can't tell".
+      ...haveTitles ? { windowTitle: titleMap.get(pid) || "" } : {},
+      ...meta.ppid ? { ppid: meta.ppid } : {},
+      ...meta.profile ? { profile: meta.profile } : {},
+      ...meta.role ? { role: meta.role } : {}
+    });
+  }
+  let session;
+  try {
+    const out = runSync(
+      `powershell -NoProfile -Command "Add-Type -MemberDefinition '[DllImport(\\"kernel32.dll\\")] public static extern uint WTSGetActiveConsoleSessionId();' -Name K -Namespace FL; (Get-Process -Id $PID).SessionId; [FL.K]::WTSGetActiveConsoleSessionId()"`,
+      8e3
+    );
+    const [agent, active] = out.split(/\s+/).map(Number);
+    if (Number.isInteger(agent) && Number.isInteger(active)) session = { agent, active, mismatch: active < 16777215 && agent !== active };
+  } catch {
+  }
+  return session ? { processes, session } : { processes };
+}
+function notifyOnScreen(title, message) {
+  if (process.platform !== "win32") return;
+  const now = Date.now();
+  if (now - ctx.lastNotifyAt < 8e3) return;
+  ctx.lastNotifyAt = now;
+  const q = (v) => String(v).replace(/'/g, "''");
+  const script = `
+Add-Type -AssemblyName System.Windows.Forms
+$ni = New-Object System.Windows.Forms.NotifyIcon
+$ni.Icon = [System.Drawing.SystemIcons]::Information
+$ni.Visible = $true
+$ni.BalloonTipTitle = '${q(title)}'
+$ni.BalloonTipText = '${q(message)}'
+$ni.ShowBalloonTip(6000)
+Start-Sleep -Seconds 7
+$ni.Dispose()
+`;
+  try {
+    const child = spawn4(
+      "powershell",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-EncodedCommand",
+        psEncode(script)
+      ],
+      { detached: true, stdio: "ignore", windowsHide: true }
+    );
+    child.on("error", () => {
+    });
+    child.unref();
+  } catch {
+  }
+}
+
+// filelink-cli/src/agent/media.mjs
+function imageResult(file2) {
+  if (!fs13.existsSync(file2)) throw new Error("Capture produced no image");
+  const data = fs13.readFileSync(file2);
+  try {
+    fs13.unlinkSync(file2);
+  } catch {
+  }
+  return { image: data.toString("base64"), mime: "image/jpeg", at: Date.now() };
+}
+function getScreenshot(preview = false, opts = {}) {
+  const out = path12.join(os11.tmpdir(), `filelink-screen-${process.pid}.jpg`);
+  try {
+    fs13.unlinkSync(out);
+  } catch {
+  }
+  if (process.platform === "win32") {
+    const clamp = (v, lo2, hi, d) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo2, Number(v))) : d;
+    const scale = String(clamp(opts.scale, 0.25, 1, preview ? 0.72 : 1));
+    const quality = String(Math.round(clamp(opts.quality, 30, 95, preview ? 78 : 92)));
+    const outPs = out.replace(/'/g, "''");
+    const script = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class FLDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+[void][FLDpi]::SetProcessDPIAware()
+$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+if ($b.Width -le 0 -or $b.Height -le 0) { throw 'No desktop session available (is the agent running as a background service? Run it in your user session.)' }
+$full = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+$g = [System.Drawing.Graphics]::FromImage($full)
+$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $full.Size)
+$g.Dispose()
+$scale = ${opts.width ? `[Math]::Min(1.0, ${Math.round(Number(opts.width) || 480)} / $b.Width)` : scale}
+$bmp = New-Object System.Drawing.Bitmap([int]($b.Width * $scale), [int]($b.Height * $scale))
+$g2 = [System.Drawing.Graphics]::FromImage($bmp)
+$g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBilinear
+$g2.DrawImage($full, 0, 0, $bmp.Width, $bmp.Height)
+$g2.Dispose()
+$enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+$ep = New-Object System.Drawing.Imaging.EncoderParameters(1)
+$ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]${quality})
+$bmp.Save('${outPs}', $enc, $ep)
+$bmp.Dispose(); $full.Dispose()
+`;
+    runPs(script, preview ? 12e3 : 2e4);
+  } else if (process.platform === "darwin") {
+    runSync(`screencapture -x -t jpg "${out}"`, 8e3);
+  } else {
+    try {
+      execSync3(`import -window root "${out}"`, { timeout: 8e3, stdio: "ignore" });
+    } catch {
+      runSync(`scrot -o "${out}"`, 8e3);
+    }
+  }
+  if (!fs13.existsSync(out)) throw new Error("Screen capture is not available on this PC");
+  return imageResult(out);
+}
+function screenThumb() {
+  for (const [width, quality] of [[560, 62], [480, 50], [360, 40]]) {
+    const shot = getScreenshot(true, { width, quality });
+    const url = `data:${shot.mime};base64,${shot.image}`;
+    if (url.length <= 6e4) return url;
+  }
+  return "";
+}
+function requireFfmpeg() {
+  try {
+    execSync3("where ffmpeg", { stdio: "ignore" });
+  } catch {
+    throw new Error("This needs ffmpeg on that PC. Install it with: winget install Gyan.FFmpeg");
+  }
+}
+function firstMic() {
+  const list2 = spawnSync(
+    "ffmpeg",
+    ["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+    { encoding: "utf8", timeout: 1e4, windowsHide: true }
+  );
+  const text2 = `${list2.stderr || ""}${list2.stdout || ""}`;
+  const mics = [...text2.matchAll(/"([^"]+)"\s+\(audio\)/g)].map((m) => m[1]);
+  if (!mics.length) throw new Error("No microphone found on that PC");
+  return mics[0];
+}
+function firstCamera() {
+  const list2 = spawnSync(
+    "ffmpeg",
+    ["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+    { encoding: "utf8", timeout: 1e4, windowsHide: true }
+  );
+  const text2 = `${list2.stderr || ""}${list2.stdout || ""}`;
+  const cams = [...text2.matchAll(/"([^"]+)"\s+\(video\)/g)].map((m) => m[1]);
+  if (!cams.length) throw new Error("No camera found on that PC");
+  return cams[0];
+}
+function getCameraShot() {
+  if (process.platform !== "win32")
+    throw new Error("Camera capture is only supported on Windows PCs");
+  requireFfmpeg();
+  const cam = firstCamera();
+  const out = path12.join(os11.tmpdir(), `filelink-cam-${process.pid}.jpg`);
+  try {
+    fs13.unlinkSync(out);
+  } catch {
+  }
+  const r = spawnSync(
+    "ffmpeg",
+    ["-y", "-f", "dshow", "-i", `video=${cam}`, "-frames:v", "1", "-q:v", "3", out],
+    { encoding: "utf8", timeout: 15e3, windowsHide: true }
+  );
+  if (!fs13.existsSync(out))
+    throw new Error(
+      /denied|access|in use|busy/i.test(r.stderr || "") ? "The camera is busy or blocked by Windows privacy settings" : "Could not capture from the camera"
+    );
+  return imageResult(out);
+}
+var RECORD_DIR_NAME = "FileLink Recordings";
+var MAX_RECORD_SECONDS = 180;
+function recordStart({ source = "screen", maxSeconds, withAudio = false } = {}) {
+  if (process.platform !== "win32") throw new Error("Recording is only supported on Windows PCs");
+  if (ctx.activeRecording) throw new Error("A recording is already running on this PC");
+  requireFfmpeg();
+  const dir = path12.join(ctx.sharedRoot, RECORD_DIR_NAME);
+  fs13.mkdirSync(dir, { recursive: true });
+  const ts2 = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
+  const fileName = `${source === "camera" ? "camera" : "screen"}-${ts2}.mp4`;
+  const abs = path12.join(dir, fileName);
+  const relPath = `/${RECORD_DIR_NAME}/${fileName}`;
+  const cap = Math.min(Math.max(5, Number(maxSeconds) || MAX_RECORD_SECONDS), MAX_RECORD_SECONDS);
+  let micInput = [];
+  if (withAudio) {
+    try {
+      micInput = ["-f", "dshow", "-i", `audio=${firstMic()}`];
+    } catch {
+      micInput = [];
+    }
+  }
+  const args = source === "camera" ? [
+    "-y",
+    "-f",
+    "dshow",
+    "-i",
+    `video=${firstCamera()}`,
+    ...micInput,
+    "-t",
+    String(cap),
+    "-pix_fmt",
+    "yuv420p",
+    abs
+  ] : [
+    "-y",
+    "-f",
+    "gdigrab",
+    "-framerate",
+    "8",
+    "-i",
+    "desktop",
+    ...micInput,
+    "-t",
+    String(cap),
+    "-pix_fmt",
+    "yuv420p",
+    ...micInput.length ? ["-c:a", "aac", "-shortest"] : [],
+    abs
+  ];
+  const child = spawn5("ffmpeg", args, { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+  child.on("error", () => {
+    ctx.activeRecording = null;
+  });
+  child.on("exit", () => {
+    if (ctx.activeRecording?.child === child) ctx.activeRecording = null;
+  });
+  ctx.activeRecording = { child, relPath, source };
+  notifyOnScreen(
+    source === "camera" ? "Camera recording started" : "Screen recording started",
+    `This PC is being recorded from your FileLink room (up to ${cap}s).`
+  );
+  return { recording: true, relPath, maxSeconds: cap };
+}
+function recordStop() {
+  if (!ctx.activeRecording) throw new Error("No recording is running");
+  const { child, relPath } = ctx.activeRecording;
+  try {
+    child.stdin.write("q");
+  } catch {
+  }
+  const deadline = Date.now() + 5e3;
+  while (ctx.activeRecording && Date.now() < deadline) {
+    try {
+      process.kill(child.pid, 0);
+    } catch {
+      break;
+    }
+  }
+  if (ctx.activeRecording) {
+    try {
+      child.kill();
+    } catch {
+    }
+    ctx.activeRecording = null;
+  }
+  return { relPath };
+}
+
+// filelink-cli/src/utils/filesystem.mjs
+import os12 from "node:os";
+import path13 from "node:path";
+function resolvePath(cwd, target) {
+  if (!target || target === ".") return cwd;
+  let p = target.replace(/\\/g, "/");
+  if (p === "..") {
+    const parts = cwd.split("/").filter(Boolean);
+    parts.pop();
+    return "/" + parts.join("/");
+  }
+  if (!p.startsWith("/")) p = (cwd === "/" ? "" : cwd) + "/" + p;
+  p = "/" + p.split("/").filter(Boolean).join("/");
+  return p;
+}
+function parseCdAt(arg) {
+  const rest = arg.slice(1).trim();
+  if (!rest) return { target: "", quoted: false };
+  if (rest.startsWith('"')) {
+    const end = rest.indexOf('"', 1);
+    if (end === -1) return { target: rest.slice(1), quoted: true };
+    return { target: rest.slice(1, end), quoted: true };
+  }
+  return { target: rest, quoted: false };
+}
+function safeJoin(root, rel) {
+  let input = String(rel || "/");
+  let tilde = false;
+  if (input === "~" || /^~[\\/]/.test(input)) {
+    input = path13.join(os12.homedir(), input.slice(1));
+    tilde = true;
+  }
+  const clean2 = input.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  const full = tilde || /^[A-Za-z]:\//.test(clean2) ? path13.resolve(clean2) : null;
+  const rootFull = path13.resolve(root);
+  const under = rootFull.endsWith(path13.sep) ? rootFull : rootFull + path13.sep;
+  const inside = (a) => process.platform === "win32" ? a.toLowerCase() === rootFull.toLowerCase() || a.toLowerCase().startsWith(under.toLowerCase()) : a === rootFull || a.startsWith(under);
+  const abs = full && inside(full) ? full : path13.resolve(root, "." + (clean2.startsWith("/") ? clean2 : "/" + clean2));
+  if (!inside(abs)) throw new Error(`Outside the shared folder. This PC shares ${rootFull}; use a path inside it, or ask the owner to start FileLink in a different folder.`);
+  return abs;
+}
+
+// filelink-cli/src/cli/commands.mjs
+async function cmdDiagnose(originArg) {
+  say("");
+  ok("FileLink diagnostics");
+  info(`Node.js ${process.version} on ${process.platform} (${os14.release()})`);
+  if (process.platform === "win32") {
+    try {
+      requireFfmpeg();
+      info("ffmpeg: found \u2014 camera capture and recording will work");
+    } catch (e) {
+      err(`ffmpeg: ${e.message}`);
+    }
+  } else {
+    info("ffmpeg: camera/recording features only run on Windows PCs \u2014 skipped");
+  }
+  const account = loadAccount();
+  if (account) info(`Account: signed in as "${account.username}" on ${account.origin}`);
+  else info("Account: not signed in \u2014 run 'filelink login' (only needed for private rooms)");
+  const st2 = loadState();
+  if (st2?.origin) info(`Last room connection: ${st2.origin}`);
+  else info("Last room connection: none saved yet");
+  const origin = resolveAccountOrigin(originArg);
+  try {
+    const res = await fetch(`${origin}/api/public/link`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "__diagnose_ping__" })
+    });
+    await res.json().catch(() => ({}));
+    ok(`Network: reached ${origin}`);
+  } catch (e) {
+    err(`Network: could not reach ${origin} \u2014 ${e.message}`);
+    info("Check your internet connection, or that the server address is correct.");
+  }
+  say("");
+}
+function isCloudDeletionCommand(line) {
+  const lower = line.toLowerCase();
+  if (!/\b(del|rm|rmdir|rd|erase)\b/.test(lower)) return false;
+  if (/\b[A-Z0-9]{6}\b:/.test(line)) return true;
+  if (/\b(shares|filelink-inbox|cloud|room)\b/i.test(line)) return true;
+  if (/\b(del|erase)\b.+\s\/[sSqQfF]/.test(lower)) return true;
+  return false;
+}
+async function remoteCall(device, method, params = {}) {
+  const r = await api("rpc", { target: device, method, params });
+  return r.result;
+}
+async function remoteExec(device, command) {
+  const start = await api("rpcExec", { target: device, method: "exec", params: { command } });
+  const callId = start.callId;
+  let seen = 0;
+  for (let i = 0; i < 900; i++) {
+    let st2;
+    try {
+      st2 = await api("rpcStatus", { callId });
+    } catch (e) {
+      err(e.message);
+      return;
+    }
+    const chunks = Array.isArray(st2.chunks) ? st2.chunks : [];
+    for (; seen < chunks.length; seen++) process.stdout.write(chunks[seen]);
+    if (st2.status === "done" || st2.status === "timeout") {
+      if (st2.status === "timeout") err(`${device} did not answer in time`);
+      else if (st2.result && typeof st2.result.code === "number" && st2.result.code !== 0) {
+        info(`exit code ${st2.result.code}`);
+      }
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  err("Still running \u2014 command is taking a long time, check back later.");
+}
+async function cmdRemoteLs(remote) {
+  const r = await remoteCall(remote.name, "list", { path: remote.path });
+  if (!r.folders.length && !r.files.length) return info("(empty)");
+  for (const f of r.folders) say(`${c.cyan}${f.name}/${c.reset}`);
+  for (const f of r.files) say(`${f.name}  ${c.dim}${humanSize(f.size)}${c.reset}`);
+}
+async function cmdRemoteSearch(remote, query) {
+  if (!query) return err("Usage: search <text>");
+  const r = await remoteCall(remote.name, "search", { path: remote.path, query });
+  if (!r.matches.length) return info("no matches");
+  for (const m of r.matches) say(`${m.dir ? c.cyan + m.path + "/" : m.path}${c.reset}`);
+}
+async function cmdRemoteGet(remote, name) {
+  if (!name) return err("Usage: get <file name>");
+  const rel = name.startsWith("/") ? name : (remote.path === "/" ? "" : remote.path) + "/" + name;
+  fs14.mkdirSync(INBOX, { recursive: true });
+  let dest = path14.join(INBOX, path14.basename(rel));
+  let n = 1;
+  while (fs14.existsSync(dest)) {
+    const ext = path14.extname(dest);
+    dest = path14.join(INBOX, `${path14.basename(rel, path14.extname(rel))} (${n++})${ext}`);
+  }
+  const CHUNK = 262144;
+  const part = `${dest}.part`;
+  fs14.rmSync(part, { force: true });
+  let offset = 0;
+  let total = 0;
+  try {
+    const out = fs14.openSync(part, "w");
+    try {
+      for (; ; ) {
+        const r = await withRetry(
+          () => remoteCall(remote.name, "read", { path: rel, offset, length: CHUNK })
+        );
+        const buf = Buffer.from(r.chunk, "base64");
+        fs14.writeSync(out, buf, 0, buf.length, offset);
+        offset += buf.length;
+        total = r.size;
+        info(`  ${humanSize(offset)} / ${humanSize(r.size)}`);
+        if (r.eof || !buf.length) break;
+      }
+    } finally {
+      fs14.closeSync(out);
+    }
+    if (offset !== total) throw new Error(`incomplete: got ${offset} of ${total} bytes`);
+    const remoteHash = await remoteCall(remote.name, "hash", { path: rel }).catch(() => null);
+    if (remoteHash?.sha256) {
+      const got = await sha256File(part);
+      if (got !== remoteHash.sha256) throw new Error("SHA-256 mismatch \u2014 file is corrupt");
+    }
+    fs14.renameSync(part, dest);
+  } catch (e) {
+    fs14.rmSync(part, { force: true });
+    return err(`Could not pull ${path14.basename(rel)}: ${e.message}`);
+  }
+  ok(`pulled straight from ${remote.name} \u2014 ${dest}`);
+}
+async function cmdLs(cwd) {
+  const { folders, files: files2 } = await api("ls", { path: cwd });
+  if (!folders.length && !files2.length) return info("(empty)");
+  for (const f of folders) say(`${c.cyan}${f.name}/${c.reset}`);
+  for (const f of files2) {
+    const to2 = f.to_name ? ` -> ${f.to_name}` : " (everyone)";
+    const versions = f.versions > 1 ? ` ${c.dim}\xB7 ${f.versions} versions${c.reset}` : "";
+    say(
+      `${f.file_name}  ${c.dim}${humanSize(f.size_bytes)}  from ${f.from_name}${to2}  [${f.status}]${c.reset}${versions}`
+    );
+  }
+}
+async function cmdDevices() {
+  const { devices } = await api("devices");
+  const pcs2 = devices.filter((d) => !/browser/i.test(d.platform ?? ""));
+  const on2 = pcs2.filter((d) => d.online).length;
+  if (pcs2.length) say(`${c.bold}${on2} of ${pcs2.length} ${pcs2.length === 1 ? "PC is" : "PCs are"} on${c.reset}
+`);
+  for (const d of [...devices].sort((a, b) => Number(b.online) - Number(a.online)))
+    say(
+      `${face(d.name, d.online)}  ${c.bold}${d.name}${c.reset}  ${d.online ? `${c.green}online${c.reset}` : `${c.dim}offline${c.reset}`}${c.dim}${d.platform ? "  " + d.platform : ""}${c.reset}
+`
+    );
+}
+var watchDebounce = /* @__PURE__ */ new Map();
+function stopWatch() {
+  if (!ctx.watcher) return;
+  try {
+    ctx.watcher.close();
+  } catch {
+  }
+  ctx.watcher = null;
+  info(`stopped watching ${ctx.watchSrcDir}`);
+  ctx.watchSrcDir = null;
+  ctx.watchDestFolder = null;
+  for (const t of watchDebounce.values()) clearTimeout(t);
+  watchDebounce.clear();
+}
+function onWatchEvent(filename) {
+  if (!filename || !ctx.watchSrcDir) return;
+  const abs = path14.join(ctx.watchSrcDir, filename);
+  const base = path14.basename(abs);
+  if (base.startsWith(".") || base.endsWith("~") || base.endsWith(".tmp")) return;
+  clearTimeout(watchDebounce.get(abs));
+  watchDebounce.set(
+    abs,
+    setTimeout(async () => {
+      watchDebounce.delete(abs);
+      const destFolder = ctx.watchDestFolder;
+      if (!destFolder) return;
+      try {
+        if (!fs14.existsSync(abs) || !fs14.statSync(abs).isFile()) return;
+        info(`watch: uploading ${base} ...`);
+        await cmdSend(destFolder, [abs]);
+      } catch (e) {
+        err(`watch: ${base} \u2014 ${e.message}`);
+      }
+    }, 700)
+    // debounce: editors/OSes fire several events per save
+  );
+}
+async function cmdWatch(cwd, arg) {
+  if (!arg) {
+    if (ctx.watchSrcDir) return info(`watching ${ctx.watchSrcDir} \u2192 uploads to ${ctx.watchDestFolder}`);
+    return err(
+      "Usage: watch <folder>   \u2014 auto-uploads new/changed files to the current room folder"
+    );
+  }
+  if (arg.toLowerCase() === "stop" || arg.toLowerCase() === "off") {
+    if (!ctx.watchSrcDir) return info("not watching anything");
+    return stopWatch();
+  }
+  const dir = path14.resolve(process.cwd(), arg);
+  if (!fs14.existsSync(dir) || !fs14.statSync(dir).isDirectory()) return err(`No such folder: ${dir}`);
+  stopWatch();
+  ctx.watchSrcDir = dir;
+  ctx.watchDestFolder = cwd;
+  try {
+    ctx.watcher = fs14.watch(dir, { recursive: true }, (_type, filename) => onWatchEvent(filename));
+  } catch {
+    ctx.watcher = fs14.watch(dir, (_type, filename) => onWatchEvent(filename));
+    info("(recursive watching isn't supported here \u2014 watching the top-level folder only)");
+  }
+  ok(`watching ${dir} \u2014 new/changed files upload automatically to ${cwd}`);
+  info("Type 'watch stop' to stop.");
+}
+async function cmdSend(cwd, args) {
+  let rest = args.join(" ").trim();
+  let to2 = null;
+  let folder = cwd;
+  const inMatch = rest.match(/\s(?:--in|in)\s+("[^"]+"|\S.*)$/i);
+  if (inMatch) {
+    folder = inMatch[1].replace(/^"|"$/g, "").trim();
+    rest = rest.slice(0, inMatch.index).trim();
+  }
+  const toMatch = rest.match(/\s(?:--to|to)\s+("[^"]+"|\S.*)$/i);
+  if (toMatch) {
+    to2 = toMatch[1].replace(/^"|"$/g, "").trim() || null;
+    rest = rest.slice(0, toMatch.index).trim();
+  }
+  const file2 = rest.replace(/^"|"$/g, "").trim();
+  if (!file2)
+    return err(
+      "Usage: send <file> [to <device>] [in <folder>]   e.g. send notes.pdf to Laptop in /homework"
+    );
+  if (!folder.startsWith("/")) folder = resolvePath(cwd, folder);
+  const abs = path14.resolve(process.cwd(), file2);
+  if (!fs14.existsSync(abs) || !fs14.statSync(abs).isFile()) return err(`No such file: ${abs}`);
+  if (folder !== "/") {
+    const parts = folder.split("/").filter(Boolean);
+    let walk = "/";
+    for (const part of parts) {
+      await api("mkdir", { path: walk, name: part }).catch(() => {
+      });
+      walk = walk === "/" ? `/${part}` : `${walk}/${part}`;
+    }
+  }
+  const size = fs14.statSync(abs).size;
+  info(`uploading ${path14.basename(abs)} (${humanSize(size)}) to ${folder} ...`);
+  const startedAt = Date.now();
+  let done;
+  try {
+    done = await uploadFileTo(abs, { folder, to: to2 });
+  } catch (e) {
+    return err(`Upload failed: ${e.message}`);
+  }
+  const secs2 = Math.max(1e-3, (Date.now() - startedAt) / 1e3);
+  info(`${humanSize(size)} in ${secs2.toFixed(1)}s \u2014 ${humanSize(size / secs2)}/s`);
+  if (!to2) ok(`shared in ${folder} \u2014 anyone in the room can get it`);
+  else if (done.direct) ok(`delivered to ${to2}, filed under ${folder}`);
+  else ok(`${to2} is offline \u2014 saved in ${folder}, it will arrive when they connect`);
+}
+async function cmdVersions(cwd, args, restoreNumber) {
+  const name = args.join(" ").trim();
+  if (!name)
+    return err(
+      restoreNumber === null ? "Usage: versions <file>" : "Usage: restore <file> <number>"
+    );
+  const { versions } = await api("fileVersions", { folderPath: cwd, fileName: name });
+  if (!versions.length) return err(`No file named "${name}" in ${cwd}`);
+  if (restoreNumber === null) {
+    versions.forEach(
+      (v, i) => say(
+        `${String(i + 1).padStart(3)}. ${new Date(v.created_at).toLocaleString()}  ${c.dim}${humanSize(v.size_bytes)}  from ${v.from_name}${c.reset}${i === 0 ? `  ${c.green}current${c.reset}` : ""}`
+      )
+    );
+    return;
+  }
+  const pick2 = versions[restoreNumber - 1];
+  if (!Number.isInteger(restoreNumber) || !pick2)
+    return err("Pick a number from the `versions` list");
+  if (restoreNumber === 1) return info("That's already the current version");
+  await api("restoreVersion", { transferId: pick2.id });
+  ok(`restored version ${restoreNumber} of ${name} as current`);
+}
+async function cmdGet(cwd, args) {
+  const name = args.join(" ").trim();
+  if (!name) return err("Usage: get <file name>");
+  const { files: files2 } = await api("ls", { path: cwd });
+  const match = files2.find((f) => f.file_name.toLowerCase() === name.toLowerCase());
+  if (!match) return err(`No file named "${name}" in ${cwd}`);
+  await downloadTransfer(match.id, match.file_name);
+}
+async function cmdTasks() {
+  const { sent, received } = await api("tasks");
+  say(`${c.bold}Sent${c.reset}`);
+  if (!sent.length) info("  nothing sent yet");
+  for (const t of sent) {
+    const label = t.status === "received" ? `${c.green}received${c.reset}` : t.status === "pending" ? `${c.yellow}waiting for device${c.reset}` : `${c.cyan}shared${c.reset}`;
+    say(
+      `  ${t.file_name} ${c.dim}${humanSize(t.size_bytes)} -> ${t.to_name ?? "everyone"}${c.reset}  ${label}`
+    );
+  }
+  say(`${c.bold}Received${c.reset}`);
+  if (!received.length) info("  nothing received yet");
+  for (const t of received) {
+    say(
+      `  ${t.file_name} ${c.dim}${humanSize(t.size_bytes)} from ${t.from_name}${c.reset}  ${t.status === "received" ? `${c.green}done${c.reset}` : `${c.yellow}queued${c.reset}`}`
+    );
+  }
+}
+function deviceAndRest(args) {
+  const text2 = args.join(" ").trim();
+  const q = /^"([^"]+)"\s*(.*)$/.exec(text2) || /^'([^']+)'\s*(.*)$/.exec(text2);
+  if (q) return { device: q[1], rest: q[2] };
+  const [device, ...rest] = text2.split(/\s+/);
+  return { device: device || "", rest: rest.join(" ") };
+}
+async function cmdListen(args) {
+  const { device, rest } = deviceAndRest(args);
+  if (!device) return err('usage: listen <device> [seconds]    e.g. listen "Lab PC" 8');
+  const seconds = Math.min(12, Math.max(1, Number(rest) || 5));
+  info(`listening to ${device} for ${seconds}s\u2026`);
+  const r = await remoteCall(device, "micRecord", { seconds });
+  fs14.mkdirSync(INBOX, { recursive: true });
+  const file2 = path14.join(INBOX, `${device.replace(/[^\w.-]+/g, "_")}-${Date.now()}.wav`);
+  fs14.writeFileSync(file2, Buffer.from(r.wav, "base64"));
+  ok(`saved ${file2}`);
+}
+async function cmdSay(args) {
+  const { device, rest } = deviceAndRest(args);
+  if (!device || !rest) return err('usage: say <device> <text>    e.g. say "Lab PC" Class starts in five minutes');
+  await remoteCall(device, "speak", { text: rest });
+  ok(`spoken on ${device}`);
+}
+async function cmdPlay(args) {
+  const { device, rest } = deviceAndRest(args);
+  if (!device || !rest) return err("usage: play <device> <file.wav>");
+  const file2 = path14.resolve(rest.replace(/^"|"$/g, ""));
+  if (!fs14.existsSync(file2)) return err(`${file2} not found`);
+  await remoteCall(device, "playAudio", { wav: fs14.readFileSync(file2).toString("base64") });
+  ok(`played on ${device}`);
+}
+function help() {
+  say(`
+${c.bold}Commands${c.reset}
+  ${c.cyan}ls${c.reset}                       list folders and files here
+  ${c.cyan}cd <folder>${c.reset}              enter a folder      (cd grade 9, cd .., cd /)
+  ${c.cyan}mkdir <name>${c.reset}             create a folder for everyone
+  ${c.cyan}send <file> to <device> in <folder>${c.reset}
+                            send a file to one PC, filed in a folder
+  ${c.cyan}send <file>${c.reset}              share a file with the whole room
+  ${c.cyan}get <file>${c.reset}               download a file into ./filelink-inbox
+  ${c.cyan}versions <file>${c.reset}          list every saved version of a file (newest first)
+  ${c.cyan}restore <file> <number>${c.reset}  bring version <number> (from "versions") back as current
+  ${c.cyan}devices${c.reset}                  who is online / offline
+  ${c.cyan}tasks${c.reset}                    everything you sent and received
+  ${c.cyan}details <device> [week]${c.reset}  everything about one PC: apps, activity, recordings (Pro+)
+  ${c.cyan}record <device> [sound|screen] [stop]${c.reset}
+                            record a PC straight to the cloud until you stop it
+  ${c.cyan}recordings <device> [save 1]${c.reset}  its saved recordings and pictures
+  ${c.cyan}listen <device> [seconds]${c.reset}  record a PC's microphone into ./filelink-inbox (Pro+; the PC shows a notice)
+  ${c.cyan}say <device> <text>${c.reset}      read a message aloud on a PC (Pro+)
+  ${c.cyan}play <device> <file.wav>${c.reset} play a sound file on a PC (Pro+)
+  ${c.cyan}dashboard${c.reset}                your saved rooms (or click the Dashboard button below)
+  ${c.cyan}ai${c.reset}  (or ${c.cyan}chat${c.reset})            talk to the AI assistant from this terminal
+  ${c.cyan}watch <folder>${c.reset}           auto-upload new/changed files from that folder here
+  ${c.cyan}watch stop${c.reset}               stop watching
+  ${c.cyan}pwd${c.reset}   ${c.cyan}help${c.reset}   ${c.cyan}exit${c.reset}
+
+${CONTROL_HELP.trim()}
+
+${c.bold}Live device browsing (no cloud copy)${c.reset}
+  ${c.cyan}cd @<device>${c.reset}             open another PC's shared folder live
+  ${c.cyan}cd @"<device name>"${c.reset}      same, but name can contain spaces
+  ${c.cyan}cd @${c.reset}                     go back to the room
+  ${c.cyan}search <text>${c.reset}            find files/folders on that PC
+  ${c.cyan}get <file>${c.reset}               stream it straight from that PC
+  ${c.cyan}share <folder>${c.reset}           change what this PC shares live
+
+${c.bold}Admin shell on a remote PC${c.reset}
+  ${c.cyan}admin${c.reset}                    confirm to unlock admin mode
+  ${c.cyan}tasklist, dir, systeminfo${c.reset} run native commands directly (no exec prefix) \u2014
+                             these run on the remote PC, not this machine
+  ${c.cyan}exit${c.reset}                     leave admin mode
+
+${c.bold}Remote shell${c.reset}
+  Start with ${c.cyan}--shell${c.reset} to let the dashboard run commands on this PC.
+  Every command is logged and subject to your plan's limits on the server.
+
+${c.bold}Account${c.reset}  (run these before "connect", not inside this prompt)
+  ${c.cyan}filelink login${c.reset}   ${c.cyan}filelink signup${c.reset}   ${c.cyan}filelink whoami${c.reset}   ${c.cyan}filelink logout${c.reset}
+  Needed to join a ${c.bold}private${c.reset} room from this CLI \u2014 a public room never needs it.
+  ${c.cyan}filelink diagnose${c.reset} checks ffmpeg, network reachability, account and saved room \u2014
+             run this first if something isn't working.
+${c.dim}Files can never be deleted from a room.${c.reset}
+`);
+}
+async function cmdWake(args) {
+  const { ownMacs: ownMacs2, parseMac: parseMac2, sendMagicPacket: sendMagicPacket2 } = await Promise.resolve().then(() => (init_wol(), wol_exports));
+  if (args[0] === "--mine" || args[0] === "mine" || !args.length) {
+    const list2 = ownMacs2();
+    if (!list2.length) return say("No network card found on this PC.");
+    say("This PC's network addresses (use one to wake it from another PC on the same network):");
+    for (const m of list2) say(`  ${m.mac}  ${c.dim}${m.name} ${m.address}${c.reset}`);
+    return say(`${c.dim}Wake a PC with: wake <mac address>${c.reset}`);
+  }
+  if (!parseMac2(args[0])) return err("That is not a MAC address. Example: wake AA:BB:CC:DD:EE:FF");
+  const sent = await sendMagicPacket2(args[0]);
+  if (sent > 0) ok(`Wake-up signal sent to ${args[0]}. It can take up to a minute to start.`);
+  else err("Could not send the wake-up signal on this network.");
+}
+
+// filelink-cli/src/cli/pcPage.mjs
+var two = (n) => String(n).padStart(2, "0");
+var clock = (total) => {
+  const s = Math.max(0, Math.floor(total));
+  const d = Math.floor(s / 86400);
+  return `${d ? `${d} d ` : ""}${Math.floor(s / 3600) % 24}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+};
+var QUIET = /helper|update|service|host|agent|crash|broker|daemon|tray|launcher|container|runtime|webview|^(cmd|node|powershell|system|registry|smss|csrss|wininit|winlogon|lsass|dwm|ctfmon|spoolsv|memory compression|fontdrvhost)(\.exe)?$/i;
+var nice = (n) => n.replace(/\.exe$/i, "").replace(/^./, (x) => x.toUpperCase());
+function groupParts(files2) {
+  const all = /* @__PURE__ */ new Map();
+  for (const f of files2) {
+    const m = /^(.*?)(?: part (\d+))?\.(\w+)$/.exec(f.file_name);
+    const key = m?.[2] ? `${m[1]}.${m[3]}` : f.id;
+    const g = all.get(key) ?? { name: m?.[2] ? key : f.file_name, parts: [], size: 0, at: "" };
+    g.parts.push(f);
+    g.size += Number(f.size_bytes) || 0;
+    if (f.created_at > g.at) g.at = f.created_at;
+    all.set(key, g);
+  }
+  for (const g of all.values()) g.parts.sort((a, b) => a.file_name.localeCompare(b.file_name));
+  return [...all.values()].sort((a, b) => b.at.localeCompare(a.at));
+}
+async function saved(device) {
+  const lists = await Promise.all(["/Recordings", "/Screenshots", "/Camera"].map((path36) => api("ls", { path: path36 }).then((r) => r.files).catch(() => [])));
+  return groupParts(lists.flat().filter((f) => f.from_name === device || f.file_name.startsWith(`${device} `)));
+}
+var head = (t) => say(`
+${c.bold}${t}${c.reset}`);
+var lengthOf = (g) => / sound .*\.wav$/.test(g.name) ? `  ${clock((g.size - 58 * g.parts.length) / 16e3)}` : "";
+function list(items) {
+  if (!items.length) return info("  nothing saved yet");
+  items.forEach((g, i) => say(`  ${c.cyan}${String(i + 1).padStart(2)}${c.reset}  ${g.name}${c.dim}${lengthOf(g)}  ${humanSize(g.size)}  ${new Date(g.at).toLocaleString()}${c.reset}`));
+}
+async function cmdDetails(args) {
+  const { device, rest } = deviceAndRest(args);
+  if (!device) return err('usage: details <device> [week]    e.g. details "Lab PC" week');
+  const days = /week|7/.test(rest) ? 7 : 1;
+  const a = await api("deviceActivity", { target: device, days });
+  say(`${c.bold}${a.device}${c.reset}  ${a.online ? `${c.green}online${c.reset}` : `${c.dim}offline${c.reset}`}`);
+  if (a.online) {
+    const pc2 = await remoteCall(a.device, "sysinfo").catch(() => null);
+    if (pc2) {
+      head("About this PC");
+      say(`  ${pc2.osVersion || pc2.os}
+  ${pc2.cpu}
+  memory ${humanSize(pc2.ramUsed)} of ${humanSize(pc2.ramTotal)}, on for ${pc2.uptime}`);
+      for (const d of pc2.drives ?? []) say(`  disk ${d.letter} ${humanSize(d.free)} free of ${humanSize(d.total)}`);
+    }
+    const open2 = ((await remoteCall(a.device, "tasklist").catch(() => null))?.processes ?? []).filter((p) => p.windowTitle);
+    head("Open now");
+    if (!open2.length) info("  no app has a window open");
+    for (const p of open2) say(`  ${nice(p.name)}  ${c.dim}${p.windowTitle}${c.reset}`);
+  }
+  if (days === 7 && a.perDay.length) {
+    head("PC in use");
+    const most = Math.max(...a.perDay.map((d) => d.seconds), 1);
+    for (const d of a.perDay) say(`  ${(/* @__PURE__ */ new Date(`${d.day}T12:00`)).toLocaleDateString([], { weekday: "short" })}  ${c.cyan}${"\u2588".repeat(Math.max(1, Math.round(d.seconds / most * 30)))}${c.reset} ${(d.seconds / 3600).toFixed(1)} h`);
+  }
+  head(days === 7 ? "Apps, last 7 days" : "Apps, last 24 hours");
+  const apps = Object.entries(a.apps).filter(([n]) => !QUIET.test(n)).sort((x, y) => y[1].seconds - x[1].seconds).slice(0, 30);
+  if (!apps.length) info("  nothing yet");
+  for (const [n, u] of apps) say(`  ${nice(n).padEnd(26)} ${clock(u.seconds).padStart(12)}  ${c.dim}${new Date(u.first).toLocaleString()} to ${new Date(u.last).toLocaleString()}${c.reset}`);
+  head("Done from FileLink");
+  if (!a.events.length) info("  nothing in this time");
+  for (const e of a.events.slice(0, 40)) say(`  ${c.dim}${new Date(e.created_at).toLocaleString()}${c.reset}  ${e.status === "ERROR" ? c.red : ""}${e.details}${c.reset}`);
+  head("Recordings and pictures");
+  list(await saved(a.device));
+  info(`
+save one with: recordings ${device.includes(" ") ? `"${device}"` : device} save <number>`);
+}
+async function cmdRecordings(args) {
+  const { device, rest } = deviceAndRest(args);
+  if (!device) return err('usage: recordings <device> [save <number>]    e.g. recordings "Lab PC" save 1');
+  const items = await saved(device);
+  const m = /^save\s+(\d+)$/i.exec(rest);
+  if (!m) return list(items);
+  const g = items[Number(m[1]) - 1];
+  if (!g) return err(`There is no recording ${m[1]}. Type: recordings ${device}`);
+  for (const f of g.parts) await downloadTransfer(f.id, f.file_name, "/Recordings");
+}
+async function cmdRecord(args) {
+  const { device, rest } = deviceAndRest(args);
+  if (!device) return err('usage: record <device> [sound|screen] [stop|status]    e.g. record "Lab PC" screen');
+  const kind = /screen/i.test(rest) ? "screen" : "sound";
+  const op2 = /stop/i.test(rest) ? "stop" : /status/i.test(rest) ? "status" : "start";
+  const s = await remoteCall(device, "recorder", { op: op2, kind, voice: !/novoice/i.test(rest) });
+  if (s.error) err(s.error);
+  if (s.recording) ok(`${device} is recording its ${kind === "sound" ? "microphone" : "screen"}: ${clock(s.seconds)}. It goes straight to the cloud, also when you close this window.`);
+  else info(op2 === "stop" ? `stopped after ${clock(s.seconds)}. See it with: recordings ${device}` : "not recording");
+}
+
 // filelink-cli/src/cli/connectors.mjs
-async function sure(args, text) {
+async function sure(args, text2) {
   if (args.includes("--yes") || args.includes("-y")) return true;
-  const a = await askLine(`${text} Type "yes" to continue: `);
+  const a = await askLine(`${text2} Type "yes" to continue: `);
   return /^y(es)?$/i.test(String(a).trim());
 }
 var CONNECTORS_HELP = `Usage:
@@ -9156,18 +10769,18 @@ async function cmdConnectors(args) {
     const link = Number.isInteger(n) && n > 0 ? links[n - 1] : links.find((l) => ref && l.id.startsWith(ref));
     if (!link) return void err(`No connector "${ref ?? ""}". Run: filelink connectors`);
     if (sub === "edit") {
-      const flag3 = (n2) => {
+      const flag4 = (n2) => {
         const i = args.indexOf(n2);
         return i >= 0 ? args[i + 1] : void 0;
       };
       const patch = {};
-      if (flag3("--name") !== void 0) patch.name = flag3("--name");
-      if (flag3("--scope") !== void 0) patch.scope = flag3("--scope");
-      if (flag3("--block-risky") !== void 0) patch.blockDestructive = /^(on|yes|true|1)$/i.test(flag3("--block-risky"));
-      if (flag3("--ask") !== void 0) patch.requireApproval = /^(on|yes|true|1)$/i.test(flag3("--ask"));
-      if (flag3("--expires") !== void 0) patch.expiresInDays = /^never$/i.test(flag3("--expires")) ? null : Number(flag3("--expires"));
-      if (flag3("--pcs") !== void 0) patch.deviceNames = /^all$/i.test(flag3("--pcs")) ? null : flag3("--pcs").split(",").map((x) => x.trim()).filter(Boolean);
-      if (flag3("--rooms") !== void 0) patch.roomCodes = /^all$/i.test(flag3("--rooms")) ? null : flag3("--rooms").split(",").map((x) => x.trim()).filter(Boolean);
+      if (flag4("--name") !== void 0) patch.name = flag4("--name");
+      if (flag4("--scope") !== void 0) patch.scope = flag4("--scope");
+      if (flag4("--block-risky") !== void 0) patch.blockDestructive = /^(on|yes|true|1)$/i.test(flag4("--block-risky"));
+      if (flag4("--ask") !== void 0) patch.requireApproval = /^(on|yes|true|1)$/i.test(flag4("--ask"));
+      if (flag4("--expires") !== void 0) patch.expiresInDays = /^never$/i.test(flag4("--expires")) ? null : Number(flag4("--expires"));
+      if (flag4("--pcs") !== void 0) patch.deviceNames = /^all$/i.test(flag4("--pcs")) ? null : flag4("--pcs").split(",").map((x) => x.trim()).filter(Boolean);
+      if (flag4("--rooms") !== void 0) patch.roomCodes = /^all$/i.test(flag4("--rooms")) ? null : flag4("--rooms").split(",").map((x) => x.trim()).filter(Boolean);
       if (!Object.keys(patch).length) return void say(CONNECTORS_HELP);
       const r = await call2("connectorUpdate", { id: link.id, ...patch });
       ok(`Updated "${r.link.name}": ${r.link.scope}${r.link.blockDestructive ? ", risky actions blocked" : ""}.`);
@@ -9211,20 +10824,6 @@ var AI_PROVIDERS_HELP = `Usage:
   filelink ai-providers model <n> <name>      change the model (use "default" to clear it)
   filelink ai-providers remove <n> [--yes]    remove one
 <n> is the number in the list.`;
-var ICON = {
-  openai: "\u{1F7E2}",
-  anthropic: "\u{1F7E0}",
-  gemini: "\u{1F535}",
-  openrouter: "\u{1F7E3}",
-  groq: "\u{1F534}",
-  xai: "\u26AB",
-  deepseek: "\u{1F537}",
-  mistral: "\u{1F7E7}",
-  together: "\u{1F539}",
-  cerebras: "\u{1F7E5}",
-  perplexity: "\u{1F7E6}",
-  custom: "\u26AA"
-};
 var STATUS = {
   new: "not used yet",
   ok: "working",
@@ -9246,7 +10845,7 @@ async function cmdAiProviders(args) {
   try {
     const [sub, ref, ...rest] = args;
     const { providers, catalog } = await call2("aiProviders");
-    const pick = () => {
+    const pick2 = () => {
       const n = Number(ref);
       const p = Number.isInteger(n) && n > 0 ? providers[n - 1] : null;
       if (!p) throw new Error(`No provider "${ref ?? ""}". Run: filelink ai-providers`);
@@ -9255,12 +10854,12 @@ async function cmdAiProviders(args) {
     if (!sub || sub === "list") {
       if (!providers.length) return void say("No AI providers yet. Run: filelink ai-providers add");
       providers.forEach(
-        (p, i) => say(`  ${i + 1}. ${ICON[p.provider] ?? "\u26AA"} ${p.name}  ${c.dim}\u2026${p.keyHint} \xB7 ${p.effectiveModel || "no model"} \xB7 ${p.enabled ? STATUS[p.status] ?? p.status : "off"}${c.reset}`)
+        (p, i) => say(`  ${i + 1}. ${p.enabled ? `${c.green}\u25CF${c.reset}` : `${c.dim}\u25CB${c.reset}`} ${p.name}  ${c.dim}\u2026${p.keyHint} \xB7 ${p.effectiveModel || "no model"} \xB7 ${p.enabled ? STATUS[p.status] ?? p.status : "off"}${c.reset}`)
       );
       return;
     }
     if (sub === "add") {
-      say("Providers: " + catalog.map((p) => `${ICON[p.id] ?? "\u26AA"} ${p.id}`).join("  "));
+      say("Providers: " + catalog.map((p) => `${p.id}`).join("  "));
       const key = String((process.stdout.write("API key (hidden): "), await askPassword()) ?? "").trim();
       if (!key) return void err("No key typed.");
       const guess = detect(catalog, key);
@@ -9277,17 +10876,17 @@ async function cmdAiProviders(args) {
       return void (t.ok ? ok(`Works (${t.ms} ms).`) : err(`Saved, but the test failed: ${t.error}`));
     }
     if (sub === "test") {
-      const p = pick();
+      const p = pick2();
       const t = await call2("aiProviderTest", { id: p.id });
       return void (t.ok ? ok(`${p.name} works (${t.ms} ms).`) : err(`${p.name}: ${t.error}`));
     }
     if (sub === "on" || sub === "off") {
-      const p = pick();
+      const p = pick2();
       await call2("aiProviderUpdate", { id: p.id, enabled: sub === "on" });
       return void ok(`${p.name} is ${sub}.`);
     }
     if (sub === "up" || sub === "down") {
-      const p = pick();
+      const p = pick2();
       const ids = providers.map((x) => x.id);
       const i = ids.indexOf(p.id);
       const j2 = sub === "up" ? i - 1 : i + 1;
@@ -9297,14 +10896,14 @@ async function cmdAiProviders(args) {
       return void ok("Order changed.");
     }
     if (sub === "model") {
-      const p = pick();
+      const p = pick2();
       const name = rest.join(" ").trim();
       if (!name) return void err('Type the model name, or "default".');
       await call2("aiProviderUpdate", { id: p.id, model: name === "default" ? "" : name });
       return void ok(`Model for ${p.name}: ${name}.`);
     }
     if (sub === "remove" || sub === "delete") {
-      const p = pick();
+      const p = pick2();
       if (!args.includes("--yes")) {
         const yes = await askLine(`Remove ${p.name}? Type "yes": `);
         if (!/^y(es)?$/i.test(String(yes).trim())) return void info("Cancelled.");
@@ -9319,21 +10918,21 @@ async function cmdAiProviders(args) {
 }
 
 // filelink-cli/src/cli/local.mjs
-import os10 from "node:os";
-import path11 from "node:path";
+import os16 from "node:os";
+import path18 from "node:path";
 import readline2 from "node:readline";
 
 // filelink-cli/src/local/preference.mjs
-import fs9 from "node:fs";
-import os9 from "node:os";
-import path8 from "node:path";
+import fs15 from "node:fs";
+import os15 from "node:os";
+import path15 from "node:path";
 
 // filelink-cli/src/local/method.mjs
 var MODES = ["ask", "local", "network", "auto"];
 var describeMethod = (m) => m === "local" ? "Local Connection (direct on your network)" : m === "network" ? "Network Connection (through FileLink's servers)" : "none";
 
 // filelink-cli/src/local/preference.mjs
-var file = () => process.env.FILELINK_PREFS_FILE || path8.join(os9.homedir(), ".filelink-prefs.json");
+var file = () => process.env.FILELINK_PREFS_FILE || path15.join(os15.homedir(), ".filelink-prefs.json");
 var DEFAULT_PREF = Object.freeze({ mode: "auto", autoFallback: false });
 function sanitizePref(p) {
   const o = p && typeof p === "object" ? p : {};
@@ -9342,19 +10941,19 @@ function sanitizePref(p) {
 }
 function loadPref() {
   try {
-    return sanitizePref(JSON.parse(fs9.readFileSync(file(), "utf8")));
+    return sanitizePref(JSON.parse(fs15.readFileSync(file(), "utf8")));
   } catch {
     return { ...DEFAULT_PREF };
   }
 }
 function savePref(p) {
-  const clean = sanitizePref(p);
-  fs9.writeFileSync(file(), JSON.stringify(clean, null, 2), { mode: 384 });
-  return clean;
+  const clean2 = sanitizePref(p);
+  fs15.writeFileSync(file(), JSON.stringify(clean2, null, 2), { mode: 384 });
+  return clean2;
 }
 function clearPref() {
   try {
-    fs9.unlinkSync(file());
+    fs15.unlinkSync(file());
   } catch {
   }
   return { ...DEFAULT_PREF };
@@ -9362,26 +10961,26 @@ function clearPref() {
 
 // filelink-cli/src/local/host.mjs
 import https from "node:https";
-import fs11 from "node:fs";
-import path10 from "node:path";
-import crypto10 from "node:crypto";
+import fs17 from "node:fs";
+import path17 from "node:path";
+import crypto13 from "node:crypto";
 
 // filelink-cli/src/local/secure.mjs
-import crypto7 from "node:crypto";
+import crypto10 from "node:crypto";
 var CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 var CODE_LEN = 10;
 var PROTOCOL = "filelink-local-v2";
 function newPairingCredentials() {
   let code = "";
-  for (let i = 0; i < CODE_LEN; i++) code += CODE_ALPHABET[crypto7.randomInt(CODE_ALPHABET.length)];
-  return { secret: crypto7.randomBytes(32), code };
+  for (let i = 0; i < CODE_LEN; i++) code += CODE_ALPHABET[crypto10.randomInt(CODE_ALPHABET.length)];
+  return { secret: crypto10.randomBytes(32), code };
 }
 var normalizeCode = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 var b64u = (b) => Buffer.from(b).toString("base64url");
 var fromB64u = (s) => Buffer.from(String(s), "base64url");
-var newToken = () => crypto7.randomBytes(32).toString("base64url");
+var newToken = () => crypto10.randomBytes(32).toString("base64url");
 function transcript({ fingerprint, hostNonce, clientNonce, clientName }) {
-  const h2 = crypto7.createHash("sha256").update(PROTOCOL);
+  const h2 = crypto10.createHash("sha256").update(PROTOCOL);
   for (const p of [Buffer.from(String(fingerprint).toLowerCase()), Buffer.from(hostNonce), Buffer.from(clientNonce), Buffer.from(String(clientName))]) {
     h2.update(Buffer.from([p.length >> 8, p.length & 255])).update(p);
   }
@@ -9390,17 +10989,17 @@ function transcript({ fingerprint, hostNonce, clientNonce, clientName }) {
 var PBKDF2_ITERATIONS = 6e5;
 async function pairingKey(kind, value, tr2) {
   if (kind === "qr") return Buffer.from(value);
-  const salt = crypto7.createHash("sha256").update(tr2).update("code-salt").digest();
-  return await new Promise((res, rej) => crypto7.pbkdf2(Buffer.from(normalizeCode(value)), salt, PBKDF2_ITERATIONS, 32, "sha256", (e, k) => e ? rej(e) : res(k)));
+  const salt = crypto10.createHash("sha256").update(tr2).update("code-salt").digest();
+  return await new Promise((res, rej) => crypto10.pbkdf2(Buffer.from(normalizeCode(value)), salt, PBKDF2_ITERATIONS, 32, "sha256", (e, k) => e ? rej(e) : res(k)));
 }
-var proof = (key, role, tr2) => crypto7.createHmac("sha256", key).update(role).update(tr2).digest();
-var safeEqual = (a, b) => a.length === b.length && crypto7.timingSafeEqual(a, b);
+var proof = (key, role, tr2) => crypto10.createHmac("sha256", key).update(role).update(tr2).digest();
+var safeEqual = (a, b) => a.length === b.length && crypto10.timingSafeEqual(a, b);
 function sas(tr2) {
-  return String(crypto7.createHmac("sha256", tr2).update("sas").digest().readUInt32BE(0) % 1e6).padStart(6, "0");
+  return String(crypto10.createHmac("sha256", tr2).update("sas").digest().readUInt32BE(0) % 1e6).padStart(6, "0");
 }
 
 // filelink-cli/src/local/cert.mjs
-import crypto8 from "node:crypto";
+import crypto11 from "node:crypto";
 var len = (n) => n < 128 ? Buffer.from([n]) : n < 256 ? Buffer.from([129, n]) : Buffer.from([130, n >> 8, n & 255]);
 var tlv = (tag, ...parts) => {
   const body = Buffer.concat(parts);
@@ -9434,13 +11033,13 @@ var utf8 = (s) => tlv(12, Buffer.from(s));
 var utc = (d) => tlv(23, Buffer.from(d.toISOString().replace(/[-:T]/g, "").slice(2, 14) + "Z"));
 var OID_ECDSA_SHA256 = oid("1.2.840.10045.4.3.2");
 function randomSerial() {
-  const b = crypto8.randomBytes(16);
+  const b = crypto11.randomBytes(16);
   b[0] = b[0] & 63 | 64;
   return b;
 }
-var fingerprintOf = (der) => crypto8.createHash("sha256").update(der).digest("hex");
-function generateSelfSignedCert({ commonName = "FileLink Local Room", days = 1, now: now2 = /* @__PURE__ */ new Date(), serial = null } = {}) {
-  const { publicKey, privateKey } = crypto8.generateKeyPairSync("ec", { namedCurve: "P-256" });
+var fingerprintOf = (der) => crypto11.createHash("sha256").update(der).digest("hex");
+function generateSelfSignedCert({ commonName = "FileLink Local Room", days = 1, now = /* @__PURE__ */ new Date(), serial = null } = {}) {
+  const { publicKey, privateKey } = crypto11.generateKeyPairSync("ec", { namedCurve: "P-256" });
   const name = seq(set(seq(oid("2.5.4.3"), utf8(commonName))));
   const tbs = seq(
     tlv(160, int(2)),
@@ -9448,11 +11047,11 @@ function generateSelfSignedCert({ commonName = "FileLink Local Room", days = 1, 
     int(serial ?? randomSerial()),
     seq(OID_ECDSA_SHA256),
     name,
-    seq(utc(new Date(now2.getTime() - 5 * 6e4)), utc(new Date(now2.getTime() + days * 864e5))),
+    seq(utc(new Date(now.getTime() - 5 * 6e4)), utc(new Date(now.getTime() + days * 864e5))),
     name,
     publicKey.export({ type: "spki", format: "der" })
   );
-  const sig = crypto8.sign("sha256", tbs, { key: privateKey, dsaEncoding: "der" });
+  const sig = crypto11.sign("sha256", tbs, { key: privateKey, dsaEncoding: "der" });
   const der = seq(tbs, seq(OID_ECDSA_SHA256), tlv(3, Buffer.concat([Buffer.from([0]), sig])));
   const b64 = der.toString("base64").match(/.{1,64}/g).join("\n");
   return {
@@ -9467,9 +11066,9 @@ ${b64}
 }
 
 // filelink-cli/src/local/names.mjs
-import fs10 from "node:fs";
-import path9 from "node:path";
-import crypto9 from "node:crypto";
+import fs16 from "node:fs";
+import path16 from "node:path";
+import crypto12 from "node:crypto";
 var RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 function safeFileName(raw) {
   let n = String(raw ?? "").replace(/\\/g, "/").split("/").pop() ?? "";
@@ -9477,22 +11076,22 @@ function safeFileName(raw) {
   if (!n || n === "." || n === "..") throw new Error("Invalid file name");
   if (RESERVED.test(n)) n = "_" + n;
   if (n.length > 180) {
-    const ext = path9.extname(n).slice(0, 20);
+    const ext = path16.extname(n).slice(0, 20);
     n = n.slice(0, 180 - ext.length) + ext;
   }
   return n;
 }
 async function openPart(dir) {
-  const p = path9.join(dir, `.filelink-${crypto9.randomBytes(8).toString("hex")}.part`);
-  return { path: p, handle: await fs10.promises.open(p, "wx", 384) };
+  const p = path16.join(dir, `.filelink-${crypto12.randomBytes(8).toString("hex")}.part`);
+  return { path: p, handle: await fs16.promises.open(p, "wx", 384) };
 }
 async function publishPart(dir, partPath, name) {
-  const ext = path9.extname(name), stem = name.slice(0, name.length - ext.length);
+  const ext = path16.extname(name), stem = name.slice(0, name.length - ext.length);
   for (let i = 0; i < 1e3; i++) {
-    const final = path9.join(dir, i === 0 ? name : `${stem} (${i})${ext}`);
+    const final = path16.join(dir, i === 0 ? name : `${stem} (${i})${ext}`);
     try {
-      await fs10.promises.link(partPath, final);
-      await fs10.promises.unlink(partPath);
+      await fs16.promises.link(partPath, final);
+      await fs16.promises.unlink(partPath);
       return final;
     } catch (e) {
       if (e.code !== "EEXIST") throw e;
@@ -9523,7 +11122,7 @@ var send = (res, status, obj) => {
 };
 var tokenEq = (a, b) => {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && crypto10.timingSafeEqual(x, y);
+  return x.length === y.length && crypto13.timingSafeEqual(x, y);
 };
 async function startLocalHost({
   dir,
@@ -9541,29 +11140,29 @@ async function startLocalHost({
   maxFileBytes = 64 * 1024 ** 3,
   maxConnections = 64,
   onApprove,
-  now: now2 = () => Date.now(),
+  now = () => Date.now(),
   onEvent = () => {
   }
 }) {
   if (typeof onApprove !== "function") throw new Error("onApprove is required: new peers always need explicit approval");
-  await fs11.promises.mkdir(dir, { recursive: true });
-  const root = await fs11.promises.realpath(dir);
+  await fs17.promises.mkdir(dir, { recursive: true });
+  const root = await fs17.promises.realpath(dir);
   const tls2 = generateSelfSignedCert({ commonName: "FileLink Local Room" });
   let creds = newPairingCredentials();
-  const expiresAt = now2() + ttlMs;
+  const expiresAt = now() + ttlMs;
   let failuresTotal = 0, stopped = false, approving = false;
   const failuresByIp = /* @__PURE__ */ new Map();
-  const pending = /* @__PURE__ */ new Map();
+  const pending2 = /* @__PURE__ */ new Map();
   const sessions = /* @__PURE__ */ new Map();
-  const pairingOpen = (ip2) => !stopped && now2() < expiresAt && failuresTotal < maxFailuresTotal && (failuresByIp.get(ip2) ?? 0) < maxFailuresPerIp;
-  const pendingFor = (ip2) => [...pending.values()].filter((p) => p.ip === ip2).length;
+  const pairingOpen = (ip2) => !stopped && now() < expiresAt && failuresTotal < maxFailuresTotal && (failuresByIp.get(ip2) ?? 0) < maxFailuresPerIp;
+  const pendingFor = (ip2) => [...pending2.values()].filter((p) => p.ip === ip2).length;
   const purge = () => {
-    for (const [k, p] of pending) if (now2() - p.at > pendingTtlMs) pending.delete(k);
+    for (const [k, p] of pending2) if (now() - p.at > pendingTtlMs) pending2.delete(k);
   };
   const sessionOf = (req) => {
     const m = /^Bearer (\S{20,100})$/.exec(String(req.headers.authorization ?? ""));
     if (!m) return null;
-    for (const [tok, s] of sessions) if (tokenEq(tok, m[1])) return now2() - s.created > sessionTtlMs ? (sessions.delete(tok), null) : s;
+    for (const [tok, s] of sessions) if (tokenEq(tok, m[1])) return now() - s.created > sessionTtlMs ? (sessions.delete(tok), null) : s;
     return null;
   };
   const server = https.createServer({ cert: tls2.certPem, key: tls2.keyPem, minVersion: "TLSv1.2", honorCipherOrder: true }, async (req, res) => {
@@ -9575,20 +11174,20 @@ async function startLocalHost({
       if (req.method === "POST" && p === "/v1/hello") {
         purge();
         if (!pairingOpen(ip2)) return send(res, 410, { error: "Pairing closed or expired" });
-        if (pending.size >= maxPending || pendingFor(ip2) >= maxPendingPerIp) return send(res, 429, { error: "Too many pending pairings" });
+        if (pending2.size >= maxPending || pendingFor(ip2) >= maxPendingPerIp) return send(res, 429, { error: "Too many pending pairings" });
         const b = await readJson2(req);
         const clientNonce = fromB64u(b.clientNonce);
         if (clientNonce.length < 8 || clientNonce.length > 64) return send(res, 400, { error: "bad request" });
-        const hostNonce = crypto10.randomBytes(16), sid = crypto10.randomBytes(12).toString("hex");
-        pending.set(sid, { hostNonce, clientNonce, clientName: String(b.clientName ?? "device").replace(/[\u0000-\u001f]/g, "").slice(0, 60) || "device", kind: b.kind === "qr" ? "qr" : "code", ip: ip2, at: now2() });
+        const hostNonce = crypto13.randomBytes(16), sid = crypto13.randomBytes(12).toString("hex");
+        pending2.set(sid, { hostNonce, clientNonce, clientName: String(b.clientName ?? "device").replace(/[\u0000-\u001f]/g, "").slice(0, 60) || "device", kind: b.kind === "qr" ? "qr" : "code", ip: ip2, at: now() });
         return send(res, 200, { sid, hostNonce: b64u(hostNonce), hostName: name });
       }
       if (req.method === "POST" && p === "/v1/proof") {
         if (!pairingOpen(ip2)) return send(res, 410, { error: "Pairing closed or expired" });
         const b = await readJson2(req);
-        const pend = pending.get(String(b.sid));
-        pending.delete(String(b.sid));
-        if (!pend || pend.ip !== ip2 || now2() - pend.at > pendingTtlMs) return send(res, 404, { error: "Unknown pairing" });
+        const pend = pending2.get(String(b.sid));
+        pending2.delete(String(b.sid));
+        if (!pend || pend.ip !== ip2 || now() - pend.at > pendingTtlMs) return send(res, 404, { error: "Unknown pairing" });
         const tr2 = transcript({ fingerprint: tls2.fingerprint, hostNonce: pend.hostNonce, clientNonce: pend.clientNonce, clientName: pend.clientName });
         const key = await pairingKey(pend.kind, pend.kind === "qr" ? creds.secret : creds.code, tr2);
         let good = false;
@@ -9606,22 +11205,22 @@ async function startLocalHost({
         if (approving) return send(res, 429, { error: "Another pairing is awaiting approval" });
         approving = true;
         const code = sas(tr2);
-        let approved = false, timer;
+        let approved = false, timer2;
         try {
           approved = await Promise.race([onApprove({ clientName: pend.clientName, sas: code }), new Promise((r) => {
-            timer = setTimeout(() => r(false), 6e4);
+            timer2 = setTimeout(() => r(false), 6e4);
           })]);
         } catch {
           approved = false;
         }
-        clearTimeout(timer);
+        clearTimeout(timer2);
         approving = false;
         if (!approved) {
           onEvent({ type: "pair-denied", clientName: pend.clientName });
           return send(res, 403, { error: "Host did not approve this device" });
         }
         const token2 = newToken();
-        sessions.set(token2, { clientName: pend.clientName, created: now2(), uploads: /* @__PURE__ */ new Map(), used: /* @__PURE__ */ new Set() });
+        sessions.set(token2, { clientName: pend.clientName, created: now(), uploads: /* @__PURE__ */ new Map(), used: /* @__PURE__ */ new Set() });
         onEvent({ type: "paired", clientName: pend.clientName });
         return send(res, 200, { token: token2, hostProof: b64u(proof(key, "host", tr2)), sas: code });
       }
@@ -9655,7 +11254,7 @@ async function startLocalHost({
     } catch {
     }
     try {
-      await fs11.promises.unlink(u.part.path);
+      await fs17.promises.unlink(u.part.path);
     } catch {
     }
   }
@@ -9671,7 +11270,7 @@ async function startLocalHost({
     }
     if (!Number.isSafeInteger(size) || size < 0 || size > maxFileBytes) return send(res, 400, { error: "Invalid size" });
     s.used.add(id);
-    const u = { name: fileName, size, got: 0, hash: crypto10.createHash("sha256"), part: await openPart(root), done: false, timer: null };
+    const u = { name: fileName, size, got: 0, hash: crypto13.createHash("sha256"), part: await openPart(root), done: false, timer: null };
     s.uploads.set(id, u);
     req.on("aborted", () => {
       if (!u.done) void discard(s, id);
@@ -9709,8 +11308,8 @@ async function startLocalHost({
     await u.part.handle.sync();
     await u.part.handle.close();
     const final = await publishPart(root, u.part.path, u.name);
-    onEvent({ type: "received", name: path10.basename(final), size: u.got, sha256: u.digest, from: s.clientName });
-    send(res, 200, { ok: true, name: path10.basename(final), size: u.got, sha256: u.digest });
+    onEvent({ type: "received", name: path17.basename(final), size: u.got, sha256: u.digest, from: s.clientName });
+    send(res, 200, { ok: true, name: path17.basename(final), size: u.got, sha256: u.digest });
   }
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -9731,7 +11330,7 @@ async function startLocalHost({
       if (stopped) return;
       stopped = true;
       creds = null;
-      pending.clear();
+      pending2.clear();
       for (const s of sessions.values()) for (const id of [...s.uploads.keys()]) await discard(s, id);
       sessions.clear();
       server.closeAllConnections?.();
@@ -9744,13 +11343,13 @@ async function startLocalHost({
 }
 
 // filelink-cli/src/local/client.mjs
-import fs12 from "node:fs";
-import crypto11 from "node:crypto";
+import fs18 from "node:fs";
+import crypto14 from "node:crypto";
 import https2 from "node:https";
 import tls from "node:tls";
 import { Readable, Transform } from "node:stream";
 var err2 = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
-function request({ host, port, method, path: path27, headers = {}, body, signal, timeoutMs = 15e3, pin = null, onCert }) {
+function request({ host, port, method, path: path36, headers = {}, body, signal, timeoutMs = 15e3, pin = null, onCert }) {
   return new Promise((resolve, reject) => {
     const fail = (e) => reject(e.code === "PIN_MISMATCH" || e.code === "LOCAL_UNREACHABLE" || e.code === "CANCELLED" ? e : e.code === "ABORT_ERR" || e.name === "AbortError" ? err2("CANCELLED", "Cancelled") : e.code ? err2("LOCAL_UNREACHABLE", `Local host unreachable (${e.code})`) : e);
     if (signal?.aborted) return fail(err2("CANCELLED", "Cancelled"));
@@ -9764,7 +11363,7 @@ function request({ host, port, method, path: path27, headers = {}, body, signal,
         sock.destroy();
         return fail(err2("PIN_MISMATCH", "The host's certificate does not match the pinned fingerprint"));
       }
-      const req = https2.request({ host, port, method, path: path27, headers, agent: false, rejectUnauthorized: false, createConnection: () => sock, signal }, (res) => {
+      const req = https2.request({ host, port, method, path: path36, headers, agent: false, rejectUnauthorized: false, createConnection: () => sock, signal }, (res) => {
         const parts = [];
         res.on("data", (c2) => parts.push(c2));
         res.on("end", () => {
@@ -9800,7 +11399,7 @@ async function probeHost(host, port, timeoutMs = 2e3) {
 }
 async function pairWithHost({ host, port, deviceName, credential, expectFingerprint = null, signal, onSas }) {
   let fp2 = null;
-  const clientNonce = crypto11.randomBytes(16);
+  const clientNonce = crypto14.randomBytes(16);
   const hello = await request({
     host,
     port,
@@ -9860,11 +11459,11 @@ var LocalSession = class {
     }
   }
   async sendFile(filePath, { name, signal, onProgress } = {}) {
-    const st2 = await fs12.promises.stat(filePath);
+    const st2 = await fs18.promises.stat(filePath);
     if (!st2.isFile()) throw err2("NOT_A_FILE", "Not a regular file");
-    const id = crypto11.randomBytes(16).toString("hex"), hash = crypto11.createHash("sha256");
+    const id = crypto14.randomBytes(16).toString("hex"), hash = crypto14.createHash("sha256");
     let sent = 0;
-    const file2 = fs12.createReadStream(filePath, { highWaterMark: 64 * 1024 });
+    const file2 = fs18.createReadStream(filePath, { highWaterMark: 64 * 1024 });
     const src = new Transform({ transform(c2, _e, cb) {
       hash.update(c2);
       sent += c2.length;
@@ -9945,8 +11544,8 @@ async function cmdLocal(args) {
   say("Usage:\n  local host [--dir <folder>] [--name <name>] [--port <n>]   receive files directly on this network\n  local find                                                  list hosts on this network\n  local send <file> [--to host:port] (--code <CODE> | --qr <uri>)\nLocal Connection never goes through FileLink servers.");
 }
 async function localHost(args) {
-  const dir = path11.resolve(flag2(args, "--dir") || "filelink-local-inbox");
-  const name = flag2(args, "--name") || os10.hostname();
+  const dir = path18.resolve(flag2(args, "--dir") || "filelink-local-inbox");
+  const name = flag2(args, "--name") || os16.hostname();
   const host = await startLocalHost({
     dir,
     name,
@@ -9991,8 +11590,8 @@ async function localFind() {
   for (const f of found) say(`  ${f.name}  ${f.addresses.map((a) => `${a}:${f.port}`).join(", ")}   (discovered only \u2014 not connected until you pair)`);
 }
 async function localSend(args) {
-  const files = args.filter((a, i) => !a.startsWith("--") && !["--to", "--code", "--qr"].includes(args[i - 1]));
-  if (!files.length) {
+  const files2 = args.filter((a, i) => !a.startsWith("--") && !["--to", "--code", "--qr"].includes(args[i - 1]));
+  if (!files2.length) {
     err("Give a file to send.");
     process.exitCode = 1;
     return;
@@ -10020,13 +11619,13 @@ async function localSend(args) {
       }
     }
     if (!await probeHost(target.host, target.port)) throw new Error(`Nothing answered at ${target.host}:${target.port} \u2014 wrong network, client isolation, VPN or firewall?`);
-    const session = await pairWithHost({ host: target.host, port: target.port, deviceName: os10.hostname(), credential, expectFingerprint, onSas: (s) => info(`Verification code ${s} \u2014 it must match the host's screen. Waiting for the host to approve\u2026`) });
+    const session = await pairWithHost({ host: target.host, port: target.port, deviceName: os16.hostname(), credential, expectFingerprint, onSas: (s) => info(`Verification code ${s} \u2014 it must match the host's screen. Waiting for the host to approve\u2026`) });
     if (!await session.verify()) throw new Error("Paired, but the authenticated reachability check failed.");
     ok(`Connected directly to "${session.hostName}" (${describeMethod("local")})`);
-    for (const f of files) {
+    for (const f of files2) {
       const t0 = Date.now();
-      const r = await session.sendFile(path11.resolve(f), { onProgress: (d, t) => {
-        if (process.stdout.isTTY && t) process.stdout.write(`\r  ${path11.basename(f)} ${Math.floor(d / t * 100)}%  `);
+      const r = await session.sendFile(path18.resolve(f), { onProgress: (d, t) => {
+        if (process.stdout.isTTY && t) process.stdout.write(`\r  ${path18.basename(f)} ${Math.floor(d / t * 100)}%  `);
       } });
       const secs2 = Math.max(1e-3, (Date.now() - t0) / 1e3);
       ok(`
@@ -10039,64 +11638,24 @@ sent ${r.name} (${humanSize(r.size)}) at ${humanSize(r.size / secs2)}/s \xB7 dir
 }
 
 // filelink-cli/src/agent/localagent.mjs
-import os19 from "node:os";
+import os25 from "node:os";
 
 // filelink-cli/src/agent/rpc.mjs
-import fs23 from "node:fs";
-import path21 from "node:path";
-import { spawn as spawn8 } from "node:child_process";
+import fs31 from "node:fs";
+import path29 from "node:path";
+import { spawn as spawn12 } from "node:child_process";
 
 // filelink-cli/src/agent/clipboard.mjs
-import fs13 from "node:fs";
-import path12 from "node:path";
-import os11 from "node:os";
-import { execSync as execSync2, spawnSync } from "node:child_process";
-
-// filelink-cli/src/utils/shell.mjs
-import { execSync } from "node:child_process";
-function shellQuote(text) {
-  return `'${text.replace(/'/g, "'\\''")}'`;
-}
-function runSync(command, timeout = 5e3) {
-  try {
-    return execSync(command, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] }).trim();
-  } catch {
-    return "";
-  }
-}
-function parseWmicCsv(text) {
-  const lines = text.split("\n").filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  const header = lines[0].split(",").map((h2) => h2.replace(/^"|"$/g, "").trim());
-  return lines.slice(1).map((line) => {
-    const cols = line.split(",").map((c2) => c2.replace(/^"|"$/g, "").trim());
-    const row = {};
-    header.forEach((h2, i) => row[h2] = cols[i]);
-    return row;
-  });
-}
-function psEncode(script) {
-  return Buffer.from(script, "utf16le").toString("base64");
-}
-function runPs(script, timeout = 15e3) {
-  try {
-    return execSync(
-      `powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${psEncode(script)}`,
-      { encoding: "utf8", timeout, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }
-    ).trim();
-  } catch (e) {
-    const msg = String(e?.stderr || e?.stdout || e?.message || e).replace(/#< CLIXML[\s\S]*$/m, "").trim().split("\n").filter(Boolean).slice(0, 3).join(" ");
-    throw new Error(e?.killed ? "Screen capture timed out" : msg || "PowerShell failed");
-  }
-}
-
-// filelink-cli/src/agent/clipboard.mjs
+import fs19 from "node:fs";
+import path19 from "node:path";
+import os17 from "node:os";
+import { execSync as execSync4, spawnSync as spawnSync2 } from "node:child_process";
 var clipboardHistory = [];
 function onPath(name, env = process.env) {
-  for (const dir of (env.PATH || "").split(path12.delimiter)) {
+  for (const dir of (env.PATH || "").split(path19.delimiter)) {
     if (!dir) continue;
     try {
-      fs13.accessSync(path12.join(dir, name), fs13.constants.X_OK);
+      fs19.accessSync(path19.join(dir, name), fs19.constants.X_OK);
       return true;
     } catch {
     }
@@ -10134,21 +11693,21 @@ function readClipboard() {
   } else {
     const b = linuxClipboard();
     if (b) {
-      const r = spawnSync(b.read[0], b.read.slice(1), { encoding: "utf8", timeout: 3e3, stdio: ["ignore", "pipe", "pipe"] });
+      const r = spawnSync2(b.read[0], b.read.slice(1), { encoding: "utf8", timeout: 3e3, stdio: ["ignore", "pipe", "pipe"] });
       if (r.status === 0) return (r.stdout ?? "").replace(/\r?\n$/, "");
     }
   }
   return "";
 }
-function writeClipboard(text) {
+function writeClipboard(text2) {
   if (process.platform === "win32") {
-    const tmp = path12.join(
-      os11.tmpdir(),
+    const tmp = path19.join(
+      os17.tmpdir(),
       `filelink-clip-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`
     );
     try {
-      fs13.writeFileSync(tmp, text, "utf8");
-      execSync2(
+      fs19.writeFileSync(tmp, text2, "utf8");
+      execSync4(
         `powershell -NoProfile -Command "Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 -LiteralPath '${tmp}')"`,
         { encoding: "utf8", timeout: 5e3 }
       );
@@ -10157,13 +11716,13 @@ function writeClipboard(text) {
       return false;
     } finally {
       try {
-        fs13.unlinkSync(tmp);
+        fs19.unlinkSync(tmp);
       } catch {
       }
     }
   } else if (process.platform === "darwin") {
     try {
-      runSync(`echo ${shellQuote(text)} | pbcopy`);
+      runSync(`echo ${shellQuote(text2)} | pbcopy`);
       return true;
     } catch {
       return false;
@@ -10171,19 +11730,19 @@ function writeClipboard(text) {
   } else {
     const b = linuxClipboard();
     if (!b) return false;
-    const r = spawnSync(b.write[0], b.write.slice(1), { input: text, encoding: "utf8", timeout: 3e3, stdio: ["pipe", "ignore", "ignore"] });
+    const r = spawnSync2(b.write[0], b.write.slice(1), { input: text2, encoding: "utf8", timeout: 3e3, stdio: ["pipe", "ignore", "ignore"] });
     return r.status === 0;
   }
 }
-function pushClipboard(text, source = "device") {
-  if (!text || text === ctx.lastClipboard) return;
-  ctx.lastClipboard = text;
-  clipboardHistory.push({ ts: Date.now(), text: text.slice(0, 2e3), source });
+function pushClipboard(text2, source = "device") {
+  if (!text2 || text2 === ctx.lastClipboard) return;
+  ctx.lastClipboard = text2;
+  clipboardHistory.push({ ts: Date.now(), text: text2.slice(0, 2e3), source });
   while (clipboardHistory.length > 30) clipboardHistory.shift();
 }
 function startClipboardMonitor() {
   if (!clipboardAvailable()) return;
-  const timer = setInterval(() => {
+  const timer2 = setInterval(() => {
     try {
       const value = readClipboard();
       if (value && value !== ctx.lastClipboard) {
@@ -10192,639 +11751,30 @@ function startClipboardMonitor() {
     } catch {
     }
   }, 4e3);
-  timer.unref?.();
+  timer2.unref?.();
 }
 
 // filelink-cli/src/agent/control.mjs
-import fs19 from "node:fs";
-import path16 from "node:path";
-import os16 from "node:os";
-import { spawn as spawn6 } from "node:child_process";
-
-// filelink-cli/src/agent/media.mjs
-import fs16 from "node:fs";
-import path15 from "node:path";
-import os14 from "node:os";
-import { spawn as spawn4, spawnSync as spawnSync2, execSync as execSync4 } from "node:child_process";
-
-// filelink-cli/src/agent/system.mjs
-import os13 from "node:os";
-import fs15 from "node:fs";
-import path14 from "node:path";
-import crypto13 from "node:crypto";
-import { spawn as spawn3 } from "node:child_process";
-
-// filelink-cli/src/device/identity.mjs
-import fs14 from "node:fs";
-import path13 from "node:path";
-import os12 from "node:os";
-import crypto12 from "node:crypto";
-import { execSync as execSync3 } from "node:child_process";
-function getDeviceKey() {
-  try {
-    const dir = process.platform === "win32" ? path13.join(process.env.LOCALAPPDATA || path13.join(os12.homedir(), "AppData", "Local"), "FileLink") : path13.join(process.env.XDG_CONFIG_HOME || path13.join(os12.homedir(), ".config"), "filelink");
-    const file2 = path13.join(dir, "device.json");
-    const read = () => {
-      try {
-        const k = JSON.parse(fs14.readFileSync(file2, "utf8")).deviceKey;
-        return typeof k === "string" && /^[A-Za-z0-9_-]{22,64}$/.test(k) ? k : null;
-      } catch {
-        return null;
-      }
-    };
-    const existing = read();
-    if (existing) return existing;
-    fs14.mkdirSync(dir, { recursive: true });
-    const key = crypto12.randomBytes(24).toString("base64url");
-    try {
-      fs14.writeFileSync(file2, JSON.stringify({ deviceKey: key }, null, 2), { flag: "wx" });
-      return key;
-    } catch (e) {
-      return read() || (e.code === "EEXIST" ? null : key);
-    }
-  } catch {
-    return null;
-  }
-}
-function fixWin11Caption(caption) {
-  if (!caption || !/windows 10/i.test(caption)) return caption;
-  const build = parseInt(String(os12.release()).split(".").pop() || "0", 10);
-  return build >= 22e3 ? caption.replace(/windows 10/i, "Windows 11") : caption;
-}
-function detectOS() {
-  if (process.platform !== "win32") return `${process.platform} ${os12.release()}`;
-  try {
-    const out = execSync3('powershell -command "(Get-CimInstance Win32_OperatingSystem).Caption"', {
-      encoding: "utf8",
-      timeout: 8e3
-    }).trim();
-    if (out) return fixWin11Caption(out);
-  } catch {
-  }
-  try {
-    const out = execSync3("wmic os get Caption /value", { encoding: "utf8", timeout: 8e3 });
-    const m = out.match(/Caption=(.+)/);
-    if (m?.[1]) return fixWin11Caption(m[1].trim());
-  } catch {
-  }
-  return "Windows";
-}
-function getMachineId() {
-  try {
-    let raw = "";
-    if (process.platform === "win32") {
-      const out = execSync3("reg query HKLM\\SOFTWARE\\Microsoft\\Cryptography /v MachineGuid", { encoding: "utf8", timeout: 5e3, windowsHide: true });
-      raw = /MachineGuid\s+REG_SZ\s+(\S+)/i.exec(out)?.[1] || "";
-    } else {
-      for (const f of ["/etc/machine-id", "/var/lib/dbus/machine-id"]) {
-        try {
-          raw = fs14.readFileSync(f, "utf8").trim();
-          if (raw) break;
-        } catch {
-        }
-      }
-    }
-    return raw ? crypto12.createHash("sha256").update("filelink-pc:" + raw).digest("hex").slice(0, 16) : null;
-  } catch {
-    return null;
-  }
-}
-function getOsUser() {
-  try {
-    return os12.userInfo().username || null;
-  } catch {
-    return process.env.USERNAME || process.env.USER || null;
-  }
-}
-
-// filelink-cli/src/agent/system.mjs
-function msgBoxScript(title, content, kind, yesNo, mode) {
-  const q = (v, max) => String(v ?? "").slice(0, max).replace(/'/g, "''");
-  const icon = { info: 64, warning: 48, error: 16, question: 32 }[String(kind)] ?? 64;
-  const T2 = q(title || "Message", 120);
-  const C = q(content, 2e3);
-  if (mode === "text") {
-    return `
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$f = New-Object Windows.Forms.Form; $f.Text = '${T2}'; $f.TopMost = $true; $f.StartPosition = 'CenterScreen'
-$f.ClientSize = New-Object Drawing.Size(420, 170); $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
-$l = New-Object Windows.Forms.Label; $l.Text = '${C}'; $l.SetBounds(12, 10, 396, 60)
-$t = New-Object Windows.Forms.TextBox; $t.SetBounds(12, 80, 396, 24)
-$ok = New-Object Windows.Forms.Button; $ok.Text = 'Send'; $ok.SetBounds(238, 124, 80, 30); $ok.DialogResult = 'OK'
-$no = New-Object Windows.Forms.Button; $no.Text = 'Cancel'; $no.SetBounds(328, 124, 80, 30); $no.DialogResult = 'Cancel'
-$f.Controls.AddRange(@($l, $t, $ok, $no)); $f.AcceptButton = $ok; $f.CancelButton = $no
-$f.Add_Shown({ $f.Activate(); $t.Focus() })
-$r = $f.ShowDialog()
-if ($r -eq 'OK') { Write-Output ('ANSWER:' + $t.Text) } else { Write-Output 'ANSWER:' }
-`;
-  }
-  const flags = icon | (yesNo ? 4 : 0) | 65536 | 262144;
-  return `
-Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class FLMsg { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int MessageBoxW(IntPtr h, string text, string caption, uint type); [DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId(); [DllImport("wtsapi32.dll", CharSet=CharSet.Unicode)] public static extern bool WTSSendMessageW(IntPtr s, int sid, string t, int tl, string m, int ml, uint style, int timeout, out int resp, bool wait); }'
-$r = 0; $done = $false
-try {
-  $sid = [FLMsg]::WTSGetActiveConsoleSessionId()
-  $mine = (Get-Process -Id $PID).SessionId
-  if ($sid -ne 0xFFFFFFFF -and $sid -ne $mine) {
-    $t = '${T2}'; $m = '${C}'
-    $ok = [FLMsg]::WTSSendMessageW([IntPtr]::Zero, [int]$sid, $t, $t.Length * 2, $m, $m.Length * 2, ${flags}, 0, [ref]$r, $true)
-    if ($ok) { $done = $true }
-  }
-} catch {}
-if (-not $done) { $r = [FLMsg]::MessageBoxW([IntPtr]::Zero, '${C}', '${T2}', ${flags}) }
-Write-Output ('RESULT:' + $(if ($r -eq 6) { 'Yes' } elseif ($r -eq 7) { 'No' } else { 'OK' }))
-`;
-}
-function getSysInfo() {
-  const hostname = os13.hostname();
-  const osCaption = detectOS();
-  let cpu = "";
-  let ramTotal = 0;
-  let ramUsed = 0;
-  let uptime = "";
-  try {
-    cpu = runSync('powershell -command "(Get-CimInstance Win32_Processor).Name"');
-  } catch {
-  }
-  if (!cpu) {
-    try {
-      const rows = parseWmicCsv(runSync("wmic cpu get Name /format:csv"));
-      cpu = rows.find((r) => r.Name)?.Name || "";
-    } catch {
-    }
-  }
-  try {
-    const total = Number(
-      runSync('powershell -command "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"')
-    );
-    const free = Number(
-      runSync('powershell -command "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"')
-    ) * 1024;
-    if (total) ramTotal = total;
-    if (free) ramUsed = total - free;
-  } catch {
-  }
-  try {
-    const up2 = runSync(
-      'powershell -command "(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | Select-Object Days,Hours,Minutes | ConvertTo-Csv -NoTypeInformation"'
-    );
-    const rows = parseWmicCsv(up2);
-    const r = rows[0] || {};
-    const parts = [
-      r.Days && `${r.Days}d`,
-      r.Hours && `${r.Hours}h`,
-      r.Minutes && `${r.Minutes}m`
-    ].filter(Boolean);
-    uptime = parts.join(" ") || "";
-  } catch {
-  }
-  const drives = [];
-  try {
-    const out = runSync(
-      'powershell -command "Get-CimInstance Win32_LogicalDisk | Where-Object {$_.DriveType -eq 3} | Select-Object DeviceID,FreeSpace,Size | ConvertTo-Csv -NoTypeInformation"'
-    );
-    parseWmicCsv(out).forEach((r) => {
-      const total = Number(r.Size);
-      const free = Number(r.FreeSpace);
-      if (total) drives.push({ letter: r.DeviceID, free: free || 0, total });
-    });
-  } catch {
-  }
-  const network = [];
-  try {
-    const nics = os13.networkInterfaces();
-    for (const [name, addrs] of Object.entries(nics)) {
-      for (const a of addrs || []) {
-        if (a.family === "IPv4" && !a.internal) {
-          network.push({ name, ip: a.address, mac: a.mac });
-        }
-      }
-    }
-  } catch {
-  }
-  return {
-    hostname,
-    os: osCaption,
-    osVersion: osCaption,
-    cpu,
-    ramTotal,
-    ramUsed,
-    uptime,
-    drives,
-    network
-  };
-}
-var fallbackIconCache = /* @__PURE__ */ new Map();
-var FALLBACK_PALETTE = [
-  "#3B82F6",
-  "#10B981",
-  "#F59E0B",
-  "#EF4444",
-  "#8B5CF6",
-  "#EC4899",
-  "#06B6D4",
-  "#F97316"
-];
-function fallbackIcon(name) {
-  const key = String(name || "").toLowerCase();
-  if (fallbackIconCache.has(key)) return fallbackIconCache.get(key);
-  const clean = key.endsWith(".exe") ? key.slice(0, -4) : key;
-  const parts = clean.split(/[\s\-_.]+/).filter(Boolean);
-  let letters = "?";
-  if (parts.length >= 2) letters = (parts[0][0] + parts[1][0]).toUpperCase();
-  else if (parts.length === 1 && parts[0]) letters = parts[0][0].toUpperCase();
-  let hash = 0;
-  for (const ch of key) hash = hash * 31 + ch.charCodeAt(0) | 0;
-  const color = FALLBACK_PALETTE[Math.abs(hash) % FALLBACK_PALETTE.length];
-  const fontSize = letters.length > 1 ? 13 : 16;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16" fill="${color}"/><text x="16" y="17" text-anchor="middle" dominant-baseline="middle" font-family="Segoe UI, Arial, sans-serif" font-size="${fontSize}" font-weight="700" fill="#fff">${letters}</text></svg>`;
-  const uri = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
-  fallbackIconCache.set(key, uri);
-  return uri;
-}
-function getTasklist() {
-  const processes = [];
-  const ramMap = /* @__PURE__ */ new Map();
-  try {
-    const out = runSync("tasklist /fo csv /nh");
-    out.split("\n").forEach((line) => {
-      const cols = line.split('","').map((c2) => c2.replace(/^"|"$/g, ""));
-      const name = cols[0];
-      const pid = cols[1];
-      const ram = cols[4]?.replace(/[^0-9]/g, "");
-      if (name && pid) ramMap.set(pid, { name, ram: Number(ram) * 1024 || 0 });
-    });
-  } catch {
-  }
-  const cpuMap = /* @__PURE__ */ new Map();
-  try {
-    const out = runSync(
-      "wmic path Win32_PerfFormattedData_PerfProc_Process get Name,IDProcess,PercentProcessorTime /format:csv"
-    );
-    parseWmicCsv(out).forEach((r) => {
-      const pid = r.IDProcess || r.idProcess;
-      const cpu = Number(r.PercentProcessorTime);
-      if (pid) cpuMap.set(pid, cpu || 0);
-    });
-  } catch {
-  }
-  const iconMap = /* @__PURE__ */ new Map();
-  const pidToPath = /* @__PURE__ */ new Map();
-  const titleMap = /* @__PURE__ */ new Map();
-  const metaMap = /* @__PURE__ */ new Map();
-  try {
-    const cacheDir = path14.join(os13.tmpdir(), "filelink-icon-cache");
-    if (!fs15.existsSync(cacheDir)) fs15.mkdirSync(cacheDir, { recursive: true });
-    const listPs = 'Get-Process | ForEach-Object { "$($_.Id)|$($_.Path)|$($_.MainWindowTitle)" }';
-    const listOut = runSync(
-      `powershell -NoProfile -Command "${listPs.replace(/"/g, '\\"')}"`,
-      1e4
-    );
-    listOut.split("\n").forEach((line) => {
-      const i1 = line.indexOf("|");
-      if (i1 === -1) return;
-      const i2 = line.indexOf("|", i1 + 1);
-      if (i2 === -1) return;
-      const pid = line.slice(0, i1).trim();
-      const exePath = line.slice(i1 + 1, i2).trim();
-      const title = line.slice(i2 + 1).trim();
-      if (!pid) return;
-      titleMap.set(pid, title);
-      if (exePath) pidToPath.set(pid, exePath);
-    });
-    const uncachedPaths = [];
-    for (const exePath of new Set(pidToPath.values())) {
-      const cacheFile = path14.join(
-        cacheDir,
-        `${crypto13.createHash("md5").update(exePath).digest("hex")}.png`
-      );
-      if (fs15.existsSync(cacheFile)) {
-        const b64 = fs15.readFileSync(cacheFile).toString("base64");
-        iconMap.set(exePath, `data:image/png;base64,${b64}`);
-      } else {
-        uncachedPaths.push(exePath);
-      }
-    }
-    if (uncachedPaths.length) {
-      const pathsLiteral = uncachedPaths.slice(0, 90).map((p) => `'${p.replace(/'/g, "''")}'`).join(",");
-      const ps3 = [
-        "Add-Type -AssemblyName System.Drawing;",
-        `@(${pathsLiteral}) | ForEach-Object {`,
-        "  $exePath = $_;",
-        "  try {",
-        "    $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($exePath);",
-        "    if ($ico) {",
-        "      $bmp = New-Object System.Drawing.Bitmap(32,32);",
-        "      $g = [System.Drawing.Graphics]::FromImage($bmp);",
-        "      $g.DrawIcon($ico, 0, 0, 32, 32);",
-        "      $ms = New-Object System.IO.MemoryStream;",
-        "      $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png);",
-        "      $b64 = [Convert]::ToBase64String($ms.ToArray());",
-        '      Write-Output "$exePath|$b64";',
-        "      $ico.Dispose(); $bmp.Dispose(); $g.Dispose(); $ms.Dispose();",
-        "    }",
-        "  } catch {}",
-        "}"
-      ].join(" ");
-      const out = runSync(`powershell -NoProfile -Command "${ps3.replace(/"/g, '\\"')}"`, 15e3);
-      out.split("\n").forEach((line) => {
-        const idx = line.indexOf("|");
-        if (idx === -1) return;
-        const exePath = line.slice(0, idx).trim();
-        const b64 = line.slice(idx + 1).trim();
-        if (!exePath || !b64) return;
-        iconMap.set(exePath, `data:image/png;base64,${b64}`);
-        try {
-          const cacheFile = path14.join(
-            cacheDir,
-            `${crypto13.createHash("md5").update(exePath).digest("hex")}.png`
-          );
-          fs15.writeFileSync(cacheFile, Buffer.from(b64, "base64"));
-        } catch {
-        }
-      });
-    }
-  } catch {
-  }
-  try {
-    const metaPs = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$($_.CommandLine)" }';
-    const out = runSync(`powershell -NoProfile -Command "${metaPs.replace(/"/g, '\\"')}"`, 12e3);
-    const browserRe = /^(chrome|msedge|brave|opera|opera_gx|vivaldi|chromium|firefox|arc)\.exe$/i;
-    out.split("\n").forEach((line) => {
-      const parts = line.replace(/\r$/, "").split("|");
-      if (parts.length < 3) return;
-      const [pid, ppid, name] = parts;
-      const cmd = parts.slice(3).join("|");
-      const meta = { ppid: (ppid || "").trim() };
-      if (browserRe.test((name || "").trim())) {
-        const pm2 = cmd.match(/--profile-directory=("([^"]+)"|(\S+))/);
-        if (pm2) meta.profile = pm2[2] || pm2[3];
-        const fm2 = cmd.match(/(?:-P|-profile)\s+("([^"]+)"|(\S+))/);
-        if (!meta.profile && fm2) meta.profile = (fm2[2] || fm2[3]).split(/[\\/]/).pop();
-        const tm = cmd.match(/--type=(\S+)/);
-        meta.role = tm ? tm[1] : "browser";
-      }
-      metaMap.set((pid || "").trim(), meta);
-    });
-  } catch {
-  }
-  const haveTitles = titleMap.size > 0;
-  for (const [pid, { name, ram }] of ramMap) {
-    const meta = metaMap.get(pid) || {};
-    processes.push({
-      pid,
-      name,
-      ram,
-      cpu: cpuMap.get(pid) ?? 0,
-      disk: 0,
-      network: 0,
-      gpu: 0,
-      icon: iconMap.get(pidToPath.get(pid)) || fallbackIcon(name),
-      // Always a string when we could read titles, so "no window" is
-      // distinguishable from "agent can't tell".
-      ...haveTitles ? { windowTitle: titleMap.get(pid) || "" } : {},
-      ...meta.ppid ? { ppid: meta.ppid } : {},
-      ...meta.profile ? { profile: meta.profile } : {},
-      ...meta.role ? { role: meta.role } : {}
-    });
-  }
-  let session;
-  try {
-    const out = runSync(
-      `powershell -NoProfile -Command "Add-Type -MemberDefinition '[DllImport(\\"kernel32.dll\\")] public static extern uint WTSGetActiveConsoleSessionId();' -Name K -Namespace FL; (Get-Process -Id $PID).SessionId; [FL.K]::WTSGetActiveConsoleSessionId()"`,
-      8e3
-    );
-    const [agent, active] = out.split(/\s+/).map(Number);
-    if (Number.isInteger(agent) && Number.isInteger(active)) session = { agent, active, mismatch: active < 16777215 && agent !== active };
-  } catch {
-  }
-  return session ? { processes, session } : { processes };
-}
-function notifyOnScreen(title, message) {
-  if (process.platform !== "win32") return;
-  const now2 = Date.now();
-  if (now2 - ctx.lastNotifyAt < 8e3) return;
-  ctx.lastNotifyAt = now2;
-  const q = (v) => String(v).replace(/'/g, "''");
-  const script = `
-Add-Type -AssemblyName System.Windows.Forms
-$ni = New-Object System.Windows.Forms.NotifyIcon
-$ni.Icon = [System.Drawing.SystemIcons]::Information
-$ni.Visible = $true
-$ni.BalloonTipTitle = '${q(title)}'
-$ni.BalloonTipText = '${q(message)}'
-$ni.ShowBalloonTip(6000)
-Start-Sleep -Seconds 7
-$ni.Dispose()
-`;
-  try {
-    const child = spawn3(
-      "powershell",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-EncodedCommand",
-        psEncode(script)
-      ],
-      { detached: true, stdio: "ignore", windowsHide: true }
-    );
-    child.on("error", () => {
-    });
-    child.unref();
-  } catch {
-  }
-}
-
-// filelink-cli/src/agent/media.mjs
-function imageResult(file2) {
-  if (!fs16.existsSync(file2)) throw new Error("Capture produced no image");
-  const data = fs16.readFileSync(file2);
-  try {
-    fs16.unlinkSync(file2);
-  } catch {
-  }
-  return { image: data.toString("base64"), mime: "image/jpeg", at: Date.now() };
-}
-function getScreenshot(preview = false, opts = {}) {
-  const out = path15.join(os14.tmpdir(), `filelink-screen-${process.pid}.jpg`);
-  try {
-    fs16.unlinkSync(out);
-  } catch {
-  }
-  if (process.platform === "win32") {
-    const clamp = (v, lo2, hi, d) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo2, Number(v))) : d;
-    const scale = String(clamp(opts.scale, 0.25, 1, preview ? 0.72 : 1));
-    const quality = String(Math.round(clamp(opts.quality, 30, 95, preview ? 78 : 92)));
-    const outPs = out.replace(/'/g, "''");
-    const script = `
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-Add-Type -TypeDefinition 'using System.Runtime.InteropServices; public class FLDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
-[void][FLDpi]::SetProcessDPIAware()
-$b = [System.Windows.Forms.SystemInformation]::VirtualScreen
-if ($b.Width -le 0 -or $b.Height -le 0) { throw 'No desktop session available (is the agent running as a background service? Run it in your user session.)' }
-$full = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-$g = [System.Drawing.Graphics]::FromImage($full)
-$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $full.Size)
-$g.Dispose()
-$scale = ${scale}
-$bmp = New-Object System.Drawing.Bitmap([int]($b.Width * $scale), [int]($b.Height * $scale))
-$g2 = [System.Drawing.Graphics]::FromImage($bmp)
-$g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBilinear
-$g2.DrawImage($full, 0, 0, $bmp.Width, $bmp.Height)
-$g2.Dispose()
-$enc = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
-$ep = New-Object System.Drawing.Imaging.EncoderParameters(1)
-$ep.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]${quality})
-$bmp.Save('${outPs}', $enc, $ep)
-$bmp.Dispose(); $full.Dispose()
-`;
-    runPs(script, preview ? 12e3 : 2e4);
-  } else if (process.platform === "darwin") {
-    runSync(`screencapture -x -t jpg "${out}"`, 8e3);
-  } else {
-    try {
-      execSync4(`import -window root "${out}"`, { timeout: 8e3, stdio: "ignore" });
-    } catch {
-      runSync(`scrot -o "${out}"`, 8e3);
-    }
-  }
-  if (!fs16.existsSync(out)) throw new Error("Screen capture is not available on this PC");
-  return imageResult(out);
-}
-function requireFfmpeg() {
-  try {
-    execSync4("where ffmpeg", { stdio: "ignore" });
-  } catch {
-    throw new Error("This needs ffmpeg on that PC. Install it with: winget install Gyan.FFmpeg");
-  }
-}
-function firstCamera() {
-  const list = spawnSync2(
-    "ffmpeg",
-    ["-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
-    { encoding: "utf8", timeout: 1e4, windowsHide: true }
-  );
-  const text = `${list.stderr || ""}${list.stdout || ""}`;
-  const cams = [...text.matchAll(/"([^"]+)"\s+\(video\)/g)].map((m) => m[1]);
-  if (!cams.length) throw new Error("No camera found on that PC");
-  return cams[0];
-}
-function getCameraShot() {
-  if (process.platform !== "win32")
-    throw new Error("Camera capture is only supported on Windows PCs");
-  requireFfmpeg();
-  const cam = firstCamera();
-  const out = path15.join(os14.tmpdir(), `filelink-cam-${process.pid}.jpg`);
-  try {
-    fs16.unlinkSync(out);
-  } catch {
-  }
-  const r = spawnSync2(
-    "ffmpeg",
-    ["-y", "-f", "dshow", "-i", `video=${cam}`, "-frames:v", "1", "-q:v", "3", out],
-    { encoding: "utf8", timeout: 15e3, windowsHide: true }
-  );
-  if (!fs16.existsSync(out))
-    throw new Error(
-      /denied|access|in use|busy/i.test(r.stderr || "") ? "The camera is busy or blocked by Windows privacy settings" : "Could not capture from the camera"
-    );
-  return imageResult(out);
-}
-var RECORD_DIR_NAME = "FileLink Recordings";
-var MAX_RECORD_SECONDS = 180;
-function recordStart({ source = "screen", maxSeconds } = {}) {
-  if (process.platform !== "win32") throw new Error("Recording is only supported on Windows PCs");
-  if (ctx.activeRecording) throw new Error("A recording is already running on this PC");
-  requireFfmpeg();
-  const dir = path15.join(ctx.sharedRoot, RECORD_DIR_NAME);
-  fs16.mkdirSync(dir, { recursive: true });
-  const ts2 = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
-  const fileName = `${source === "camera" ? "camera" : "screen"}-${ts2}.mp4`;
-  const abs = path15.join(dir, fileName);
-  const relPath = `/${RECORD_DIR_NAME}/${fileName}`;
-  const cap = Math.min(Math.max(5, Number(maxSeconds) || MAX_RECORD_SECONDS), MAX_RECORD_SECONDS);
-  const args = source === "camera" ? [
-    "-y",
-    "-f",
-    "dshow",
-    "-i",
-    `video=${firstCamera()}`,
-    "-t",
-    String(cap),
-    "-pix_fmt",
-    "yuv420p",
-    abs
-  ] : [
-    "-y",
-    "-f",
-    "gdigrab",
-    "-framerate",
-    "8",
-    "-i",
-    "desktop",
-    "-t",
-    String(cap),
-    "-pix_fmt",
-    "yuv420p",
-    abs
-  ];
-  const child = spawn4("ffmpeg", args, { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
-  child.on("error", () => {
-    ctx.activeRecording = null;
-  });
-  child.on("exit", () => {
-    if (ctx.activeRecording?.child === child) ctx.activeRecording = null;
-  });
-  ctx.activeRecording = { child, relPath, source };
-  notifyOnScreen(
-    source === "camera" ? "Camera recording started" : "Screen recording started",
-    `This PC is being recorded from your FileLink room (up to ${cap}s).`
-  );
-  return { recording: true, relPath, maxSeconds: cap };
-}
-function recordStop() {
-  if (!ctx.activeRecording) throw new Error("No recording is running");
-  const { child, relPath } = ctx.activeRecording;
-  try {
-    child.stdin.write("q");
-  } catch {
-  }
-  const deadline2 = Date.now() + 5e3;
-  while (ctx.activeRecording && Date.now() < deadline2) {
-    try {
-      process.kill(child.pid, 0);
-    } catch {
-      break;
-    }
-  }
-  if (ctx.activeRecording) {
-    try {
-      child.kill();
-    } catch {
-    }
-    ctx.activeRecording = null;
-  }
-  return { relPath };
-}
+import fs22 from "node:fs";
+import path20 from "node:path";
+import os18 from "node:os";
+import { spawn as spawn7 } from "node:child_process";
 
 // filelink-cli/src/config/version.mjs
-import fs17 from "node:fs";
+import fs20 from "node:fs";
 function cliVersion() {
-  if (true) return "1.9.28";
+  if (true) return "1.16.0";
   try {
-    return JSON.parse(fs17.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+    return JSON.parse(fs20.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   } catch {
     return "0.0.0-unknown";
   }
 }
 
 // filelink-cli/src/agent/selfupdate.mjs
-import fs18 from "node:fs";
-import crypto14 from "node:crypto";
-import { spawn as spawn5, spawnSync as spawnSync3 } from "node:child_process";
+import fs21 from "node:fs";
+import crypto15 from "node:crypto";
+import { spawn as spawn6, spawnSync as spawnSync3 } from "node:child_process";
 
 // filelink-cli/src/agent/restart.mjs
 var cmdSafe = (v) => String(v ?? "").replace(/[\u0000-\u001f"%&|<>^!`]/g, "").trim();
@@ -10839,13 +11789,13 @@ timeout /t 1 /nobreak >nul
 // filelink-cli/src/agent/selfupdate.mjs
 var MIRROR_CLI_BASE = "https://raw.githubusercontent.com/hubeybzeynu/guardian-angel/main/cli/";
 function updateSources(origin, mirror = process.env.FILELINK_UPDATE_MIRROR) {
-  const list = [];
-  if (origin) list.push({ manifest: `${origin}/cli/manifest.json`, bundle: (url) => new URL(url, origin) });
+  const list2 = [];
+  if (origin) list2.push({ manifest: `${origin}/cli/manifest.json`, bundle: (url) => new URL(url, origin) });
   if (mirror !== "off") {
     const base = mirror && /^https:\/\//.test(mirror) ? mirror.endsWith("/") ? mirror : mirror + "/" : MIRROR_CLI_BASE;
-    list.push({ manifest: `${base}manifest.json`, bundle: () => new URL("filelink.mjs", base) });
+    list2.push({ manifest: `${base}manifest.json`, bundle: () => new URL("filelink.mjs", base) });
   }
-  return list;
+  return list2;
 }
 var UPDATE_EVERY_MS = 30 * 6e4;
 var IDLE_MS = 6e4;
@@ -10865,15 +11815,15 @@ var updating = false;
 var state = { active: false, phase: "idle", pct: 0, text: "", from: "", to: "", lines: [], at: 0 };
 var getUpdateStatus = () => ({ ...state, lines: state.lines.slice(-30), version: cliVersion() });
 var COLORS = { info: c.cyan, ok: c.green, warn: c.yellow, err: c.red };
-function step(phase, pct, text, kind = "info") {
+function step(phase, pct, text2, kind = "info") {
   state.phase = phase;
   if (pct != null) state.pct = Math.max(0, Math.min(100, Math.round(pct)));
-  state.text = text;
+  state.text = text2;
   state.at = Date.now();
-  state.lines.push({ t: state.at, kind, text });
+  state.lines.push({ t: state.at, kind, text: text2 });
   if (state.lines.length > 60) state.lines.shift();
   const bar = pct == null ? "" : ` ${bars(pct)} ${String(Math.round(pct)).padStart(3)}%`;
-  console.log(`${c.bold}${COLORS[kind] ?? c.cyan}[update]${c.reset} ${COLORS[kind] ?? ""}${text}${c.reset}${c.dim}${bar}${c.reset}`);
+  console.log(`${c.bold}${COLORS[kind] ?? c.cyan}[update]${c.reset} ${COLORS[kind] ?? ""}${text2}${c.reset}${c.dim}${bar}${c.reset}`);
 }
 var bars = (pct, w = 24) => {
   const f = Math.round(pct / 100 * w);
@@ -10929,25 +11879,25 @@ async function checkForUpdate({ force = false } = {}) {
     for await (const chunk of res.body) {
       chunks.push(chunk);
       got += chunk.length;
-      const now2 = Date.now();
-      if (now2 - lastPrint > 700) {
-        lastPrint = now2;
+      const now = Date.now();
+      if (now - lastPrint > 700) {
+        lastPrint = now;
         const frac = total ? got / total : 0;
         step("download", 10 + frac * 60, `Downloading v${m.version}  ${humanSize(got)}${total ? " / " + humanSize(total) : ""}`);
       }
     }
     const bytes = Buffer.concat(chunks);
     step("verify", 72, "Checking the download (SHA-256)\u2026");
-    if (crypto14.createHash("sha256").update(bytes).digest("hex") !== b.sha256) {
+    if (crypto15.createHash("sha256").update(bytes).digest("hex") !== b.sha256) {
       step("error", null, "The download did not match its checksum \u2014 not installed", "err");
       return { ok: false, reason: "the download did not match its checksum \u2014 not installed" };
     }
     step("verify", 78, "Checksum matches", "ok");
-    fs18.writeFileSync(next, bytes);
+    fs21.writeFileSync(next, bytes);
     step("test", 82, "Starting the new version once to make sure it works\u2026");
     const t = spawnSync3(process.execPath, [next, "--version"], { encoding: "utf8", timeout: 2e4 });
     if (t.status !== 0 || !String(t.stdout).includes(m.version)) {
-      fs18.rmSync(next, { force: true });
+      fs21.rmSync(next, { force: true });
       step("error", null, "The new version did not start \u2014 kept the current one", "err");
       return { ok: false, reason: "the new version did not start \u2014 kept the current one" };
     }
@@ -10956,13 +11906,13 @@ async function checkForUpdate({ force = false } = {}) {
       while (Date.now() - lastActivity < IDLE_MS) await new Promise((r) => setTimeout(r, 5e3));
     }
     step("install", 92, "Installing (the old file is kept as .bak)\u2026");
-    fs18.copyFileSync(entry, `${entry}.bak`);
-    fs18.renameSync(next, entry);
+    fs21.copyFileSync(entry, `${entry}.bak`);
+    fs21.renameSync(next, entry);
     step("restart", 98, `Updated v${current} \u2192 v${m.version}. Restarting\u2026`, "ok");
     relaunch();
     return { ok: true, updated: true, from: current, version: m.version };
   } catch (e) {
-    fs18.rmSync(next, { force: true });
+    fs21.rmSync(next, { force: true });
     step("error", null, e instanceof Error ? e.message : String(e), "err");
     return { ok: false, reason: e instanceof Error ? e.message : String(e) };
   } finally {
@@ -10974,14 +11924,14 @@ function relaunch() {
   try {
     if (process.platform === "win32") {
       const script = `${process.env.USERPROFILE || process.env.HOME}\\.filelink-restart.cmd`;
-      fs18.writeFileSync(script, buildRestartScript());
-      spawn5("cmd", ["/c", script], { detached: true, windowsHide: true, stdio: "ignore" }).unref();
+      fs21.writeFileSync(script, buildRestartScript());
+      spawn6("cmd", ["/c", script], { detached: true, windowsHide: true, stdio: "ignore" }).unref();
     } else {
       const s = ctx.state;
       const args = [process.argv[1], "connect", `${s.origin}/j/${s.code}`, s.deviceName];
       if (ctx.shellEnabled) args.push("--shell");
       if (ctx.agentMode) args.push("--agent");
-      spawn5(process.argv[0], args, { detached: true, stdio: "ignore" }).unref();
+      spawn6(process.argv[0], args, { detached: true, stdio: "ignore" }).unref();
     }
   } catch {
     return;
@@ -10992,16 +11942,16 @@ function startAutoUpdate() {
   if (!autoUpdateEnabled() || !isBundle()) return () => {
   };
   let stopped = false;
-  let timer;
+  let timer2;
   const tick = async () => {
     if (stopped) return;
     await checkForUpdate();
-    if (!stopped) timer = setTimeout(tick, UPDATE_EVERY_MS + Math.random() * 5 * 6e4);
+    if (!stopped) timer2 = setTimeout(tick, UPDATE_EVERY_MS + Math.random() * 5 * 6e4);
   };
-  timer = setTimeout(tick, 6e4 + Math.random() * 4 * 6e4);
+  timer2 = setTimeout(tick, 6e4 + Math.random() * 4 * 6e4);
   return () => {
     stopped = true;
-    clearTimeout(timer);
+    clearTimeout(timer2);
   };
 }
 
@@ -11046,8 +11996,8 @@ function buildShortcut(params) {
   if (!parts.length) throw new Error('No key combination was given. Send it as "keys", for example "ctrl+a".');
   let keys = "";
   parts.forEach((k, i) => {
-    const last = i === parts.length - 1;
-    if (!last) {
+    const last2 = i === parts.length - 1;
+    if (!last2) {
       if (UNSUPPORTED_MODIFIERS.has(k)) throw new Error(`The "${k}" key cannot be sent through this agent. Use ctrl, alt or shift.`);
       if (!MODIFIERS[k]) throw new Error(`Unknown modifier "${k}". Use ctrl, alt or shift.`);
       keys += MODIFIERS[k];
@@ -11146,8 +12096,8 @@ $t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))
 $r = [FLType]::Send($t, $${enter ? "true" : "false"})
 Write-Output ("sent:" + [math]::Floor($r / 1000) + "/" + ($r % 1000))
 `;
-function typeText(text, enter, run3 = runPs) {
-  const b64 = Buffer.from(String(text ?? ""), "utf8").toString("base64");
+function typeText(text2, enter, run3 = runPs) {
+  const b64 = Buffer.from(String(text2 ?? ""), "utf8").toString("base64");
   const out = String(run3(TYPE_SCRIPT(b64, !!enter), 15e3)).trim();
   const m = /sent:(\d+)\/(\d+)/.exec(out);
   if (!m) throw new Error(`Typing gave no confirmation from Windows (${out || "empty answer"}).`);
@@ -11169,6 +12119,11 @@ function assertSameSession(probe) {
     );
   }
 }
+var probed = { at: 0, value: null };
+function recentSessionProbe() {
+  if (Date.now() - probed.at > 15e3) probed = { at: Date.now(), value: sessionProbe() };
+  return probed.value;
+}
 function sessionProbe(run3 = runPs) {
   if (process.platform !== "win32" && run3 === runPs) return null;
   try {
@@ -11184,8 +12139,8 @@ function sessionProbe(run3 = runPs) {
     return null;
   }
 }
-function pasteText(text, enter, run3 = runPs) {
-  const b64 = Buffer.from(String(text ?? ""), "utf8").toString("base64");
+function pasteText(text2, enter, run3 = runPs) {
+  const b64 = Buffer.from(String(text2 ?? ""), "utf8").toString("base64");
   const script = `
 Add-Type -AssemblyName System.Windows.Forms
 $t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}'))
@@ -11200,7 +12155,7 @@ if ($null -ne $old -and $old -ne '') { Set-Clipboard -Value $old }
 Write-Output ('pasted:' + $t.Length)`;
   const out = String(run3(script, 15e3)).trim();
   if (!/pasted:\d+/.test(out)) throw new Error(`Paste gave no confirmation from Windows (${out || "empty answer"}).`);
-  return { chars: String(text ?? "").length };
+  return { chars: String(text2 ?? "").length };
 }
 function copySelection(all, run3 = runPs) {
   const script = `
@@ -11215,8 +12170,8 @@ if ($null -ne $old -and $old -ne '') { Set-Clipboard -Value $old }
 if ($null -eq $got) { $got = '' }
 Write-Output ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($got)))`;
   const out = String(run3(script, 15e3)).trim();
-  const text = Buffer.from(out.split(/\s+/).pop() || "", "base64").toString("utf8");
-  return { text: text.slice(0, 2e5), chars: text.length, truncated: text.length > 2e5 };
+  const text2 = Buffer.from(out.split(/\s+/).pop() || "", "base64").toString("utf8");
+  return { text: text2.slice(0, 2e5), chars: text2.length, truncated: text2.length > 2e5 };
 }
 
 // filelink-cli/src/agent/control.mjs
@@ -11252,8 +12207,8 @@ function handleControl(params) {
       const down = button === "right" ? "0x0008" : "0x0002";
       const up2 = button === "right" ? "0x0010" : "0x0004";
       const t = 'public class FLMouse { [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int data, uint extra); [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); }';
-      const list = pts.map(([a, b]) => `@(${a},${b})`).join(",");
-      const ps3 = `Add-Type -TypeDefinition '${t}'; $p = @(${list}); [FLMouse]::SetCursorPos($p[0][0], $p[0][1]); Start-Sleep -Milliseconds 60; [FLMouse]::mouse_event(${down},0,0,0,0); Start-Sleep -Milliseconds 40; for ($i = 1; $i -lt $p.Count; $i++) { [FLMouse]::SetCursorPos($p[$i][0], $p[$i][1]); Start-Sleep -Milliseconds 12 }; Start-Sleep -Milliseconds 40; [FLMouse]::mouse_event(${up2},0,0,0,0)`;
+      const list2 = pts.map(([a, b]) => `@(${a},${b})`).join(",");
+      const ps3 = `Add-Type -TypeDefinition '${t}'; $p = @(${list2}); [FLMouse]::SetCursorPos($p[0][0], $p[0][1]); Start-Sleep -Milliseconds 60; [FLMouse]::mouse_event(${down},0,0,0,0); Start-Sleep -Milliseconds 40; for ($i = 1; $i -lt $p.Count; $i++) { [FLMouse]::SetCursorPos($p[$i][0], $p[$i][1]); Start-Sleep -Milliseconds 12 }; Start-Sleep -Milliseconds 40; [FLMouse]::mouse_event(${up2},0,0,0,0)`;
       assertInputAllowed(probeInputTarget(pts[0][0], pts[0][1]));
       runPs(ps3, 2e4);
       return { ok: true, points: pts.length };
@@ -11312,11 +12267,11 @@ function handleControl(params) {
       return { ok: true, sent: keys, target: describeTarget(probe), verified: !!probe };
     }
     case "paste": {
-      const text = String(params?.text ?? "");
-      if (!text) throw new Error("Nothing to paste: the text was empty.");
+      const text2 = String(params?.text ?? "");
+      if (!text2) throw new Error("Nothing to paste: the text was empty.");
       const probe = probeInputTarget();
       assertInputAllowed(probe);
-      const r = pasteText(text, params?.enter);
+      const r = pasteText(text2, params?.enter);
       return { ok: true, pasted: r.chars, target: describeTarget(probe), verified: true };
     }
     case "copyText": {
@@ -11351,10 +12306,10 @@ function handleControl(params) {
       const title = String(params?.title ?? "").trim();
       const pid = Number(params?.pid);
       if (!title && (!Number.isInteger(pid) || pid <= 0)) throw new Error("focusApp needs a process id");
-      const pick = title ? `$p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${title.replace(/'/g, "''").replace(/[*?\[\]]/g, "")}*' } | Select-Object -First 1; if (-not $p) { throw 'no window with that title' };` : `$p = Get-Process -Id ${pid} -ErrorAction Stop;`;
+      const pick2 = title ? `$p = Get-Process | Where-Object { $_.MainWindowTitle -like '*${title.replace(/'/g, "''").replace(/[*?\[\]]/g, "")}*' } | Select-Object -First 1; if (-not $p) { throw 'no window with that title' };` : `$p = Get-Process -Id ${pid} -ErrorAction Stop;`;
       const ps3 = [
         `Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class FLWin{[DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);[DllImport("user32.dll")]public static extern bool IsIconic(IntPtr h);}';`,
-        `${pick} $h = $p.MainWindowHandle;`,
+        `${pick2} $h = $p.MainWindowHandle;`,
         "if ($h -eq [IntPtr]::Zero) { throw 'that app has no window' }",
         "if ([FLWin]::IsIconic($h)) { [FLWin]::ShowWindow($h, 9) | Out-Null }",
         "$null = (New-Object -ComObject WScript.Shell).AppActivate($p.Id); [FLWin]::SetForegroundWindow($h) | Out-Null; Start-Sleep -Milliseconds 150; Write-Output $p.ProcessName"
@@ -11364,7 +12319,7 @@ function handleControl(params) {
     }
     case "alert": {
       const script = msgBoxScript(params?.title, params?.content, params?.kind, false);
-      const child = spawn6(
+      const child = spawn7(
         "powershell",
         [
           "-NoProfile",
@@ -11425,9 +12380,9 @@ function handleControl(params) {
       const iface = String(params && params.interface || "");
       const servers = Array.isArray(params && params.servers) ? params.servers : [];
       if (!iface || servers.length === 0) throw new Error("Missing interface or servers");
-      const list = servers.map((s) => `'${String(s).replace(/'/g, "")}'`).join(",");
+      const list2 = servers.map((s) => `'${String(s).replace(/'/g, "")}'`).join(",");
       runSync(
-        `powershell -Command "Set-DnsClientServerAddress -InterfaceAlias '${iface.replace(/'/g, "")}' -ServerAddresses (${list})"`
+        `powershell -Command "Set-DnsClientServerAddress -InterfaceAlias '${iface.replace(/'/g, "")}' -ServerAddresses (${list2})"`
       );
       return { ok: true };
     }
@@ -11451,20 +12406,20 @@ function handleControl(params) {
         `rmdir /s /q "%APPDATA%\\FileLinkAgent" >nul 2>&1`,
         "taskkill /f /im node.exe >nul 2>&1"
       ].join("\r\n");
-      const script = path16.join(os16.tmpdir(), `filelink-uninstall-${Date.now()}.cmd`);
+      const script = path20.join(os18.tmpdir(), `filelink-uninstall-${Date.now()}.cmd`);
       try {
-        fs19.writeFileSync(script, cleanup);
-        spawn6("cmd", ["/c", script], { detached: true, windowsHide: true });
+        fs22.writeFileSync(script, cleanup);
+        spawn7("cmd", ["/c", script], { detached: true, windowsHide: true });
       } catch {
       }
       setTimeout(() => process.exit(0), 300);
       return { ok: true };
     }
     case "restartAgent": {
-      const script = path16.join(os16.homedir(), ".filelink-restart.cmd");
+      const script = path20.join(os18.homedir(), ".filelink-restart.cmd");
       try {
-        fs19.writeFileSync(script, buildRestartScript());
-        spawn6("cmd", ["/c", script], { detached: true, windowsHide: true });
+        fs22.writeFileSync(script, buildRestartScript());
+        spawn7("cmd", ["/c", script], { detached: true, windowsHide: true });
       } catch {
       }
       setTimeout(() => process.exit(0), 300);
@@ -11488,71 +12443,57 @@ function handleControl(params) {
 }
 
 // filelink-cli/src/agent/files.mjs
-import fs20 from "node:fs";
-import path18 from "node:path";
-import crypto15 from "node:crypto";
-
-// filelink-cli/src/utils/filesystem.mjs
-import os17 from "node:os";
-import path17 from "node:path";
-function resolvePath(cwd, target) {
-  if (!target || target === ".") return cwd;
-  let p = target.replace(/\\/g, "/");
-  if (p === "..") {
-    const parts = cwd.split("/").filter(Boolean);
-    parts.pop();
-    return "/" + parts.join("/");
-  }
-  if (!p.startsWith("/")) p = (cwd === "/" ? "" : cwd) + "/" + p;
-  p = "/" + p.split("/").filter(Boolean).join("/");
-  return p;
-}
-function parseCdAt(arg) {
-  const rest = arg.slice(1).trim();
-  if (!rest) return { target: "", quoted: false };
-  if (rest.startsWith('"')) {
-    const end = rest.indexOf('"', 1);
-    if (end === -1) return { target: rest.slice(1), quoted: true };
-    return { target: rest.slice(1, end), quoted: true };
-  }
-  return { target: rest, quoted: false };
-}
-function safeJoin(root, rel) {
-  let input = String(rel || "/");
-  let tilde = false;
-  if (input === "~" || /^~[\\/]/.test(input)) {
-    input = path17.join(os17.homedir(), input.slice(1));
-    tilde = true;
-  }
-  const clean = input.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
-  const full = tilde || /^[A-Za-z]:\//.test(clean) ? path17.resolve(clean) : null;
-  const rootFull = path17.resolve(root);
-  const inside = (a) => process.platform === "win32" ? a.toLowerCase() === rootFull.toLowerCase() || a.toLowerCase().startsWith(rootFull.toLowerCase() + path17.sep) : a === rootFull || a.startsWith(rootFull + path17.sep);
-  const abs = full && inside(full) ? full : path17.resolve(root, "." + (clean.startsWith("/") ? clean : "/" + clean));
-  if (!inside(abs)) throw new Error(`Outside the shared folder. This PC shares ${rootFull}; use a path inside it, or ask the owner to start FileLink in a different folder.`);
-  return abs;
-}
-
-// filelink-cli/src/agent/files.mjs
+import fs23 from "node:fs";
+import path21 from "node:path";
+import crypto16 from "node:crypto";
 function localList(rel) {
   const abs = safeJoin(ctx.sharedRoot, rel);
-  const entries = fs20.readdirSync(abs, { withFileTypes: true });
+  const entries = fs23.readdirSync(abs, { withFileTypes: true });
   const folders = [];
-  const files = [];
+  const files2 = [];
   for (const e of entries) {
     if (e.name.startsWith(".")) continue;
     try {
       if (e.isDirectory()) folders.push({ name: e.name });
-      else if (e.isFile())
-        files.push({ name: e.name, size: fs20.statSync(path18.join(abs, e.name)).size });
+      else if (e.isFile()) {
+        const st2 = fs23.statSync(path21.join(abs, e.name));
+        files2.push({ name: e.name, size: st2.size, mtime: Math.round(st2.mtimeMs) });
+      }
     } catch {
     }
   }
-  return { path: rel || "/", folders, files };
+  return { path: rel || "/", folders, files: files2 };
 }
 function localTree(rel, limit = 4e3) {
   const out = [];
-  let truncated = false;
+  const SKIP2 = /* @__PURE__ */ new Set(["node_modules", "$recycle.bin", "winsxs", "system volume information"]);
+  const queue = [[rel || "/", 0]];
+  while (queue.length && out.length < limit) {
+    const [relDir, depth] = queue.shift();
+    let entries;
+    try {
+      entries = fs23.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries.filter((x) => x.isDirectory() && !x.name.startsWith(".")).sort((x, y) => x.name.localeCompare(y.name))) {
+      if (out.length >= limit) break;
+      const child = (relDir === "/" ? "" : relDir) + "/" + e.name;
+      out.push({ path: child, dir: true });
+      if (depth < 7 && !SKIP2.has(e.name.toLowerCase())) queue.push([child, depth + 1]);
+    }
+  }
+  const truncated = out.length >= limit;
+  return { entries: out, truncated };
+}
+function localSearch(rel, query, limit = 80, budgetMs = 2e4, now = Date.now) {
+  const q = String(query || "").toLowerCase();
+  const wild = /[*?]/.test(q) ? new RegExp("^" + q.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i") : null;
+  const matches = (name) => wild ? wild.test(name) : name.toLowerCase().includes(q);
+  const out = [];
+  const deadline = now() + budgetMs;
+  let scanned = 0;
+  let timedOut = false;
   const SKIP2 = /* @__PURE__ */ new Set(["node_modules", "$recycle.bin", "winsxs", "system volume information"]);
   let depthCut = false;
   const queue = [[rel || "/", 0]];
@@ -11565,7 +12506,7 @@ function localTree(rel, limit = 4e3) {
     scanned++;
     let entries = [];
     try {
-      entries = fs20.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
+      entries = fs23.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
     } catch {
       continue;
     }
@@ -11580,59 +12521,22 @@ function localTree(rel, limit = 4e3) {
       }
     }
   }
-  return { entries: out, truncated };
-}
-function localSearch(rel, query, limit = 80, budgetMs = 2e4, now2 = Date.now) {
-  const q = String(query || "").toLowerCase();
-  const wild = /[*?]/.test(q) ? new RegExp("^" + q.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i") : null;
-  const matches2 = (name) => wild ? wild.test(name) : name.toLowerCase().includes(q);
-  const out = [];
-  const deadline2 = now2() + budgetMs;
-  let scanned2 = 0;
-  let timedOut2 = false;
-  const SKIP2 = /* @__PURE__ */ new Set(["node_modules", "$recycle.bin", "winsxs", "system volume information"]);
-  let depthCut = false;
-  const queue = [[rel || "/", 0]];
-  while (queue.length && out.length < limit && !timedOut2) {
-    const [relDir, depth] = queue.shift();
-    if (now2() > deadline2) {
-      timedOut2 = true;
-      break;
-    }
-    scanned2++;
-    let entries = [];
-    try {
-      entries = fs20.readdirSync(safeJoin(ctx.sharedRoot, relDir), { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const e of entries) {
-      if (out.length >= limit) break;
-      if (e.name.startsWith(".")) continue;
-      const childRel = (relDir === "/" ? "" : relDir) + "/" + e.name;
-      if (matches2(e.name)) out.push({ path: childRel, dir: e.isDirectory() });
-      if (e.isDirectory() && !SKIP2.has(e.name.toLowerCase())) {
-        if (depth >= 8) depthCut = true;
-        else queue.push([childRel, depth + 1]);
-      }
-    }
-  }
-  const partial = timedOut2 || out.length >= limit || depthCut;
+  const partial = timedOut || out.length >= limit || depthCut;
   return {
     matches: out,
-    scannedFolders: scanned2,
+    scannedFolders: scanned,
     partial,
-    note: timedOut2 ? `Stopped after ${Math.round(budgetMs / 1e3)}s having looked in ${scanned2} folders. Search a narrower folder, or run the search as a background task with start_background_task.` : out.length >= limit ? `Showing the first ${limit} matches; narrow the query for more.` : void 0
+    note: timedOut ? `Stopped after ${Math.round(budgetMs / 1e3)}s having looked in ${scanned} folders. Search a narrower folder, or run the search as a background task with start_background_task.` : out.length >= limit ? `Showing the first ${limit} matches; narrow the query for more.` : void 0
   };
 }
 function localRead({ path: rel, offset = 0, length = 262144 }) {
   const abs = safeJoin(ctx.sharedRoot, rel);
-  const stat = fs20.statSync(abs);
+  const stat = fs23.statSync(abs);
   if (!stat.isFile()) throw new Error("Not a file");
-  const fd2 = fs20.openSync(abs, "r");
+  const fd2 = fs23.openSync(abs, "r");
   const buf = Buffer.alloc(Math.min(length, Math.max(0, stat.size - offset)));
-  if (buf.length) fs20.readSync(fd2, buf, 0, buf.length, offset);
-  fs20.closeSync(fd2);
+  if (buf.length) fs23.readSync(fd2, buf, 0, buf.length, offset);
+  fs23.closeSync(fd2);
   return {
     size: stat.size,
     offset,
@@ -11642,37 +12546,37 @@ function localRead({ path: rel, offset = 0, length = 262144 }) {
 }
 function localHash({ path: rel }) {
   const abs = safeJoin(ctx.sharedRoot, rel);
-  const stat = fs20.statSync(abs);
+  const stat = fs23.statSync(abs);
   if (!stat.isFile()) throw new Error("Not a file");
-  const h2 = crypto15.createHash("sha256");
-  const fd2 = fs20.openSync(abs, "r");
+  const h2 = crypto16.createHash("sha256");
+  const fd2 = fs23.openSync(abs, "r");
   try {
     const buf = Buffer.alloc(1024 * 1024);
     for (let pos = 0; pos < stat.size; ) {
-      const n = fs20.readSync(fd2, buf, 0, buf.length, pos);
+      const n = fs23.readSync(fd2, buf, 0, buf.length, pos);
       if (n <= 0) break;
       h2.update(buf.subarray(0, n));
       pos += n;
     }
   } finally {
-    fs20.closeSync(fd2);
+    fs23.closeSync(fd2);
   }
   return { size: stat.size, sha256: h2.digest("hex") };
 }
 function localWrite({ path: rel, chunk = "", first = false, offset, final = false, size, sha256 }) {
   const abs = safeJoin(ctx.sharedRoot, rel);
-  fs20.mkdirSync(path18.dirname(abs), { recursive: true });
+  fs23.mkdirSync(path21.dirname(abs), { recursive: true });
   const buf = Buffer.from(String(chunk), "base64");
   if (typeof offset !== "number") {
-    if (first) fs20.writeFileSync(abs, buf);
-    else fs20.appendFileSync(abs, buf);
-    const sz = fs20.existsSync(abs) ? fs20.statSync(abs).size : 0;
+    if (first) fs23.writeFileSync(abs, buf);
+    else fs23.appendFileSync(abs, buf);
+    const sz = fs23.existsSync(abs) ? fs23.statSync(abs).size : 0;
     return { ok: true, path: rel, size: sz };
   }
   const part = `${abs}.filelink-part`;
   if (!Number.isInteger(offset) || offset < 0) throw new Error("Invalid offset");
-  if (offset === 0 && !final && buf.length > 0 && first) fs20.rmSync(part, { force: true });
-  let have = fs20.existsSync(part) ? fs20.statSync(part).size : 0;
+  if (offset === 0 && !final && buf.length > 0 && first) fs23.rmSync(part, { force: true });
+  let have = fs23.existsSync(part) ? fs23.statSync(part).size : 0;
   if (buf.length > 0) {
     if (offset + buf.length <= have) {
     } else if (offset !== have) {
@@ -11680,124 +12584,1636 @@ function localWrite({ path: rel, chunk = "", first = false, offset, final = fals
       e.have = have;
       throw e;
     } else {
-      fs20.appendFileSync(part, buf);
+      fs23.appendFileSync(part, buf);
       have += buf.length;
     }
   }
   if (final) {
-    if (!fs20.existsSync(part)) fs20.writeFileSync(part, Buffer.alloc(0));
-    have = fs20.statSync(part).size;
+    if (!fs23.existsSync(part)) fs23.writeFileSync(part, Buffer.alloc(0));
+    have = fs23.statSync(part).size;
     if (typeof size === "number" && have !== size) {
       throw Object.assign(new Error(`incomplete: have ${have} of ${size} bytes`), { have });
     }
     if (sha256) {
-      const h2 = crypto15.createHash("sha256");
-      const fd2 = fs20.openSync(part, "r");
+      const h2 = crypto16.createHash("sha256");
+      const fd2 = fs23.openSync(part, "r");
       try {
         const rb = Buffer.alloc(1024 * 1024);
         for (let pos = 0; pos < have; ) {
-          const n = fs20.readSync(fd2, rb, 0, rb.length, pos);
+          const n = fs23.readSync(fd2, rb, 0, rb.length, pos);
           if (n <= 0) break;
           h2.update(rb.subarray(0, n));
           pos += n;
         }
       } finally {
-        fs20.closeSync(fd2);
+        fs23.closeSync(fd2);
       }
       if (h2.digest("hex") !== sha256) {
-        fs20.rmSync(part, { force: true });
+        fs23.rmSync(part, { force: true });
         throw new Error("SHA-256 mismatch \u2014 file discarded");
       }
     }
-    fs20.renameSync(part, abs);
+    fs23.renameSync(part, abs);
   }
   return { ok: true, path: rel, size: have, complete: !!final };
 }
 function localMkdir({ path: rel }) {
   const abs = safeJoin(ctx.sharedRoot, rel);
-  fs20.mkdirSync(abs, { recursive: true });
+  fs23.mkdirSync(abs, { recursive: true });
   return { ok: true, path: rel };
 }
 function localDelete({ path: rel }) {
-  const clean = path18.posix.normalize("/" + String(rel || "")).replace(/\/+$/, "");
-  if (!clean || clean === "/") throw new Error("Cannot delete the top shared folder");
-  const abs = safeJoin(ctx.sharedRoot, clean);
-  if (!fs20.existsSync(abs)) throw new Error("Not found");
-  fs20.rmSync(abs, { recursive: true, force: false });
-  return { ok: true, path: clean };
+  const clean2 = path21.posix.normalize("/" + String(rel || "")).replace(/\/+$/, "");
+  if (!clean2 || clean2 === "/") throw new Error("Cannot delete the top shared folder");
+  const abs = safeJoin(ctx.sharedRoot, clean2);
+  if (!fs23.existsSync(abs)) throw new Error("Not found");
+  fs23.rmSync(abs, { recursive: true, force: false });
+  return { ok: true, path: clean2 };
 }
 function localRename({ path: rel, name }) {
-  const clean = path18.posix.normalize("/" + String(rel || "")).replace(/\/+$/, "");
-  if (!clean || clean === "/") throw new Error("Cannot rename the top shared folder");
+  const clean2 = path21.posix.normalize("/" + String(rel || "")).replace(/\/+$/, "");
+  if (!clean2 || clean2 === "/") throw new Error("Cannot rename the top shared folder");
   const next = String(name ?? "").trim();
   if (!next || next === "." || next === ".." || /[\\/]/.test(next))
     throw new Error("A name cannot be empty or contain / or \\");
-  const parent = path18.posix.dirname(clean);
-  const target = path18.posix.join(parent, next);
-  const from = safeJoin(ctx.sharedRoot, clean);
+  const parent = path21.posix.dirname(clean2);
+  const target = path21.posix.join(parent, next);
+  const from = safeJoin(ctx.sharedRoot, clean2);
   const to2 = safeJoin(ctx.sharedRoot, target);
-  if (!fs20.existsSync(from)) throw new Error("Not found");
-  if (fs20.existsSync(to2)) throw new Error("An item with that name already exists");
-  fs20.renameSync(from, to2);
+  if (!fs23.existsSync(from)) throw new Error("Not found");
+  if (fs23.existsSync(to2)) throw new Error("An item with that name already exists");
+  fs23.renameSync(from, to2);
   return { ok: true, path: target };
 }
 
+// filelink-cli/src/agent/livePermission.mjs
+import fs26 from "node:fs";
+import os20 from "node:os";
+import path24 from "node:path";
+
+// filelink-cli/src/agent/pcHelper.mjs
+import crypto17 from "node:crypto";
+import fs24 from "node:fs";
+import os19 from "node:os";
+import path22 from "node:path";
+import { spawn as spawn8 } from "node:child_process";
+import readline3 from "node:readline";
+
+// filelink-cli/src/agent/pcVisualsSource.mjs
+var PC_VISUALS_CS = `// Pictures, browser tabs, speaker volume and live microphone of this PC, from Windows itself.
+// The desktop app compiles this file; the command-line agent carries the same text (filelink-cli/src/agent/pcVisualsSource.mjs,
+// written by scripts/build-cli.mjs) and compiles it with PowerShell 5, so only C# 5 may be used here.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Automation;
+using Microsoft.Win32;
+
+namespace FileLink.Pc
+{
+    public static class PcVisuals
+    {
+        [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx, cy; }
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+        [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellItemImageFactory { [PreserveSig] int GetImage(SIZE size, int flags, out IntPtr bitmap); }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHCreateItemFromParsingName(string path, IntPtr ctx, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+        delegate bool EnumProc(IntPtr h, IntPtr p);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)] struct PROPKEY { public Guid fmt; public uint pid; }
+        [StructLayout(LayoutKind.Sequential)] struct PROPVAR { public ushort vt, r1, r2, r3; public IntPtr p; public IntPtr p2; }
+        [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IPropertyStore { [PreserveSig] int GetCount(out uint n); [PreserveSig] int GetAt(uint i, out PROPKEY k); [PreserveSig] int GetValue(ref PROPKEY k, out PROPVAR v); }
+        [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
+        [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVAR v);
+
+        /// <summary>The profile folder ("Default", "Profile 1") of a browser window: browsers note on each window how to start it again.</summary>
+        static string ProfileOf(IntPtr h)
+        {
+            var iid = new Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99");
+            IPropertyStore store;
+            if (SHGetPropertyStoreForWindow(h, ref iid, out store) != 0 || store == null) return "";
+            try
+            {
+                foreach (uint pid in new uint[] { 2, 5 }) // restart command, then the taskbar id
+                {
+                    var k = new PROPKEY(); k.fmt = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"); k.pid = pid;
+                    PROPVAR v;
+                    if (store.GetValue(ref k, out v) != 0) continue;
+                    string s = v.vt == 31 && v.p != IntPtr.Zero ? Marshal.PtrToStringUni(v.p) : "";
+                    PropVariantClear(ref v);
+                    var m = System.Text.RegularExpressions.Regex.Match(s, "--profile-directory=(?:\\"([^\\"]+)\\"|(\\\\S+))");
+                    if (m.Success) return m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
+                    m = System.Text.RegularExpressions.Regex.Match(s, "(?:^|\\\\.)Profile ?(\\\\d+)$");
+                    if (m.Success) return "Profile " + m.Groups[1].Value;
+                }
+            }
+            finally { Marshal.ReleaseComObject(store); }
+            return "";
+        }
+
+        /// <summary>Windows gives thumbnails and UI Automation answers on a single-threaded apartment only.</summary>
+        static void OnSta(Action work, int maxMs)
+        {
+            var t = new Thread(delegate () { try { work(); } catch { } });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+            t.Join(maxMs);
+        }
+
+        /* ---------------------------------------------------------------- file pictures */
+
+        /// <summary>For each path its picture as Explorer shows it: a small photo for images and videos, the icon for apps and other files.
+        /// Same order as the input; empty when there is none or the time ran out.</summary>
+        public static string[] Files(string[] paths, int size, int budgetMs)
+        {
+            var res = new string[paths.Length];
+            for (int i = 0; i < res.Length; i++) res[i] = "";
+            var until = DateTime.UtcNow.AddMilliseconds(budgetMs);
+            OnSta(delegate ()
+            {
+                for (int i = 0; i < paths.Length && DateTime.UtcNow < until; i++)
+                {
+                    try { res[i] = Picture(paths[i], size); } catch { }
+                }
+            }, budgetMs + 500);
+            return (string[])res.Clone();
+        }
+
+        static string Picture(string path, int size)
+        {
+            int flags = 0;
+            // A file that lives only in OneDrive must not be downloaded just to draw it: take its icon.
+            if (((int)File.GetAttributes(path) & (0x1000 | 0x400000 | 0x40000)) != 0) flags = 4;
+            else if (IsPhoto(path)) { try { return Photo(path, size); } catch { } } // also when Windows is set to "always show icons"
+            var iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+            IShellItemImageFactory item;
+            if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out item) != 0 || item == null) return "";
+            try
+            {
+                var s = new SIZE(); s.cx = size; s.cy = size;
+                IntPtr h;
+                if (item.GetImage(s, flags, out h) != 0 && item.GetImage(s, 4, out h) != 0) return "";
+                if (h == IntPtr.Zero) return "";
+                try { using (var b = WithAlpha(h)) return Encode(b); }
+                finally { DeleteObject(h); }
+            }
+            finally { Marshal.ReleaseComObject(item); }
+        }
+
+        static bool IsPhoto(string path)
+        {
+            var e = Path.GetExtension(path).ToLowerInvariant();
+            return (e == ".jpg" || e == ".jpeg" || e == ".png" || e == ".bmp" || e == ".gif") && new FileInfo(path).Length < 40000000;
+        }
+
+        static string Photo(string path, int size)
+        {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var img = Image.FromStream(fs, false, false))
+            {
+                // Phones store the picture sideways and note how to turn it.
+                if (Array.IndexOf(img.PropertyIdList, 274) >= 0)
+                {
+                    int turn = BitConverter.ToUInt16(img.GetPropertyItem(274).Value, 0);
+                    if (turn == 3) img.RotateFlip(RotateFlipType.Rotate180FlipNone);
+                    else if (turn == 6) img.RotateFlip(RotateFlipType.Rotate90FlipNone);
+                    else if (turn == 8) img.RotateFlip(RotateFlipType.Rotate270FlipNone);
+                }
+                double k = Math.Min(1.0, (double)size / Math.Max(img.Width, img.Height));
+                int w = Math.Max(1, (int)(img.Width * k)), h = Math.Max(1, (int)(img.Height * k));
+                using (var b = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+                {
+                    using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.DrawImage(img, 0, 0, w, h); }
+                    return Encode(b);
+                }
+            }
+        }
+
+        static Bitmap WithAlpha(IntPtr h)
+        {
+            var src = Image.FromHbitmap(h);
+            if (Image.GetPixelFormatSize(src.PixelFormat) < 32) return src;
+            var d = src.LockBits(new Rectangle(0, 0, src.Width, src.Height), ImageLockMode.ReadOnly, src.PixelFormat);
+            var copy = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
+            try
+            {
+                // Row by row: the shell hands over bitmaps stored bottom to top, where the stride is negative.
+                var row = new byte[d.Width * 4];
+                bool any = false;
+                for (int y = 0; y < d.Height && !any; y++)
+                {
+                    Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), row, 0, row.Length);
+                    for (int i = 3; i < row.Length; i += 4) if (row[i] != 0) { any = true; break; }
+                }
+                using (var view = new Bitmap(d.Width, d.Height, d.Stride, any ? PixelFormat.Format32bppPArgb : PixelFormat.Format32bppRgb, d.Scan0))
+                using (var g = Graphics.FromImage(copy)) g.DrawImageUnscaled(view, 0, 0);
+            }
+            finally { src.UnlockBits(d); src.Dispose(); }
+            return copy;
+        }
+
+        /// <summary>A photo without see-through parts becomes a JPEG, an icon a PNG.</summary>
+        static string Encode(Bitmap b)
+        {
+            bool solid = true;
+            if (Image.IsAlphaPixelFormat(b.PixelFormat))
+                for (int y = 0; y < b.Height && solid; y += 2)
+                    for (int x = 0; x < b.Width; x += 2)
+                        if (b.GetPixel(x, y).A < 250) { solid = false; break; }
+            using (var ms = new MemoryStream())
+            {
+                if (solid)
+                {
+                    foreach (var c in ImageCodecInfo.GetImageEncoders())
+                    {
+                        if (c.MimeType != "image/jpeg") continue;
+                        using (var p = new EncoderParameters(1))
+                        {
+                            p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 80L);
+                            b.Save(ms, c, p);
+                        }
+                        return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
+                    }
+                }
+                b.Save(ms, ImageFormat.Png);
+                return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray());
+            }
+        }
+
+        static string Shrink(string file, int size)
+        {
+            if (string.IsNullOrEmpty(file) || !File.Exists(file)) return "";
+            using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var img = Image.FromStream(fs))
+            using (var b = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(b)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(img, 0, 0, size, size); }
+                return Encode(b);
+            }
+        }
+
+        /// <summary>Any picture file as a small square, for example a browser profile's photo.</summary>
+        public static string Square(string file, int size) { try { return Shrink(file, size); } catch { return ""; } }
+
+        /// <summary>The account picture of the Windows user this program runs as; empty when none was chosen.</summary>
+        public static string UserPicture(int size)
+        {
+            try
+            {
+                var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AccountPicture\\Users\\" + sid))
+                {
+                    if (k != null) foreach (var n in new[] { "Image96", "Image192", "Image64", "Image240", "Image448", "Image48" })
+                    {
+                        var p = Square(k.GetValue(n) as string, size);
+                        if (p != "") return p;
+                    }
+                }
+                // The same pictures, when the registry does not name them.
+                var dir = Path.Combine(Environment.GetEnvironmentVariable("PUBLIC") ?? @"C:\\Users\\Public", "AccountPictures", sid);
+                if (Directory.Exists(dir))
+                {
+                    var files = new DirectoryInfo(dir).GetFiles();
+                    Array.Sort(files, delegate(FileInfo x, FileInfo y) { return y.LastWriteTimeUtc != x.LastWriteTimeUtc ? y.LastWriteTimeUtc.CompareTo(x.LastWriteTimeUtc) : y.Length.CompareTo(x.Length); });
+                    foreach (var f in files) { var p = Square(f.FullName, size); if (p != "") return p; }
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        /* ---------------------------------------------------------------- browser tabs */
+
+        static string B64(string s) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(s ?? "")); }
+
+        /// <summary>Lines "W|exe|pid|private(0/1)|title|profile" for each browser window, each followed by its tabs "T|selected(0/1)|icon|title".
+        /// Title and profile are base64. A private window is only counted: its title and tabs are never read.</summary>
+        public static string[] Browsers()
+        {
+            var lines = new List<string>();
+            var until = DateTime.UtcNow.AddSeconds(12);
+            OnSta(delegate ()
+            {
+                try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+                var names = new Dictionary<uint, string>();
+                foreach (var n in new[] { "chrome", "msedge", "brave", "opera", "vivaldi", "chromium", "firefox" })
+                    foreach (var p in Process.GetProcessesByName(n)) { names[(uint)p.Id] = n + ".exe"; p.Dispose(); }
+                var windows = new List<IntPtr>();
+                EnumWindows(delegate (IntPtr h, IntPtr _)
+                {
+                    uint pid; GetWindowThreadProcessId(h, out pid);
+                    if (names.ContainsKey(pid) && IsWindowVisible(h))
+                    {
+                        var cls = new StringBuilder(80); GetClassName(h, cls, 80);
+                        if (cls.ToString() == "Chrome_WidgetWin_1" || cls.ToString() == "MozillaWindowClass") windows.Add(h);
+                    }
+                    return true;
+                }, IntPtr.Zero);
+                foreach (var h in windows)
+                {
+                    if (DateTime.UtcNow > until) break;
+                    var text = new StringBuilder(400); GetWindowText(h, text, 400);
+                    var title = text.ToString();
+                    if (title.Length == 0) continue;
+                    uint pid; GetWindowThreadProcessId(h, out pid);
+                    var found = new List<string>();
+                    bool hidden = IsPrivate(title);
+                    try { if (!hidden) hidden = Tabs(h, found); } catch { }
+                    lock (lines)
+                    {
+                        lines.Add("W|" + names[pid] + "|" + pid + "|" + (hidden ? "1" : "0") + "|" + (hidden ? "" : B64(title)) + "|" + B64(hidden ? "" : Profile(h)));
+                        if (!hidden) lines.AddRange(found);
+                    }
+                }
+            }, 14000);
+            lock (lines) return lines.ToArray();
+        }
+
+        static string Profile(IntPtr h) { try { return ProfileOf(h); } catch { return ""; } }
+
+        static bool IsPrivate(string s)
+        {
+            return s.IndexOf("(Incognito)", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("InPrivate", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("Private Browsing", StringComparison.OrdinalIgnoreCase) >= 0 || s.IndexOf("(Private)", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>Reads the tab strip. Returns true when the window turns out to be private.</summary>
+        static bool Tabs(IntPtr h, List<string> outp)
+        {
+            var root = AutomationElement.FromHandle(h);
+            if (IsPrivate(root.Current.Name)) return true;
+            AutomationElementCollection tabs = null;
+            // A browser switches its accessibility tree on when it is first asked, so the first answer can be empty.
+            for (int attempt = 0; attempt < 4 && (tabs == null || tabs.Count == 0); attempt++)
+            {
+                if (attempt > 0) Thread.Sleep(350);
+                bool secret;
+                var strip = Strip(root, out secret);
+                if (secret) return true;
+                if (strip != null) tabs = strip.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+            }
+            if (tabs == null || tabs.Count == 0) return false;
+            RECT w; GetWindowRect(h, out w);
+            Bitmap shot = null;
+            double scale = 1;
+            try { scale = Math.Max(1.0, GetDpiForWindow(h) / 96.0); } catch { }
+            try
+            {
+                if (!IsIconic(h) && w.R - w.L > 50 && w.B - w.T > 30)
+                {
+                    shot = new Bitmap(w.R - w.L, w.B - w.T, PixelFormat.Format32bppArgb);
+                    using (var g = Graphics.FromImage(shot))
+                    {
+                        var dc = g.GetHdc();
+                        PrintWindow(h, dc, 2);
+                        g.ReleaseHdc(dc);
+                    }
+                }
+                for (int i = 0; i < tabs.Count && i < 80; i++)
+                {
+                    string name = "", icon = ""; bool sel = false;
+                    try
+                    {
+                        name = tabs[i].Current.Name;
+                        int cut = name.IndexOf(" - Memory usage - ", StringComparison.Ordinal);
+                        if (cut > 0) name = name.Substring(0, cut);
+                        object pat;
+                        if (tabs[i].TryGetCurrentPattern(SelectionItemPattern.Pattern, out pat)) sel = ((SelectionItemPattern)pat).Current.IsSelected;
+                        var r = tabs[i].Current.BoundingRectangle;
+                        if (shot != null && !r.IsEmpty) icon = TabIcon(shot, (int)r.Left - w.L, (int)r.Top - w.T, (int)r.Width, (int)r.Height, scale);
+                    }
+                    catch { }
+                    if (name.Length > 0) outp.Add("T|" + (sel ? "1" : "0") + "|" + icon + "|" + B64(name.Length > 200 ? name.Substring(0, 200) : name));
+                }
+            }
+            finally { if (shot != null) shot.Dispose(); }
+            return false;
+        }
+
+        /// <summary>The first tab strip outside the web page (a page can contain tabs of its own). The browser's own buttons also
+        /// tell whether the window is private: Chrome and Edge show a label with that name next to the address bar.</summary>
+        static AutomationElement Strip(AutomationElement root, out bool secret)
+        {
+            var walk = TreeWalker.ControlViewWalker;
+            var queue = new Queue<AutomationElement>();
+            AutomationElement strip = null;
+            secret = false;
+            queue.Enqueue(root);
+            for (int seen = 0; queue.Count > 0 && seen < 300; seen++)
+            {
+                var e = queue.Dequeue();
+                for (var c = walk.GetFirstChild(e); c != null; c = walk.GetNextSibling(c))
+                {
+                    var t = c.Current.ControlType;
+                    if (t == ControlType.Tab && strip == null) { strip = c; continue; }
+                    if (t == ControlType.Document || t == ControlType.Tab || t == ControlType.TabItem) continue;
+                    var n = c.Current.Name ?? "";
+                    if (n.Length < 60 && (n.StartsWith("Incognito", StringComparison.OrdinalIgnoreCase) || IsPrivate(n))) { secret = true; return null; }
+                    queue.Enqueue(c);
+                }
+            }
+            return strip;
+        }
+
+        static int Far(Color a, Color b) { return Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B); }
+
+        /// <summary>Cuts the site's icon out of the picture of the tab: the first shape from the left, on a see-through ground.</summary>
+        static string TabIcon(Bitmap shot, int x, int y, int w, int h, double scale)
+        {
+            int unit = (int)Math.Round(16 * scale);
+            int cy = y + h / 2, half = (int)(10 * scale);
+            // The icon sits 12 to 20 points inside the tab; before it comes only the tab's rounded edge.
+            int from = x + (int)(9 * scale), to = Math.Min(x + w, x + (int)(41 * scale));
+            if (from < 0 || cy - half < 0 || to >= shot.Width || cy + half >= shot.Height || to - from < unit) return "";
+            var count = new Dictionary<int, int>(); int best = 0; Color ground = Color.Empty;
+            for (int i = from; i < to; i++)
+                for (int j = cy - half; j < cy + half; j += 2)
+                {
+                    var c = shot.GetPixel(i, j); int k = c.ToArgb(), n;
+                    count.TryGetValue(k, out n); count[k] = ++n;
+                    if (n > best) { best = n; ground = c; }
+                }
+            int a = -1, b = -1, empty = 0, top = int.MaxValue, bottom = -1, tiny = (int)(5 * scale);
+            for (int i = from; i < to; i++)
+            {
+                bool mark = false;
+                for (int j = cy - half; j < cy + half; j++)
+                    if (Far(shot.GetPixel(i, j), ground) > 48) { mark = true; if (j < top) top = j; if (j > bottom) bottom = j; }
+                if (mark) { if (a < 0) a = i; b = i; empty = 0; if (b - a >= unit + 2) break; }
+                else if (a >= 0 && ++empty > 2 * scale)
+                {
+                    if (b - a >= tiny) break;
+                    a = b = bottom = -1; top = int.MaxValue; empty = 0; // an edge or a divider, not the icon
+                }
+            }
+            if (a < 0 || b - a < tiny || bottom - top < tiny) return "";
+            int left = (a + b + 1) / 2 - unit / 2, up = (top + bottom + 1) / 2 - unit / 2;
+            using (var cut = new Bitmap(unit, unit, PixelFormat.Format32bppArgb))
+            {
+                for (int i = 0; i < unit; i++)
+                    for (int j = 0; j < unit; j++)
+                    {
+                        int px = left + i, py = up + j;
+                        if (px < a || px > b || px < 0 || py < 0 || px >= shot.Width || py >= shot.Height) continue;
+                        var c = shot.GetPixel(px, py);
+                        int f = Far(c, ground);
+                        if (f > 12) cut.SetPixel(i, j, Color.FromArgb(f >= 60 ? 255 : f * 255 / 60, c.R, c.G, c.B));
+                    }
+                using (var ms = new MemoryStream()) { cut.Save(ms, ImageFormat.Png); return "data:image/png;base64," + Convert.ToBase64String(ms.ToArray()); }
+            }
+        }
+    }
+
+    /// <summary>Speaker volume of this PC, 0 to 100.</summary>
+    public static class PcVolume
+    {
+        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
+        [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IEnum { int NotUsed(); [PreserveSig] int GetDefault(int flow, int role, out IDevice d); }
+        [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IDevice { [PreserveSig] int Activate(ref Guid iid, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+        [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IVolume
+        {
+            int A(); int B(); int C(); int D();
+            [PreserveSig] int SetScalar(float level, ref Guid ctx);
+            int E();
+            [PreserveSig] int GetScalar(out float level);
+            int F(); int G(); int H(); int I();
+            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid ctx);
+            [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+        }
+
+        /// <summary>Sets the volume when level is 0 to 100 and muted when mute is 0 or 1 (-1 leaves it), then returns "level|muted".</summary>
+        public static string Use(int level, int mute)
+        {
+            IDevice d; object o;
+            if (((IEnum)new Enumerator()).GetDefault(0, 1, out d) != 0 || d == null) throw new Exception("No speakers found on this PC");
+            var iid = typeof(IVolume).GUID;
+            if (d.Activate(ref iid, 23, IntPtr.Zero, out o) != 0) throw new Exception("The speakers did not answer");
+            var v = (IVolume)o; var none = Guid.Empty;
+            if (level >= 0) v.SetScalar(Math.Min(100, level) / 100f, ref none);
+            if (mute >= 0) v.SetMute(mute == 1, ref none);
+            float now; bool m;
+            v.GetScalar(out now); v.GetMute(out m);
+            return Math.Round(now * 100) + "|" + (m ? "1" : "0");
+        }
+    }
+
+    /// <summary>The microphone, recorded without gaps (16 kHz, mono, 16 bit). Take() hands over what was recorded since the last call.</summary>
+    public sealed class PcMic : IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential, Pack = 2)] struct FORMAT { public short tag, channels; public int rate, bytes; public short align, bits, extra; }
+        [StructLayout(LayoutKind.Sequential)] struct HEADER { public IntPtr data; public int length, recorded; public IntPtr user; public int flags, loops; public IntPtr next, reserved; }
+        [DllImport("winmm.dll")] static extern int waveInOpen(out IntPtr h, int device, ref FORMAT f, IntPtr cb, IntPtr inst, int flags);
+        [DllImport("winmm.dll")] static extern int waveInPrepareHeader(IntPtr h, IntPtr hdr, int size);
+        [DllImport("winmm.dll")] static extern int waveInUnprepareHeader(IntPtr h, IntPtr hdr, int size);
+        [DllImport("winmm.dll")] static extern int waveInAddBuffer(IntPtr h, IntPtr hdr, int size);
+        [DllImport("winmm.dll")] static extern int waveInStart(IntPtr h);
+        [DllImport("winmm.dll")] static extern int waveInReset(IntPtr h);
+        [DllImport("winmm.dll")] static extern int waveInClose(IntPtr h);
+
+        const int Piece = 6400; // 200 ms
+        readonly IntPtr _h;
+        readonly IntPtr[] _hdr = new IntPtr[10];
+        readonly MemoryStream _got = new MemoryStream();
+        readonly Thread _t;
+        volatile bool _stop;
+
+        public PcMic()
+        {
+            var f = new FORMAT(); f.tag = 1; f.channels = 1; f.rate = 16000; f.bits = 16; f.align = 2; f.bytes = 32000;
+            int e = waveInOpen(out _h, -1, ref f, IntPtr.Zero, IntPtr.Zero, 0);
+            if (e != 0) throw new Exception("No microphone found or it is blocked (code " + e + ")");
+            int size = Marshal.SizeOf(typeof(HEADER));
+            for (int i = 0; i < _hdr.Length; i++)
+            {
+                var h = new HEADER(); h.data = Marshal.AllocHGlobal(Piece); h.length = Piece;
+                _hdr[i] = Marshal.AllocHGlobal(size);
+                Marshal.StructureToPtr(h, _hdr[i], false);
+                waveInPrepareHeader(_h, _hdr[i], size);
+                waveInAddBuffer(_h, _hdr[i], size);
+            }
+            waveInStart(_h);
+            _t = new Thread(Loop); _t.IsBackground = true; _t.Start();
+        }
+
+        void Loop()
+        {
+            int size = Marshal.SizeOf(typeof(HEADER)), at = 0;
+            while (!_stop)
+            {
+                var h = (HEADER)Marshal.PtrToStructure(_hdr[at], typeof(HEADER));
+                if ((h.flags & 1) == 0) { Thread.Sleep(20); continue; }
+                var b = new byte[h.recorded];
+                Marshal.Copy(h.data, b, 0, b.Length);
+                lock (_got) { if (_got.Length < 32000 * 20) _got.Write(b, 0, b.Length); }
+                waveInAddBuffer(_h, _hdr[at], size);
+                at = (at + 1) % _hdr.Length;
+            }
+        }
+
+        public byte[] Take() { lock (_got) { var b = _got.ToArray(); _got.SetLength(0); return b; } }
+
+        public void Dispose()
+        {
+            if (_stop) return;
+            _stop = true; _t.Join(500);
+            waveInReset(_h);
+            int size = Marshal.SizeOf(typeof(HEADER));
+            foreach (var p in _hdr)
+            {
+                waveInUnprepareHeader(_h, p, size);
+                Marshal.FreeHGlobal(((HEADER)Marshal.PtrToStructure(p, typeof(HEADER))).data);
+                Marshal.FreeHGlobal(p);
+            }
+            waveInClose(_h);
+        }
+    }
+
+    /// <summary>Can the desktop be seen now? Not while Windows is locked, asks for an administrator, or shows another user's desktop.</summary>
+    public static class PcSeen
+    {
+        [DllImport("user32.dll", SetLastError = true)] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+        [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr h, int index, StringBuilder text, int bytes, out int need);
+        [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformation(IntPtr server, int session, int what, out IntPtr data, out int bytes);
+        [DllImport("wtsapi32.dll")] static extern void WTSFreeMemory(IntPtr p);
+        [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+
+        /// <summary>For the self-test.</summary>
+        public static string Pretend;
+
+        /// <summary>Empty when it can be seen, otherwise what to tell the person who wants to see it.</summary>
+        public static string Why()
+        {
+            if (Pretend != null) return Pretend;
+            try
+            {
+                IntPtr p; int n;
+                if (WTSQuerySessionInformation(IntPtr.Zero, -1, 8, out p, out n)) // 8: is somebody in front of this session? 0: yes
+                {
+                    int state = Marshal.ReadInt32(p); WTSFreeMemory(p);
+                    if (state != 0) return "Another Windows user is on the screen of this PC. Switch back to the user " + Environment.UserName + " there.";
+                }
+                var d = OpenInputDesktop(0, false, 1);
+                if (d == IntPtr.Zero) return "This PC is locked. Type the Windows password at the PC first.";
+                var name = new StringBuilder(64); GetUserObjectInformation(d, 2, name, 128, out n); CloseDesktop(d);
+                if (name.Length > 0 && !name.ToString().Equals("Default", StringComparison.OrdinalIgnoreCase)) return "This PC is locked, or Windows asks for permission there. Look at the PC.";
+            }
+            catch { }
+            return "";
+        }
+        public static void Check() { var why = Why(); if (why.Length > 0) throw new Exception(why); }
+
+        /// <summary>While somebody watches, the screen does not switch itself off, which would lock many PCs.</summary>
+        public static void StayAwake() { try { SetThreadExecutionState(3); } catch { } }
+
+        /// <summary>The reason as a picture, so that whoever watches reads it, and the screen comes back by itself.</summary>
+        public static void Draw(Bitmap to, string why)
+        {
+            using (var g = Graphics.FromImage(to))
+            using (var big = new Font("Segoe UI", Math.Max(12f, to.Width / 42f), FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var small = new Font("Segoe UI", Math.Max(10f, to.Width / 60f), FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var f = new StringFormat())
+            using (var grey = new SolidBrush(Color.FromArgb(170, 180, 196)))
+            {
+                f.Alignment = StringAlignment.Center; f.LineAlignment = StringAlignment.Center;
+                g.Clear(Color.FromArgb(12, 18, 30)); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+                float w = to.Width, h = to.Height;
+                g.DrawString(why, big, Brushes.White, new RectangleF(w * 0.1f, h * 0.25f, w * 0.8f, h * 0.35f), f);
+                g.DrawString("The screen comes back here by itself.", small, grey, new RectangleF(w * 0.1f, h * 0.62f, w * 0.8f, h * 0.12f), f);
+            }
+        }
+    }
+
+    /// <summary>Fast pictures of the screen for the live view. Buffers are kept between frames; an unchanged screen is recognised.</summary>
+    public sealed class PcScreen
+    {
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int n);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+        Bitmap _full, _small;
+        ulong _last;
+        DateTime _sent = DateTime.MinValue;
+
+        /// <summary>"left|top|width|height|pointer x|pointer y|picture". The picture (JPEG, base64) is empty when nothing changed
+        /// since the last one, except that a full one goes out every 2 seconds in case one was lost.</summary>
+        public string Frame(double scale, int quality)
+        {
+            try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { }
+            int x = GetSystemMetrics(76), y = GetSystemMetrics(77), w = GetSystemMetrics(78), h = GetSystemMetrics(79);
+            if (w <= 0 || h <= 0) throw new Exception("No desktop session available");
+            if (_full == null || _full.Width != w || _full.Height != h) { if (_full != null) _full.Dispose(); _full = new Bitmap(w, h, PixelFormat.Format32bppRgb); }
+            var why = PcSeen.Why();
+            if (why.Length > 0) PcSeen.Draw(_full, why);
+            else { PcSeen.StayAwake(); using (var g = Graphics.FromImage(_full)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h)); }
+            POINT c; GetCursorPos(out c);
+            string head = x + "|" + y + "|" + w + "|" + h + "|" + (c.X - x) + "|" + (c.Y - y) + "|";
+            ulong sum = Sum(_full) ^ (ulong)(scale * 1000) ^ ((ulong)quality << 20);
+            if (sum == _last && (DateTime.UtcNow - _sent).TotalSeconds < 2) return head;
+            _last = sum; _sent = DateTime.UtcNow;
+            int sw = Math.Max(1, (int)(w * scale)), sh = Math.Max(1, (int)(h * scale));
+            var outp = _full;
+            if (sw != w)
+            {
+                if (_small == null || _small.Width != sw || _small.Height != sh) { if (_small != null) _small.Dispose(); _small = new Bitmap(sw, sh, PixelFormat.Format32bppRgb); }
+                using (var g = Graphics.FromImage(_small)) { g.CompositingMode = CompositingMode.SourceCopy; g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(_full, 0, 0, sw, sh); }
+                outp = _small;
+            }
+            using (var ms = new MemoryStream())
+            using (var p = new EncoderParameters(1))
+            {
+                p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)quality);
+                foreach (var e in ImageCodecInfo.GetImageEncoders()) if (e.MimeType == "image/jpeg") { outp.Save(ms, e, p); break; }
+                return head + Convert.ToBase64String(ms.ToArray());
+            }
+        }
+
+        static ulong Sum(Bitmap b)
+        {
+            var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, b.PixelFormat);
+            try
+            {
+                var row = new long[d.Stride / 8]; ulong s = 14695981039346656037UL;
+                for (int y = 0; y < d.Height; y++)
+                {
+                    Marshal.Copy(new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), row, 0, row.Length);
+                    unchecked { for (int i = 0; i < row.Length; i++) s = (s ^ (ulong)row[i]) * 1099511628211UL; }
+                }
+                return s;
+            }
+            finally { b.UnlockBits(d); }
+        }
+    }
+
+    /// <summary>Plays one sound file (WAV) that can be paused and stopped. Windows ties a playing sound to the thread that
+    /// started it, so always call this from the same thread.</summary>
+    public static class PcPlayer
+    {
+        [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern int mciSendString(string c, StringBuilder r, int n, IntPtr h);
+        static string Ask(string c) { var r = new StringBuilder(128); return mciSendString(c, r, 128, IntPtr.Zero) == 0 ? r.ToString() : ""; }
+
+        public static void Play(string file)
+        {
+            Ask("close flplay");
+            int e = mciSendString("open \\"" + file + "\\" type waveaudio alias flplay", null, 0, IntPtr.Zero);
+            if (e == 0) e = mciSendString("play flplay", null, 0, IntPtr.Zero);
+            if (e != 0) { Ask("close flplay"); throw new Exception("This PC could not play the sound (code " + e + ")"); }
+        }
+        public static void Pause() { Ask("pause flplay"); }
+        public static void Resume() { Ask("resume flplay"); }
+        public static void Stop() { Ask("stop flplay"); Ask("close flplay"); }
+
+        /// <summary>"mode|position|length" in milliseconds; mode is playing, paused or stopped.</summary>
+        public static string Status()
+        {
+            Ask("set flplay time format milliseconds");
+            var mode = Ask("status flplay mode");
+            return (mode == "" ? "stopped" : mode) + "|" + Ask("status flplay position") + "|" + Ask("status flplay length");
+        }
+    }
+
+    /// <summary>Mouse and keyboard of this PC. Points are points of the live picture: (0, 0) is its top left corner, also when a
+    /// second monitor stands to the left of the first. Every call answers "app|window title" of what received it.</summary>
+    public static class PcInput
+    {
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [StructLayout(LayoutKind.Sequential)] struct MOUSE { public int dx, dy; public int data; public uint flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Sequential)] struct KEY { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+        [StructLayout(LayoutKind.Explicit)] struct ANY { [FieldOffset(0)] public MOUSE m; [FieldOffset(0)] public KEY k; }
+        [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public ANY u; }
+        [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] i, int size);
+        [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] static extern int GetSystemMetrics(int n);
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScan(char c);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+        delegate bool EnumProc(IntPtr h, IntPtr p);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
+        [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint pid);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll")] static extern uint WTSGetActiveConsoleSessionId();
+        [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint a, out IntPtr t);
+        [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int c, out int v, int n, out int r);
+
+        static void Aware() { try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { } }
+        static POINT At(int x, int y) { POINT p; p.X = x + GetSystemMetrics(76); p.Y = y + GetSystemMetrics(77); return p; }
+
+        static int Elevated(uint pid)
+        {
+            IntPtr p = OpenProcess(0x1000, false, pid);
+            if (p == IntPtr.Zero) return 1; // it may not even be looked at: a program with higher rights
+            try { IntPtr t; if (!OpenProcessToken(p, 8, out t)) return 1; try { int v, r; return GetTokenInformation(t, 20, out v, 4, out r) ? v : 0; } finally { CloseHandle(t); } }
+            finally { CloseHandle(p); }
+        }
+
+        static string Title(IntPtr h) { var s = new StringBuilder(300); GetWindowText(h, s, 300); return s.ToString().Replace('|', '/').Replace('\\n', ' '); }
+
+        /// <summary>Windows drops input meant for an administrator's window, or for another user's desktop, and still says it worked. Say why instead.</summary>
+        static string Receiver(IntPtr h)
+        {
+            uint mine = (uint)Process.GetCurrentProcess().SessionId, front = WTSGetActiveConsoleSessionId();
+            if (front != 0xFFFFFFFF && mine != front && GetSystemMetrics(0x1000) == 0)
+                throw new Exception("Another Windows user is signed in on the screen of this PC. Start FileLink for that user to control it.");
+            if (h == IntPtr.Zero) return "|";
+            h = GetAncestor(h, 2);
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            string app = ""; try { app = Process.GetProcessById((int)pid).ProcessName; } catch { }
+            if (pid != 0 && Elevated(pid) == 1 && Elevated((uint)Process.GetCurrentProcess().Id) != 1)
+                throw new Exception((app == "" ? "That window" : app) + " runs as administrator and FileLink does not, so Windows blocks the input. Start FileLink with Run as administrator.");
+            return app + "|" + Title(h);
+        }
+
+        static INPUT M(uint flags, int data) { var i = new INPUT(); i.type = 0; i.u.m.flags = flags; i.u.m.data = data; return i; }
+        static INPUT K(ushort vk, ushort scan, uint flags) { var i = new INPUT(); i.type = 1; i.u.k.vk = vk; i.u.k.scan = scan; i.u.k.flags = flags; return i; }
+        static void Send(List<INPUT> l)
+        {
+            if (l.Count == 0) return;
+            uint n = SendInput((uint)l.Count, l.ToArray(), Marshal.SizeOf(typeof(INPUT)));
+            if (n < l.Count) throw new Exception("Windows did not accept the input. The PC may be locked, or it is asking for permission.");
+        }
+        static void One(INPUT i) { var l = new List<INPUT>(); l.Add(i); Send(l); }
+        static uint Down(string b) { return b == "right" ? 0x0008u : b == "middle" ? 0x0020u : 0x0002u; }
+
+        public static string Move(int x, int y) { Aware(); var p = At(x, y); SetCursorPos(p.X, p.Y); return "|"; }
+
+        public static string Click(int x, int y, string button, int count)
+        {
+            Aware(); var p = At(x, y); var who = Receiver(WindowFromPoint(p));
+            SetCursorPos(p.X, p.Y); Thread.Sleep(12);
+            for (int i = 0; i < Math.Max(1, Math.Min(3, count)); i++)
+            {
+                if (i > 0) Thread.Sleep(60);
+                One(M(Down(button), 0)); Thread.Sleep(18); One(M(Down(button) << 1, 0));
+            }
+            return who;
+        }
+
+        /// <summary>Holds a button down, or lets it go, where the pointer is: for a drag that is followed live.</summary>
+        public static string Hold(bool down, string button)
+        {
+            Aware(); POINT p; GetCursorPos(out p); var who = down ? Receiver(WindowFromPoint(p)) : "|";
+            One(M(down ? Down(button) : Down(button) << 1, 0)); return who;
+        }
+
+        /// <summary>Presses at the first point, goes through all of them, and lets go at the last: a drag, a selection, a drawing.</summary>
+        public static string Path(int[] xy, string button, int stepMs)
+        {
+            Aware(); var p = At(xy[0], xy[1]); var who = Receiver(WindowFromPoint(p));
+            SetCursorPos(p.X, p.Y); Thread.Sleep(40); One(M(Down(button), 0)); Thread.Sleep(50);
+            try
+            {
+                for (int i = 2; i + 1 < xy.Length; i += 2)
+                {
+                    var q = At(xy[i], xy[i + 1]);
+                    int steps = Math.Max(1, Math.Min(24, (Math.Abs(q.X - p.X) + Math.Abs(q.Y - p.Y)) / 28));
+                    for (int s = 1; s <= steps; s++) { SetCursorPos(p.X + (q.X - p.X) * s / steps, p.Y + (q.Y - p.Y) * s / steps); Thread.Sleep(stepMs); }
+                    p = q;
+                }
+                Thread.Sleep(50);
+            }
+            finally { One(M(Down(button) << 1, 0)); }
+            return who;
+        }
+
+        public static string Scroll(int amount, bool sideways)
+        {
+            Aware(); POINT p; GetCursorPos(out p); var who = Receiver(WindowFromPoint(p));
+            One(M(sideways ? 0x1000u : 0x0800u, amount)); return who;
+        }
+
+        /// <summary>Types any text, in any language. A line end is the Enter key.</summary>
+        public static string Type(string text, bool enter)
+        {
+            var who = Receiver(GetForegroundWindow()); var l = new List<INPUT>();
+            foreach (char c in text.Replace("\\r\\n", "\\n") + (enter ? "\\n" : ""))
+            {
+                if (c == '\\n') { l.Add(K(13, 28, 0)); l.Add(K(13, 28, 2)); }
+                else if (c == '\\t') { l.Add(K(9, 15, 0)); l.Add(K(9, 15, 2)); }
+                else { l.Add(K(0, c, 4)); l.Add(K(0, c, 6)); }
+                if (l.Count >= 60) { Send(l); l.Clear(); Thread.Sleep(8); }
+            }
+            Send(l); return who;
+        }
+
+        static readonly Dictionary<string, int> Names = Table();
+        static Dictionary<string, int> Table()
+        {
+            var d = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in "ctrl=17,control=17,alt=18,shift=16,win=91,windows=91,meta=91,cmd=91,super=91,enter=13,return=13,esc=27,escape=27,tab=9,space=32,backspace=8,delete=46,del=46,insert=45,up=38,down=40,left=37,right=39,home=36,end=35,pageup=33,pgup=33,pagedown=34,pgdn=34,capslock=20,printscreen=44,prtsc=44,menu=93,apps=93,pause=19,numlock=144,scrolllock=145,volumemute=173,volumedown=174,volumeup=175,medianext=176,mediaprevious=177,mediastop=178,mediaplay=179,browserback=166,browserforward=167,plus=187".Split(','))
+            { var p = kv.Split('='); d[p[0]] = int.Parse(p[1]); }
+            for (int i = 1; i <= 24; i++) d["f" + i] = 111 + i;
+            return d;
+        }
+        static bool Extended(int vk) { return (vk >= 33 && vk <= 46 && vk != 44) || vk == 91 || vk == 93 || vk >= 166 && vk <= 179; }
+
+        /// <summary>"ctrl+shift+esc", "win+d", "a", "ctrl++". part: 0 press and let go, 1 only press, 2 only let go.</summary>
+        public static string Keys(string combo, int times, int part)
+        {
+            var raw = combo.Trim(); var plus = raw.EndsWith("+") && raw.Length > 1; if (plus) raw = raw.Substring(0, raw.Length - 1);
+            var names = new List<string>(raw == "+" ? new[] { "+" } : raw.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries)); if (plus) names.Add("plus");
+            if (names.Count == 0) throw new Exception("No key was given, for example ctrl+c");
+            var vks = new List<int>();
+            foreach (var n0 in names)
+            {
+                var n = n0.Trim(); int vk;
+                if (Names.TryGetValue(n, out vk)) { }
+                else if (n.Length == 1)
+                {
+                    short s = VkKeyScan(n[0]);
+                    if (s == -1) throw new Exception("The keyboard of this PC has no key " + n);
+                    vk = s & 255; if ((s & 256) != 0 && !vks.Contains(16)) vks.Add(16);
+                }
+                else throw new Exception("Unknown key " + n);
+                vks.Add(vk);
+            }
+            var who = vks.Contains(91) ? "|" : Receiver(GetForegroundWindow());
+            for (int t = 0; t < Math.Max(1, Math.Min(50, times)); t++)
+            {
+                var l = new List<INPUT>();
+                if (part != 2) foreach (var v in vks) l.Add(K((ushort)v, 0, Extended(v) ? 1u : 0u));
+                if (part != 1) for (int i = vks.Count - 1; i >= 0; i--) l.Add(K((ushort)vks[i], 0, Extended(vks[i]) ? 3u : 2u));
+                Send(l); if (times > 1) Thread.Sleep(25);
+            }
+            return who;
+        }
+
+        /// <summary>The open windows, front one first: "handle|pid|app|state|title".</summary>
+        public static string[] Windows()
+        {
+            var l = new List<string>(); var front = GetForegroundWindow();
+            EnumWindows(delegate(IntPtr h, IntPtr p)
+            {
+                var t = Title(h); int cloaked = 0; try { DwmGetWindowAttribute(h, 14, out cloaked, 4); } catch { }
+                if (t == "" || cloaked != 0 || !IsWindowVisible(h)) return true;
+                uint pid; GetWindowThreadProcessId(h, out pid); string app = ""; try { app = Process.GetProcessById((int)pid).ProcessName; } catch { }
+                if (app == "TextInputHost" || t == "Program Manager") return true;
+                l.Add(h.ToInt64() + "|" + pid + "|" + app + "|" + (h == front ? "front" : IsIconic(h) ? "minimized" : "open") + "|" + t); return true;
+            }, IntPtr.Zero);
+            return l.ToArray();
+        }
+
+        /// <summary>Finds an open window by process id, or by a part of its title or app name. what: focus, close, minimize, maximize, restore.</summary>
+        public static string Window(string what, int pid, string title)
+        {
+            foreach (var w in Windows())
+            {
+                var f = w.Split(new[] { '|' }, 5);
+                if (pid > 0 ? f[1] != pid.ToString() : f[4].IndexOf(title, StringComparison.OrdinalIgnoreCase) < 0 && !f[2].Equals(title.Replace(".exe", ""), StringComparison.OrdinalIgnoreCase)) continue;
+                var h = new IntPtr(long.Parse(f[0]));
+                if (what == "close") PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                else if (what == "minimize") ShowWindow(h, 6);
+                else
+                {
+                    if (what == "maximize") ShowWindow(h, 3); else if (what == "restore" || IsIconic(h)) ShowWindow(h, 9);
+                    // Windows only lets the program that had the last input bring a window forward: a harmless key makes us that one.
+                    One(K(0, 0, 4)); One(K(0, 0, 6));
+                    for (int i = 0; i < 8 && GetForegroundWindow() != h; i++) { SetForegroundWindow(h); Thread.Sleep(40); }
+                    if (GetForegroundWindow() != h) { Keys("alt", 1, 0); SetForegroundWindow(h); Thread.Sleep(80); }
+                }
+                return f[2] + "|" + f[4];
+            }
+            throw new Exception(pid > 0 ? "That app has no open window" : "No open window with \\"" + title + "\\" in its title");
+        }
+
+        public static string Size() { Aware(); return GetSystemMetrics(78) + "|" + GetSystemMetrics(79); }
+    }
+
+    /// <summary>The command-line agent keeps this running and talks to it line by line, so nothing has to start for each request.
+    /// In: "id TAB command TAB arguments"; out: "id TAB ok|err TAB answer". Arguments and answer are base64 text, arguments one per line.</summary>
+#if !NET5_0_OR_GREATER
+    /// <summary>
+    /// A question to the person at this PC, for the background agent: it needs no FileLink window. The desktop app has its own
+    /// (Views/LiveControlPanel.cs). Gives "yes" or "no", a line end, and what the person typed.
+    /// </summary>
+    public static class PcAsk
+    {
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int he, uint flags);
+
+        public static string Show(string head, string said, string about, string yes, string no, int seconds)
+        {
+            string answer = null; Exception wrong = null;
+            var t = new Thread(delegate() { try { answer = Open(head, said, about, yes, no, seconds); } catch (Exception e) { wrong = e; } });
+            t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+            if (wrong != null) throw wrong;
+            return answer;
+        }
+
+        static string Open(string head, string said, string about, string yes, string no, int seconds)
+        {
+            try { SetProcessDPIAware(); } catch { }
+            System.Windows.Forms.Application.EnableVisualStyles();
+            var back = Color.FromArgb(24, 24, 26); var ink = Color.FromArgb(241, 242, 244); var quiet = Color.FromArgb(173, 173, 177); var blue = Color.FromArgb(35, 131, 255);
+            using (var f = new System.Windows.Forms.Form())
+            {
+                f.Text = "FileLink"; f.TopMost = true; f.BackColor = back; f.ForeColor = ink; f.Font = new Font("Segoe UI", 10.5f);
+                f.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog; f.MaximizeBox = false; f.MinimizeBox = false; f.ShowIcon = false;
+                f.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen; f.AutoSize = true; f.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+                float k; using (var g = f.CreateGraphics()) k = g.DpiX / 96f;
+                Func<int, int> px = delegate(int n) { return (int)(n * k); };
+                var col = new System.Windows.Forms.FlowLayoutPanel();
+                col.FlowDirection = System.Windows.Forms.FlowDirection.TopDown; col.WrapContents = false; col.AutoSize = true; col.Padding = new System.Windows.Forms.Padding(px(24));
+                Func<string, float, FontStyle, Color, int, System.Windows.Forms.Label> words = delegate(string s, float size, FontStyle style, Color c, int above)
+                {
+                    var l = new System.Windows.Forms.Label();
+                    l.Text = s; l.UseMnemonic = false; l.Font = new Font("Segoe UI", size, style); l.ForeColor = c; l.AutoSize = true; l.MaximumSize = new Size(px(430), 0); l.Margin = new System.Windows.Forms.Padding(0, px(above), 0, 0);
+                    col.Controls.Add(l); return l;
+                };
+                words(head, 14f, FontStyle.Bold, ink, 0);
+                if (said != "") words(said, 12f, FontStyle.Regular, blue, 12);
+                if (about != "") words(about, 9.5f, FontStyle.Regular, quiet, 12);
+                words("Write something back (optional)", 9.5f, FontStyle.Bold, ink, 18);
+                var box = new System.Windows.Forms.TextBox();
+                box.Multiline = true; box.MaxLength = 500; box.Size = new Size(px(430), px(64)); box.Margin = new System.Windows.Forms.Padding(0, px(6), 0, 0); box.BackColor = Color.FromArgb(41, 41, 43); box.ForeColor = ink; box.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+                col.Controls.Add(box);
+                var row = new System.Windows.Forms.FlowLayoutPanel(); row.AutoSize = true; row.Margin = new System.Windows.Forms.Padding(0, px(18), 0, 0);
+                var said_yes = false;
+                Action<string, bool> add = delegate(string s, bool main)
+                {
+                    var b = new System.Windows.Forms.Button();
+                    b.Text = s; b.AutoSize = true; b.Padding = new System.Windows.Forms.Padding(px(14), px(5), px(14), px(5)); b.Margin = new System.Windows.Forms.Padding(0, 0, px(8), 0);
+                    b.FlatStyle = System.Windows.Forms.FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.BackColor = main ? blue : Color.FromArgb(56, 56, 58); b.ForeColor = Color.White; b.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+                    b.Click += delegate { said_yes = main; f.Close(); };
+                    row.Controls.Add(b);
+                };
+                add(yes, true); add(no, false);
+                col.Controls.Add(row); f.Controls.Add(col);
+                var end = new System.Windows.Forms.Timer(); end.Interval = seconds * 1000; end.Tick += delegate { f.Close(); }; end.Start();
+                // The helper is started without a window, and Windows then hides the first window it opens: show it once more.
+                // The cursor stands in the text box: someone who was typing writes there and does not press a button by accident.
+                f.Shown += delegate { ShowWindow(f.Handle, 1); ShowWindow(f.Handle, 5); SetWindowPos(f.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x43); SetForegroundWindow(f.Handle); f.Activate(); box.Focus(); System.Media.SystemSounds.Asterisk.Play(); };
+                var typed = "";
+                f.FormClosing += delegate { typed = box.Text.Trim(); }; // a closed window has lost its text
+                System.Windows.Forms.Application.Run(f);
+                end.Dispose();
+                return (said_yes ? "yes" : "no") + "\\n" + typed;
+            }
+        }
+    }
+#endif
+
+    public static class PcServer
+    {
+        public static void Run()
+        {
+            Console.OutputEncoding = new UTF8Encoding(false);
+            PcMic mic = null; PcScreen screen = null; var heard = DateTime.UtcNow;
+            string line;
+            while ((line = Console.In.ReadLine()) != null)
+            {
+                var f = line.Split('\\t');
+                if (f.Length < 3) continue;
+                string kind = "ok", ans = "";
+                try
+                {
+                    var a = Encoding.UTF8.GetString(Convert.FromBase64String(f[2])).Split('\\n');
+                    switch (f[1])
+                    {
+                        case "files":
+                            var paths = new string[a.Length - 2]; Array.Copy(a, 2, paths, 0, paths.Length);
+                            ans = string.Join("\\n", PcVisuals.Files(paths, int.Parse(a[0]), int.Parse(a[1]))); break;
+                        case "browsers": ans = string.Join("\\n", PcVisuals.Browsers()); break;
+                        case "user": ans = PcVisuals.UserPicture(96); break;
+                        case "square": ans = PcVisuals.Square(a[0], 64); break;
+                        case "volume": ans = PcVolume.Use(int.Parse(a[0]), int.Parse(a[1])); break;
+                        case "frame":
+                            if (screen == null) screen = new PcScreen();
+                            ans = screen.Frame(int.Parse(a[0]) / 100.0, int.Parse(a[1])); break;
+                        case "mic":
+                            // A pause means a new listener: drop what was recorded for the last one.
+                            if (mic == null) mic = new PcMic(); else if ((DateTime.UtcNow - heard).TotalSeconds > 6) mic.Take();
+                            int want = int.Parse(a[0]) * 32; var got = new MemoryStream();
+                            for (int i = 0; i < 100 && got.Length < want; i++) { var b = mic.Take(); got.Write(b, 0, b.Length); if (got.Length < want) Thread.Sleep(50); }
+                            heard = DateTime.UtcNow; ans = Convert.ToBase64String(got.ToArray()); break;
+                        case "micoff": if (mic != null) { mic.Dispose(); mic = null; } break;
+                        case "clip": using (var p = new System.Media.SoundPlayer(a[0])) p.PlaySync(); break;
+                        case "play": PcPlayer.Play(a[0]); ans = PcPlayer.Status(); break;
+                        case "pause": PcPlayer.Pause(); ans = PcPlayer.Status(); break;
+                        case "resume": PcPlayer.Resume(); ans = PcPlayer.Status(); break;
+                        case "stop": PcPlayer.Stop(); ans = PcPlayer.Status(); break;
+                        case "status": ans = PcPlayer.Status(); break;
+                        case "move": ans = PcInput.Move(int.Parse(a[0]), int.Parse(a[1])); break;
+                        case "click": ans = PcInput.Click(int.Parse(a[0]), int.Parse(a[1]), a[2], int.Parse(a[3])); break;
+                        case "hold": ans = PcInput.Hold(a[0] == "1", a[1]); break;
+                        case "path": ans = PcInput.Path(Array.ConvertAll(a[2].Split(','), int.Parse), a[0], int.Parse(a[1])); break;
+                        case "scroll": ans = PcInput.Scroll(int.Parse(a[0]), a[1] == "1"); break;
+                        case "type": ans = PcInput.Type(string.Join("\\n", a, 1, a.Length - 1), a[0] == "1"); break;
+                        case "keys": ans = PcInput.Keys(a[0], int.Parse(a[1]), int.Parse(a[2])); break;
+                        case "windows": ans = string.Join("\\n", PcInput.Windows()); break;
+                        case "window": ans = PcInput.Window(a[0], int.Parse(a[1]), a[2]); break;
+                        case "size": ans = PcInput.Size(); break;
+#if !NET5_0_OR_GREATER
+                        case "ask": ans = PcAsk.Show(a[0], a[1], a[2], a[3], a[4], int.Parse(a[5])); break;
+#endif
+                        default: throw new Exception("Unknown helper command");
+                    }
+                }
+                catch (Exception e) { kind = "err"; ans = e.Message; }
+                Console.Out.Write(f[0] + "\\t" + kind + "\\t" + Convert.ToBase64String(Encoding.UTF8.GetBytes(ans)) + "\\n");
+                Console.Out.Flush();
+            }
+            if (mic != null) mic.Dispose();
+        }
+    }
+}
+`;
+
+// filelink-cli/src/agent/pcHelper.mjs
+var IDLE_MS2 = 9e4;
+var lanes = /* @__PURE__ */ new Map();
+function files() {
+  const dir = path22.join(os19.tmpdir(), "filelink-helper");
+  fs24.mkdirSync(dir, { recursive: true });
+  const tag = crypto17.createHash("sha256").update(PC_VISUALS_CS).digest("hex").slice(0, 12);
+  const cs2 = path22.join(dir, `helper-${tag}.cs`);
+  const ps1 = path22.join(dir, `helper-${tag}.ps1`);
+  fs24.writeFileSync(cs2, PC_VISUALS_CS);
+  fs24.writeFileSync(
+    ps1,
+    "$ErrorActionPreference = 'Stop'\nAdd-Type -Path (Join-Path $PSScriptRoot '" + path22.basename(cs2) + "') -ReferencedAssemblies System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes, WindowsBase\n[FileLink.Pc.PcServer]::Run()\n"
+  );
+  return ps1;
+}
+function open(name) {
+  const child = spawn8("powershell", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", files()], {
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"]
+  });
+  const lane = { child, waiting: /* @__PURE__ */ new Map(), next: 1, idle: null, trouble: "" };
+  const end = (message) => {
+    if (lanes.get(name) === lane) lanes.delete(name);
+    clearTimeout(lane.idle);
+    for (const w of lane.waiting.values()) w.reject(new Error(message));
+    lane.waiting.clear();
+  };
+  child.stderr.on("data", (d) => lane.trouble = (lane.trouble + d).slice(-2e3));
+  child.stdin.on("error", () => {
+  });
+  child.on("error", (e) => end(e.message));
+  child.on("close", () => end(lane.trouble.trim().split("\n")[0] || "The Windows helper stopped"));
+  readline3.createInterface({ input: child.stdout }).on("line", (line) => {
+    const [id, kind, answer] = line.split("	");
+    const w = lane.waiting.get(Number(id));
+    if (!w) return;
+    lane.waiting.delete(Number(id));
+    const text2 = Buffer.from(answer || "", "base64").toString("utf8");
+    if (kind === "ok") w.resolve(text2);
+    else w.reject(new Error(text2 || "The Windows helper failed"));
+  });
+  lanes.set(name, lane);
+  return lane;
+}
+function helper(laneName, command, args = [], timeoutMs = 18e3) {
+  if (process.platform !== "win32") return Promise.reject(new Error("Only available on Windows PCs"));
+  const lane = lanes.get(laneName) ?? open(laneName);
+  clearTimeout(lane.idle);
+  lane.idle = setTimeout(() => lane.child.stdin.end(), IDLE_MS2);
+  lane.idle.unref?.();
+  return new Promise((resolve, reject) => {
+    const id = lane.next++;
+    const timer2 = setTimeout(() => {
+      lane.waiting.delete(id);
+      lane.child.kill();
+      reject(new Error("Windows took too long to answer"));
+    }, timeoutMs);
+    const done = (fn2) => (v) => {
+      clearTimeout(timer2);
+      fn2(v);
+    };
+    lane.waiting.set(id, { resolve: done(resolve), reject: done(reject) });
+    lane.child.stdin.write(`${id}	${command}	${Buffer.from(args.join("\n"), "utf8").toString("base64")}
+`);
+  });
+}
+function closeHelper(laneName) {
+  lanes.get(laneName)?.child.stdin.end();
+  lanes.delete(laneName);
+}
+
+// filelink-cli/src/agent/pcSettings.mjs
+import fs25 from "node:fs";
+import path23 from "node:path";
+var EVERY = 10 * 6e4;
+var last = 0;
+function toFile(own) {
+  const s = own?.settings;
+  if (!s && !own?.locked) return null;
+  return {
+    ...s ? { permission: s.permission, cover: s.cover !== "off", coverFor: s.cover, color: s.color, askOn: s.askOn } : {},
+    locked: !!own.locked
+  };
+}
+async function pullSettings(file2, call2 = api) {
+  last = Date.now();
+  const next = toFile(await call2("pcOwn", {}));
+  if (!next) return false;
+  let old = {};
+  try {
+    old = JSON.parse(fs25.readFileSync(file2, "utf8"));
+  } catch {
+  }
+  const text2 = JSON.stringify({ ...old, ...next }, null, 2);
+  if (text2 === JSON.stringify(old, null, 2)) return false;
+  fs25.mkdirSync(path23.dirname(file2), { recursive: true });
+  fs25.writeFileSync(`${file2}.tmp`, text2);
+  fs25.renameSync(`${file2}.tmp`, file2);
+  return true;
+}
+function pullWhenDue(file2) {
+  if (Date.now() - last > EVERY) void pullSettings(file2).catch(() => {
+  });
+}
+async function askPhone({ who, ai, kind, text: text2 }, stop, call2 = api, wait2 = 2e3, forMs = 12e4) {
+  let id;
+  try {
+    id = (await call2("pcAskOpen", { who, ai, kind, text: text2 })).id;
+  } catch {
+    return null;
+  }
+  const end = Date.now() + forMs;
+  while (Date.now() < end && !stop.done) {
+    await new Promise((r) => setTimeout(r, wait2));
+    try {
+      const r = await call2("pcAskState", { id });
+      if (r.state === "yes" || r.state === "no") return { yes: r.state === "yes", note: r.note };
+      if (r.state === "closed") return null;
+    } catch {
+    }
+  }
+  void Promise.resolve(call2("pcAskClose", { id })).catch(() => {
+  });
+  return null;
+}
+async function askWhere(where, onPc, onPhone) {
+  if (where === "pc") return onPc();
+  const stop = { done: false };
+  const phone = onPhone(stop);
+  if (where === "phone") return await phone ?? { yes: false, note: "Nobody answered on the owner's phone" };
+  const pc2 = onPc();
+  const first = await Promise.race([pc2, phone.then((a) => a ?? pc2)]);
+  stop.done = true;
+  return first;
+}
+
+// filelink-cli/src/agent/livePermission.mjs
+var SETTING = path24.join(
+  process.env.APPDATA || path24.join(os20.homedir(), "AppData", "Roaming"),
+  "FileLink",
+  "live-control.json"
+);
+var QUIET2 = 5 * 6e4;
+var JOB = 30 * 6e4;
+var DENY = 6e4;
+var OPEN_S = 120;
+var TOO_LATE = 15e3;
+var clean = (v, max) => {
+  const t = String(v ?? "").replace(/[\x00-\x1f\x7f]+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max).trimEnd()}\u2026` : t;
+};
+var wrote = (note) => note ? ` They wrote: "${note}"` : "";
+function readChoice() {
+  try {
+    const p = JSON.parse(fs26.readFileSync(SETTING, "utf8")).permission;
+    return ["ask", "always", "never"].includes(p) ? p : "ask";
+  } catch (e) {
+    return e.code === "ENOENT" ? "always" : "ask";
+  }
+}
+function readWhere() {
+  try {
+    const w = JSON.parse(fs26.readFileSync(SETTING, "utf8")).askOn;
+    return ["pc", "phone", "both"].includes(w) ? w : "both";
+  } catch {
+    return "both";
+  }
+}
+var ask2 = (q) => askWhere(
+  readWhere(),
+  () => box(q),
+  (stop) => askPhone({ who: q.who, ai: q.ai, kind: q.kind, text: q.said }, stop)
+);
+async function box({ head: head2, said: said2, about, yes, no: no2 }) {
+  const one = (s) => s.replace(/\n/g, " ");
+  const [answer, ...note] = (await helper(
+    "ask",
+    "ask",
+    [head2, said2, about, yes, no2].map(one).concat(OPEN_S),
+    (OPEN_S + 15) * 1e3
+  )).split("\n");
+  return { yes: answer === "yes", note: note.join(" ").trim() };
+}
+function createLivePermission({
+  choice = readChoice,
+  show = ask2,
+  now = Date.now,
+  windows = process.platform === "win32"
+} = {}) {
+  let allowed = null;
+  let blocked = null;
+  let asking = null;
+  let note = "";
+  const questions = /* @__PURE__ */ new Map();
+  const from = (p) => {
+    const by = p?.by ?? {};
+    const name = clean(by.name, 40) || "Someone in your room";
+    return {
+      name,
+      ai: by.ai === true,
+      reason: clean(by.reason, 300),
+      key: `${by.ai === true ? "ai" : "person"}:${name}`
+    };
+  };
+  const keep = (who) => allowed = { key: who.key, until: now() + (who.ai ? JOB : QUIET2) };
+  const open2 = (who) => {
+    const c2 = choice();
+    return !windows || c2 === "always" || c2 === "ask" && allowed?.key === who.key && now() < allowed.until;
+  };
+  function ask3(who) {
+    const answer = show({
+      head: `${who.name} wants to control this PC`,
+      said: who.reason,
+      who: who.name,
+      ai: who.ai,
+      kind: "control",
+      about: `${who.ai ? "An AI assistant" : "A person in your room"} asks to use the mouse and keyboard.`,
+      yes: "Allow once",
+      no: "Don't allow"
+    }).catch(() => ({ yes: false, note: "" })).then((a) => {
+      const said2 = clean(a.note, 500);
+      if (a.yes) {
+        keep(who);
+        blocked = null;
+        note = said2;
+      } else blocked = { until: now() + DENY, note: said2 };
+      asking = null;
+      return { yes: a.yes, note: said2 };
+    });
+    asking = { key: who.key, answer };
+    return answer;
+  }
+  return {
+    /** For an AI that asks before it starts: "allowed", "denied" or "asking", at once. */
+    request(p) {
+      const who = from(p);
+      if (asking)
+        return asking.key === who.key ? { state: "asking", note: "" } : { state: "denied", note: "Someone else is asking right now." };
+      if (windows && choice() === "never")
+        return { state: "denied", note: "Live control is switched off on this PC." };
+      if (open2(who)) {
+        keep(who);
+        const n = note;
+        note = "";
+        return { state: "allowed", note: n };
+      }
+      if (blocked && now() < blocked.until) return { state: "denied", note: blocked.note };
+      void ask3(who);
+      return { state: "asking", note: "" };
+    },
+    /** Before a click or a key. Asks when needed; throws when not allowed. */
+    async allow(p) {
+      const who = from(p);
+      if (questions.size && [...questions.values()].some((q) => !q.answer))
+        throw new Error(
+          "FileLink has a question open on this PC. The person there has to answer it first."
+        );
+      if (windows && choice() === "never")
+        throw new Error(
+          "Live control is switched off on this PC. It can be allowed there in FileLink, Settings, Live control."
+        );
+      if (asking && asking.key !== who.key)
+        throw new Error("Someone else is asking to control this PC right now.");
+      if (!asking && open2(who)) return void keep(who);
+      if (!asking && blocked && now() < blocked.until)
+        throw new Error(`The person at this PC did not allow live control.${wrote(blocked.note)}`);
+      const since = now();
+      const a = await (asking?.answer ?? ask3(who));
+      if (!a.yes)
+        throw new Error(`The person at this PC did not allow live control.${wrote(a.note)}`);
+      if (now() - since > TOO_LATE)
+        throw new Error("The person at this PC has allowed it now. Send the steps again.");
+    },
+    /** The AI has finished its job: the next one needs a new yes. */
+    done(p) {
+      if (allowed?.key === from(p).key) allowed = null;
+      note = "";
+      return { ok: true };
+    },
+    /** A question of the AI. The same question sent again gives its answer, once. */
+    question(p) {
+      const who = from(p);
+      const text2 = clean(p?.text, 600);
+      if (!text2) throw new Error("There is no question");
+      if (!windows) throw new Error("Nobody can be asked on this kind of PC");
+      const key = `${who.key}
+${text2}`;
+      const old = questions.get(key);
+      if (old) {
+        if (!old.answer) return { state: "asking" };
+        questions.delete(key);
+        return { state: "answered", ...old.answer };
+      }
+      if ([...questions.values()].some((q2) => !q2.answer))
+        throw new Error("Another question is still open on this PC");
+      const q = { answer: null };
+      questions.set(key, q);
+      show({ who: who.name, ai: who.ai, kind: "question", head: `${who.name} asks`, said: text2, about: "", yes: "Yes", no: "No" }).then((a) => q.answer = { yes: a.yes, note: clean(a.note, 500) }).catch(() => q.answer = { yes: false, note: "" });
+      return { state: "asking" };
+    }
+  };
+}
+
+// filelink-cli/src/agent/fastInput.mjs
+var FAST = /* @__PURE__ */ new Set([
+  "cursorInfo",
+  "cursorMove",
+  "cursorClick",
+  "cursorDrag",
+  "cursorPath",
+  "cursorScroll",
+  "cursorDown",
+  "cursorUp",
+  "keyboardType",
+  "keyboardShortcut",
+  "keyDown",
+  "keyUp",
+  "focusApp",
+  "windowList",
+  "windowAction",
+  "batch",
+  "paste",
+  "copyText"
+]);
+var ONLY_HERE = /* @__PURE__ */ new Set(["cursorDown", "cursorUp", "keyDown", "keyUp", "windowList", "windowAction"]);
+var int2 = (v, d = 0) => Number.isFinite(Number(v)) ? Math.round(Number(v)) : d;
+var said = (r) => {
+  const [app, ...title] = String(r).split("|");
+  return { ok: true, target: { app: app || null, title: title.join("|") || null }, verified: true };
+};
+var wait = (ms2) => new Promise((r) => setTimeout(r, ms2));
+function createFastInput({ run: run3 = (command, args) => helper("input", command, args), slow, platform = process.platform } = {}) {
+  let broken = 0;
+  let last2 = Promise.resolve();
+  async function one(command, p) {
+    const button = ["right", "middle"].includes(p.button) ? p.button : "left";
+    switch (command) {
+      case "cursorInfo": {
+        const [width, height] = (await run3("size", [])).split("|").map(Number);
+        return { width, height };
+      }
+      case "cursorMove":
+        return said(await run3("move", [int2(p.x), int2(p.y)]));
+      case "cursorClick":
+        return { ...said(await run3("click", [int2(p.x), int2(p.y), button, int2(p.count, p.double ? 2 : 1)])), at: { x: int2(p.x), y: int2(p.y) } };
+      case "cursorDown":
+      case "cursorUp":
+        if (p.x !== void 0) await run3("move", [int2(p.x), int2(p.y)]);
+        return said(await run3("hold", [command === "cursorDown" ? 1 : 0, button]));
+      case "cursorDrag":
+        return said(await run3("path", [button, 14, [p.x, p.y, p.x2, p.y2].map((v) => int2(v)).join(",")]));
+      case "cursorPath": {
+        const pts = (Array.isArray(p.points) ? p.points : []).slice(0, 400).flatMap((q) => [int2(q?.x, NaN), int2(q?.y, NaN)]);
+        if (pts.length < 4 || pts.some(Number.isNaN)) throw new Error("A path needs at least two points");
+        return { ...said(await run3("path", [button, 8, pts.join(",")])), points: pts.length / 2 };
+      }
+      case "cursorScroll":
+        if (int2(p.x) + int2(p.y) > 0) await run3("move", [int2(p.x), int2(p.y)]);
+        return said(await run3("scroll", [int2(p.amount), p.horizontal ? 1 : 0]));
+      case "keyboardType": {
+        const text2 = String(p.text ?? "");
+        if (!text2 && !p.enter) throw new Error("Nothing to type: the text was empty.");
+        if (text2.length > 120 && p.method !== "type") return slow({ ...p, command: "paste" });
+        return { ...said(await run3("type", [p.enter ? 1 : 0, text2])), typed: text2.length };
+      }
+      case "keyboardShortcut":
+      case "keyDown":
+      case "keyUp":
+        return said(await run3("keys", [pickCombo(p), int2(p.repeat, 1), command === "keyDown" ? 1 : command === "keyUp" ? 2 : 0]));
+      case "focusApp":
+        return said(await run3("window", ["focus", int2(p.pid), String(p.title ?? "").replace(/\n/g, " ")]));
+      case "windowAction": {
+        const what = String(p.what ?? "focus");
+        if (!["focus", "close", "minimize", "maximize", "restore"].includes(what)) throw new Error("Unknown window action");
+        return said(await run3("window", [what, int2(p.pid), String(p.title ?? "").replace(/\n/g, " ")]));
+      }
+      case "windowList":
+        return {
+          windows: (await run3("windows", [])).split("\n").filter(Boolean).map((l) => {
+            const [, pid, app, state2, ...title] = l.split("|");
+            return { pid: Number(pid), app, state: state2, title: title.join("|") };
+          })
+        };
+      default:
+        return slow({ ...p, command });
+    }
+  }
+  async function batch(p) {
+    const steps = Array.isArray(p.steps) ? p.steps.slice(0, 60) : [];
+    const results = [];
+    for (let i = 0; i < steps.length; i++) {
+      const command = String(steps[i]?.command ?? "");
+      try {
+        if (command === "wait") await wait(Math.min(Math.max(int2(steps[i].ms), 0), 3e3));
+        else if (command === "batch" || !FAST.has(command)) throw new Error(`"${command}" cannot run inside a batch`);
+        else {
+          const r = await one(command, steps[i]);
+          if (command === "copyText") {
+            results.push({ i, command, ok: true, text: r.text });
+            continue;
+          }
+        }
+        results.push({ i, command, ok: true });
+      } catch (e) {
+        results.push({ i, command, ok: false, error: e instanceof Error ? e.message : String(e) });
+        if (p.continueOnError !== true) break;
+      }
+    }
+    return { ok: results.every((r) => r.ok), results, ran: results.length, of: steps.length };
+  }
+  return {
+    /** True when this request is one for here. */
+    takes: (p) => platform === "win32" && FAST.has(String(p?.command ?? "")) && (Date.now() > broken || ONLY_HERE.has(p.command)),
+    /** Runs it after the ones before it. */
+    run(p) {
+      const next = last2.then(async () => {
+        try {
+          return p.command === "batch" ? await batch(p) : await one(p.command, p);
+        } catch (e) {
+          if (/helper|too long to answer|Add-Type|cannot be loaded|spawn/i.test(e.message) && !ONLY_HERE.has(p.command)) {
+            broken = Date.now() + 3e5;
+            return slow(p);
+          }
+          throw e;
+        }
+      });
+      last2 = next.catch(() => void 0);
+      return next;
+    }
+  };
+}
+
 // filelink-cli/src/agent/audio.mjs
-import fs21 from "node:fs";
-import os18 from "node:os";
-import path19 from "node:path";
-import { spawn as spawn7, spawnSync as spawnSync4 } from "node:child_process";
+import fs27 from "node:fs";
+import os21 from "node:os";
+import path25 from "node:path";
+import { spawn as spawn9, spawnSync as spawnSync4 } from "node:child_process";
 var MAX_RECORD_SECONDS2 = 12;
 var MAX_PLAY_BYTES = 15e5;
 var ps2 = (script, timeoutMs) => new Promise((resolve, reject) => {
-  const child = spawn7(
+  const child = spawn9(
     "powershell",
     ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")],
     { windowsHide: true }
   );
   let out = "";
   let errText = "";
-  const timer = setTimeout(() => {
+  const timer2 = setTimeout(() => {
     child.kill();
     reject(new Error("The audio command took too long"));
   }, timeoutMs);
   child.stdout.on("data", (d) => out += d);
   child.stderr.on("data", (d) => errText += d);
   child.on("close", (code) => {
-    clearTimeout(timer);
+    clearTimeout(timer2);
     if (code === 0) resolve(out.trim());
     else reject(new Error(errText.trim().split("\n")[0] || `audio command failed (${code})`));
   });
   child.on("error", reject);
 });
 var run = (cmd, args, timeoutMs) => new Promise((resolve, reject) => {
-  const child = spawn7(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn9(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
   let errText = "";
-  const timer = setTimeout(() => {
+  const timer2 = setTimeout(() => {
     child.kill();
     reject(new Error("The audio command took too long"));
   }, timeoutMs);
   child.stderr.on("data", (d) => errText += d);
   child.on("close", (code) => {
-    clearTimeout(timer);
+    clearTimeout(timer2);
     code === 0 ? resolve() : reject(new Error(errText.trim().split("\n")[0] || `${cmd} failed (${code})`));
   });
   child.on("error", (e) => {
-    clearTimeout(timer);
+    clearTimeout(timer2);
     reject(e.code === "ENOENT" ? new Error(`${cmd} is not installed on this PC`) : e);
   });
 });
 var has = (cmd) => spawnSync4(process.platform === "win32" ? "where" : "which", [cmd], { stdio: "ignore" }).status === 0;
-var tmpWav = () => path19.join(os18.tmpdir(), `filelink-audio-${process.pid}-${Date.now()}.wav`);
+var tmpWav = () => path25.join(os21.tmpdir(), `filelink-audio-${process.pid}-${Date.now()}.wav`);
 var lastNotice = 0;
 function notifyThrottled(title, message) {
   if (Date.now() - lastNotice < 8e3) return;
   lastNotice = Date.now();
   notifyOnScreen(title, message);
 }
-async function micRecord(seconds = 5) {
+function wavOf(pcm, rate = 16e3) {
+  const h2 = Buffer.alloc(44);
+  h2.write("RIFF", 0, "latin1");
+  h2.writeUInt32LE(36 + pcm.length, 4);
+  h2.write("WAVEfmt ", 8, "latin1");
+  h2.writeUInt32LE(16, 16);
+  h2.writeUInt16LE(1, 20);
+  h2.writeUInt16LE(1, 22);
+  h2.writeUInt32LE(rate, 24);
+  h2.writeUInt32LE(rate * 2, 28);
+  h2.writeUInt16LE(2, 32);
+  h2.writeUInt16LE(16, 34);
+  h2.write("data", 36, "latin1");
+  h2.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h2, pcm]);
+}
+var micOff = null;
+async function micStream() {
+  clearTimeout(micOff);
+  try {
+    const pcm = Buffer.from(await helper("mic", "mic", [900]), "base64");
+    return { ok: true, seconds: pcm.length / 32e3, sampleRate: 16e3, wav: wavOf(pcm).toString("base64") };
+  } finally {
+    micOff = setTimeout(() => helper("mic", "micoff").catch(() => {
+    }).finally(() => closeHelper("mic")), 8e3);
+    micOff.unref?.();
+  }
+}
+async function micRecord(seconds = 5, stream = false) {
   const secs2 = Math.min(MAX_RECORD_SECONDS2, Math.max(1, Math.round(Number(seconds) || 5)));
   notifyThrottled("Microphone is on", "Someone in your FileLink room is listening to this PC's microphone.");
+  if (stream && process.platform === "win32") return micStream();
   const file2 = tmpWav();
   try {
     if (process.platform === "win32") {
@@ -11828,10 +14244,10 @@ try {
       else if (has("ffmpeg")) await run("ffmpeg", ["-y", "-loglevel", "error", "-f", "alsa", "-i", "default", "-t", String(secs2), "-ar", "16000", "-ac", "1", file2], (secs2 + 15) * 1e3);
       else throw new Error("Install alsa-utils (arecord) on this PC to let the website listen");
     }
-    const bytes = fs21.readFileSync(file2);
+    const bytes = fs27.readFileSync(file2);
     return { ok: true, seconds: secs2, sampleRate: 16e3, wav: bytes.toString("base64") };
   } finally {
-    fs21.rmSync(file2, { force: true });
+    fs27.rmSync(file2, { force: true });
   }
 }
 async function playAudio(wavBase64) {
@@ -11841,22 +14257,21 @@ async function playAudio(wavBase64) {
   if (bytes.subarray(0, 4).toString() !== "RIFF") throw new Error("Only WAV sound can be played");
   notifyThrottled("Sound from FileLink", "Someone in your FileLink room is playing a sound on this PC.");
   const file2 = tmpWav();
-  fs21.writeFileSync(file2, bytes);
+  fs27.writeFileSync(file2, bytes);
   try {
     if (process.platform === "win32") {
-      const f = file2.replace(/'/g, "''");
-      await ps2(`$p = New-Object System.Media.SoundPlayer '${f}'; $p.PlaySync()`, 6e4);
+      await helper("speaker", "clip", [file2], 6e4);
     } else if (process.platform === "darwin") {
       await run("afplay", [file2], 6e4);
     } else if (has("paplay")) await run("paplay", [file2], 6e4);
     else await run("aplay", ["-q", file2], 6e4);
     return { ok: true, bytes: bytes.length };
   } finally {
-    fs21.rmSync(file2, { force: true });
+    fs27.rmSync(file2, { force: true });
   }
 }
-async function speak(text) {
-  const say2 = String(text || "").trim().slice(0, 600);
+async function speak(text2) {
+  const say2 = String(text2 || "").trim().slice(0, 600);
   if (!say2) throw new Error("Nothing to say");
   notifyOnScreen("Message from FileLink", "Someone in your FileLink room is speaking on this PC.");
   if (process.platform === "win32") {
@@ -11869,136 +14284,617 @@ async function speak(text) {
   return { ok: true, spoken: say2.length };
 }
 
-// filelink-cli/src/transfers/download.mjs
-import fs22 from "node:fs";
-import crypto16 from "node:crypto";
-import path20 from "node:path";
-var safeUrl = (url) => {
+// filelink-cli/src/agent/wake.mjs
+var info2 = null;
+var ws2 = null;
+var joined = false;
+var flag3 = false;
+var timer = null;
+var retry = 0;
+var again = null;
+var beat = 0;
+var pending = null;
+var inbox = 0;
+var wakeCount = () => inbox;
+var economy = () => !!info2;
+var listening = () => joined;
+var woken = () => flag3;
+var clearWake = () => {
+  flag3 = false;
+};
+function setWake(next) {
+  if (!next?.url || !next.topic || !next.key) return;
+  if (info2 && info2.topic === next.topic && info2.url === next.url) return;
+  info2 = next;
+  connect();
+}
+function drop() {
+  joined = false;
+  clearInterval(timer);
+  timer = null;
+  pending = null;
+  const old = ws2;
+  ws2 = null;
   try {
-    const u = new URL(url);
-    return `${u.origin}${u.pathname}`;
+    old?.close();
   } catch {
-    return "(invalid url)";
+  }
+}
+function stopWake() {
+  clearTimeout(again);
+  again = null;
+  info2 = null;
+  drop();
+}
+function later() {
+  drop();
+  if (!info2 || again) return;
+  again = setTimeout(() => {
+    again = null;
+    connect();
+  }, Math.min(6e4, 1e3 * 2 ** retry++));
+  again.unref?.();
+}
+function connect() {
+  drop();
+  if (!info2 || typeof WebSocket !== "function") return;
+  const topic = `realtime:${info2.topic}`;
+  let me;
+  try {
+    me = new WebSocket(`${info2.url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(info2.key)}&vsn=1.0.0`);
+  } catch {
+    return later();
+  }
+  ws2 = me;
+  const send3 = (m) => {
+    if (me.readyState === 1) me.send(JSON.stringify(m));
+  };
+  me.onopen = () => {
+    send3({ topic, event: "phx_join", ref: "join", payload: { config: { broadcast: { ack: false, self: false }, presence: { key: "" }, private: false } } });
+    timer = setInterval(() => {
+      if (pending) return later();
+      pending = `beat${++beat}`;
+      send3({ topic: "phoenix", event: "heartbeat", ref: pending, payload: {} });
+    }, 25e3);
+    timer.unref?.();
+  };
+  me.onmessage = (e) => {
+    if (ws2 !== me) return;
+    let m;
+    try {
+      m = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    if (m.event === "phx_reply" && m.ref === pending) pending = null;
+    else if (m.event === "phx_reply" && m.ref === "join") {
+      if (m.payload?.status !== "ok") return later();
+      joined = true;
+      retry = 0;
+      flag3 = true;
+    } else if (m.event === "broadcast" && m.payload?.event === "wake") flag3 = true;
+    else if (m.event === "broadcast" && m.payload?.event === "inbox") {
+      inbox++;
+      flag3 = true;
+    } else if ((m.event === "phx_close" || m.event === "phx_error") && m.topic === topic) later();
+  };
+  me.onclose = () => ws2 === me && later();
+  me.onerror = () => ws2 === me && later();
+}
+
+// filelink-cli/src/agent/live.mjs
+import fs28 from "node:fs";
+import os22 from "node:os";
+import path26 from "node:path";
+import { spawn as spawn10 } from "node:child_process";
+var num = (v, lo2, hi, d) => Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo2, Number(v))) : d;
+var nextFrameAt = 0;
+var lastFrameAsked = 0;
+var frameNo = 0;
+var isLive = () => Date.now() - lastFrameAsked < 4e3;
+async function liveFrame({ scale = 0.6, quality = 60, fps = 10 } = {}) {
+  if (Date.now() - lastFrameAsked > 6e4)
+    notifyOnScreen("Screen is being viewed", "Someone in your FileLink room is watching this PC's screen.");
+  lastFrameAsked = Date.now();
+  const gap = 1e3 / num(fps, 1, 15, 10);
+  const slot = Math.max(Date.now(), nextFrameAt);
+  nextFrameAt = slot + gap;
+  if (slot > Date.now()) await sleep(slot - Date.now());
+  const f = (await helper("screen", "frame", [Math.round(num(scale, 0.25, 1, 0.6) * 100), Math.round(num(quality, 30, 95, 60))])).split("|");
+  return {
+    seq: ++frameNo,
+    at: Date.now(),
+    width: Number(f[2]),
+    height: Number(f[3]),
+    pointer: { x: Number(f[4]), y: Number(f[5]) },
+    ...f[6] ? { image: f[6], mime: "image/jpeg" } : { same: true }
+  };
+}
+var MAX_MEDIA_BYTES = 60 * 1024 * 1024;
+var media = null;
+function dropMedia() {
+  if (!media) return;
+  media.child?.kill();
+  fs28.rmSync(media.file, { force: true });
+  media = null;
+}
+async function mediaOp(p = {}) {
+  const win = process.platform === "win32";
+  const state2 = (s) => {
+    const [mode, position, length] = String(s).split("|");
+    return { ok: true, mode, position: Number(position) || 0, length: Number(length) || 0 };
+  };
+  switch (p.op) {
+    case "chunk": {
+      const id = String(p.id || "");
+      if (!/^[\w-]{4,64}$/.test(id)) throw new Error("Bad sound id");
+      const data = Buffer.from(String(p.data || ""), "base64");
+      if (Number(p.offset) === 0) {
+        if (win && media) await helper("player", "stop").catch(() => {
+        });
+        dropMedia();
+        if (data.subarray(0, 4).toString("latin1") !== "RIFF") throw new Error("Only WAV sound can be played");
+        media = { id, size: 0, file: path26.join(os22.tmpdir(), `filelink-media-${process.pid}-${id}.wav`), child: null };
+        fs28.writeFileSync(media.file, "");
+      }
+      if (!media || media.id !== id || media.size !== Number(p.offset)) throw new Error("The sound arrived out of order. Send it again");
+      if (media.size + data.length > MAX_MEDIA_BYTES) {
+        dropMedia();
+        throw new Error("That sound is too long");
+      }
+      fs28.appendFileSync(media.file, data);
+      media.size += data.length;
+      return { ok: true, received: media.size };
+    }
+    case "play": {
+      if (!media || media.id !== p.id) throw new Error("The sound is not on this PC yet");
+      notifyOnScreen("Sound from FileLink", "Someone in your FileLink room is playing a sound on this PC.");
+      if (win) return state2(await helper("player", "play", [media.file]));
+      const child = spawn10(process.platform === "darwin" ? "afplay" : "paplay", [media.file], { stdio: "ignore" });
+      media.child = child;
+      child.on("error", () => {
+      });
+      child.on("close", () => {
+        if (media?.child === child) media.child = null;
+      });
+      return state2("playing");
+    }
+    case "pause":
+    case "resume":
+    case "status":
+      if (!media) return state2("stopped");
+      if (win) return state2(await helper("player", p.op));
+      if (p.op !== "status") media.child?.kill(p.op === "pause" ? "SIGSTOP" : "SIGCONT");
+      return state2(media.child ? "playing" : "stopped");
+    case "stop":
+      if (win && media) await helper("player", "stop").catch(() => {
+      });
+      dropMedia();
+      return state2("stopped");
+    default:
+      throw new Error("Unknown sound command");
+  }
+}
+async function volumeOp({ level, mute } = {}) {
+  if (process.platform !== "win32") throw new Error("Volume can only be changed on Windows PCs");
+  const has2 = level !== void 0 && level !== null && Number.isFinite(Number(level));
+  const [now, muted] = (await helper("files", "volume", [has2 ? Math.round(num(level, 0, 100, 50)) : -1, typeof mute === "boolean" ? Number(mute) : -1])).split("|");
+  return { level: Number(now), muted: muted === "1" };
+}
+
+// filelink-cli/src/agent/recorder.mjs
+import fs29 from "node:fs";
+import os23 from "node:os";
+import path27 from "node:path";
+import { spawn as spawn11 } from "node:child_process";
+import readline4 from "node:readline";
+var RATE = 16e3;
+var PART_SECONDS = 600;
+var ROOM_FOLDER = "/Recordings";
+var PC_FOLDER = "FileLink Recordings";
+var KEEP_FREE = 2 * 1024 ** 3;
+var NOTICE_MS = 10 * 6e4;
+var SCREEN_PART_SECONDS = 600;
+var stateFile = (kind) => path27.join(os23.homedir(), `.filelink-recording-${kind}.json`);
+var KINDS = ["sound", "screen"];
+function toMuLaw(pcm) {
+  const out = Buffer.alloc(pcm.length >> 1);
+  for (let i = 0; i < out.length; i++) {
+    let s = pcm.readInt16LE(i * 2);
+    const sign = s < 0 ? 128 : 0;
+    if (sign) s = -s;
+    s = Math.min(32635, s) + 132;
+    let exp = 7;
+    for (let mask = 16384; exp > 0 && !(s & mask); mask >>= 1) exp--;
+    out[i] = ~(sign | exp << 4 | s >> exp + 3 & 15) & 255;
+  }
+  return out;
+}
+function muLawHeader(bytes) {
+  const h2 = Buffer.alloc(58);
+  h2.write("RIFF", 0, "latin1");
+  h2.writeUInt32LE(50 + bytes, 4);
+  h2.write("WAVEfmt ", 8, "latin1");
+  h2.writeUInt32LE(18, 16);
+  h2.writeUInt16LE(7, 20);
+  h2.writeUInt16LE(1, 22);
+  h2.writeUInt32LE(RATE, 24);
+  h2.writeUInt32LE(RATE, 28);
+  h2.writeUInt16LE(1, 32);
+  h2.writeUInt16LE(8, 34);
+  h2.write("fact", 38, "latin1");
+  h2.writeUInt32LE(4, 42);
+  h2.writeUInt32LE(bytes, 46);
+  h2.write("data", 50, "latin1");
+  h2.writeUInt32LE(bytes, 54);
+  return h2;
+}
+var jobs = { sound: null, screen: null };
+var remember = (me) => {
+  if (!me.keep) return;
+  try {
+    if (!me.stop) fs29.writeFileSync(stateFile(me.kind), JSON.stringify({ startedAt: me.startedAt, before: me.seconds, part: me.part, voice: me.voice, code: ctx.state?.code }), { mode: 384 });
+    else fs29.rmSync(stateFile(me.kind), { force: true });
+  } catch {
   }
 };
-var NOT_YET_VISIBLE_TRIES = 5;
-async function fetchVerified(url, dest, { size, sha256 }) {
-  const part = `${dest}.part`;
-  fs22.rmSync(part, { force: true });
-  const hash = crypto16.createHash("sha256");
-  let have = 0;
-  const startedAt = Date.now();
-  let failure;
-  let notYetVisible = 0;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      const res = await fetch(url, have > 0 ? { headers: { range: `bytes=${have}-` } } : {});
-      if (have > 0 && res.status !== 206) {
-        have = 0;
-        fs22.rmSync(part, { force: true });
-        throw Object.assign(new Error("server does not support resume"), { restart: true });
-      }
-      if (!res.ok) {
-        await res.body?.cancel().catch(() => {
-        });
-        const e = new Error(`Download failed (${res.status}) at ${safeUrl(url)}`);
-        e.status = res.status;
-        throw e;
-      }
-      const out = fs22.createWriteStream(part, { flags: have > 0 ? "a" : "w" });
-      try {
-        for await (const piece of res.body) {
-          hash.update(piece);
-          have += piece.length;
-          if (!out.write(piece)) await new Promise((r) => out.once("drain", r));
-          progressLine("downloading", have, size, startedAt);
-        }
-      } finally {
-        await new Promise((r) => out.end(r));
-      }
-      failure = null;
-      break;
-    } catch (e) {
-      failure = e;
-      if (e.restart) {
-        return fetchVerifiedFresh(url, dest, { size, sha256 });
-      }
-      if (e.status === 404 && have === 0 && ++notYetVisible < NOT_YET_VISIBLE_TRIES) {
-        attempt--;
-        await sleep(Math.min(8e3, RETRY_BASE_MS * 2 ** (notYetVisible - 1)));
-        continue;
-      }
-      if (!isTransient(e)) break;
-      await sleep(500 * 2 ** attempt);
-    }
-  }
-  if (failure) {
-    fs22.rmSync(part, { force: true });
-    throw failure;
-  }
-  if (size != null && have !== size) {
-    fs22.rmSync(part, { force: true });
-    throw new Error(`incomplete download: got ${have} of ${size} bytes`);
-  }
-  const digest = hash.digest("hex");
-  if (sha256 && digest !== sha256) {
-    fs22.rmSync(part, { force: true });
-    throw new Error("download is corrupt: SHA-256 does not match");
-  }
-  fs22.renameSync(part, dest);
-  return { size: have, sha256: digest, verified: sha256 ? "sha256" : "size" };
+var micSource = async () => Buffer.from(await helper("recorder", "mic", [950]), "base64");
+var two2 = (n) => String(n).padStart(2, "0");
+var pcName = () => String(ctx.state?.deviceName || os23.hostname()).replace(/[^\p{L}\p{N} _.-]/gu, " ").trim() || "PC";
+function recordingName(me) {
+  const d = new Date(me.startedAt);
+  return `${pcName()} ${me.kind} ${d.getFullYear()}-${two2(d.getMonth() + 1)}-${two2(d.getDate())} ${two2(d.getHours())}-${two2(d.getMinutes())}-${two2(d.getSeconds())}`;
 }
-async function fetchVerifiedFresh(url, dest, { size, sha256 }) {
-  const part = `${dest}.part`;
-  const res = await fetch(url);
-  if (!res.ok) {
-    await res.body?.cancel().catch(() => {
+async function save(file2, me) {
+  const entry = { name: path27.basename(file2), room: false };
+  me.saved.push(entry);
+  try {
+    await api("mkdir", { path: "/", name: ROOM_FOLDER.slice(1) }).catch(() => {
     });
-    throw Object.assign(new Error(`Download failed (${res.status}) at ${safeUrl(url)}`), { status: res.status });
-  }
-  const hash = crypto16.createHash("sha256");
-  let have = 0;
-  const out = fs22.createWriteStream(part);
-  try {
-    for await (const piece of res.body) {
-      hash.update(piece);
-      have += piece.length;
-      if (!out.write(piece)) await new Promise((r) => out.once("drain", r));
-    }
-  } finally {
-    await new Promise((r) => out.end(r));
-  }
-  const digest = hash.digest("hex");
-  if (size != null && have !== size || sha256 && digest !== sha256) {
-    fs22.rmSync(part, { force: true });
-    throw new Error("download failed verification");
-  }
-  fs22.renameSync(part, dest);
-  return { size: have, sha256: digest, verified: sha256 ? "sha256" : "size" };
-}
-async function downloadTransfer(id, fileName, folderPath) {
-  const meta = await api("download", { transferId: id });
-  let baseDir = INBOX;
-  if (folderPath) {
-    const candidate = path20.resolve(ctx.sharedRoot, "." + folderPath.replace(/\\/g, "/"));
-    if (candidate.startsWith(path20.resolve(ctx.sharedRoot) + path20.sep) || candidate === path20.resolve(ctx.sharedRoot)) {
-      baseDir = candidate;
-    }
-  }
-  fs22.mkdirSync(baseDir, { recursive: true });
-  let dest = path20.join(baseDir, fileName);
-  let n = 1;
-  while (fs22.existsSync(dest)) {
-    const ext = path20.extname(fileName);
-    dest = path20.join(baseDir, `${path20.basename(fileName, ext)} (${n++})${ext}`);
-  }
-  try {
-    await fetchVerified(meta.url, dest, { size: meta.size, sha256: meta.sha256 });
+    await uploadFileTo(file2, { folder: ROOM_FOLDER });
+    entry.room = true;
   } catch (e) {
-    return err(`Could not receive ${fileName}: ${e.message}`);
+    entry.error = e.message;
   }
-  ok(`received ${path20.basename(dest)}  ${c.dim}${dest}${c.reset}`);
-  return dest;
+}
+async function runSound(me, { source, partSeconds, upload }) {
+  const dir = path27.join(ctx.sharedRoot, PC_FOLDER);
+  fs29.mkdirSync(dir, { recursive: true });
+  let noticeAt = 0;
+  let misses = 0;
+  let failed = "";
+  while (!me.stop && !failed) {
+    const file2 = path27.join(dir, `${recordingName(me)} part ${String(++me.part).padStart(3, "0")}.wav`);
+    const fd2 = fs29.openSync(file2, "w");
+    let bytes = 0;
+    let headerAt = 0;
+    fs29.writeSync(fd2, muLawHeader(0), 0, 58, 0);
+    remember(me);
+    try {
+      while (!me.stop && bytes < partSeconds * RATE) {
+        if (Date.now() - noticeAt > NOTICE_MS) {
+          noticeAt = Date.now();
+          notifyOnScreen("This PC is recording sound", "A FileLink recording of the microphone is running. It can be stopped in Control Center, Audio.");
+        }
+        let pcm;
+        try {
+          pcm = await source();
+          misses = 0;
+        } catch (e) {
+          if (++misses > 120) {
+            failed = e.message;
+            break;
+          }
+          me.error = e.message;
+          await sleep(5e3);
+          continue;
+        }
+        me.error = "";
+        const law = toMuLaw(pcm);
+        fs29.writeSync(fd2, law, 0, law.length, 58 + bytes);
+        bytes += law.length;
+        me.seconds += law.length / RATE;
+        if (Date.now() - headerAt > 5e3) {
+          headerAt = Date.now();
+          fs29.writeSync(fd2, muLawHeader(bytes), 0, 58, 0);
+          remember(me);
+          if (diskFull(dir)) {
+            failed = DISK_FULL;
+            break;
+          }
+        }
+      }
+    } finally {
+      fs29.writeSync(fd2, muLawHeader(bytes), 0, 58, 0);
+      fs29.closeSync(fd2);
+    }
+    if (bytes < RATE / 2) fs29.rmSync(file2, { force: true });
+    else if (me.stop || failed) await upload(file2, me);
+    else void upload(file2, me);
+  }
+  if (failed) me.error = failed;
+}
+var DISK_FULL = "The disk of this PC is almost full";
+var diskFull = (dir) => {
+  const d = fs29.statfsSync(dir);
+  return d.bavail * d.bsize < KEEP_FREE;
+};
+async function runScreen(me, { partSeconds, upload, input }) {
+  const dir = path27.join(ctx.sharedRoot, PC_FOLDER);
+  fs29.mkdirSync(dir, { recursive: true });
+  const args = [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-y",
+    ...input ?? ["-f", "gdigrab", "-framerate", "6", "-i", "desktop"],
+    ...me.voice && !input ? ["-f", "dshow", "-i", `audio=${firstMic()}`] : [],
+    "-vf",
+    "scale='min(1366,iw)':-2",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "30",
+    "-pix_fmt",
+    "yuv420p",
+    "-g",
+    "60",
+    ...me.voice ? ["-c:a", "aac", "-b:a", "64k", "-ac", "1"] : [],
+    "-f",
+    "segment",
+    "-segment_time",
+    String(partSeconds),
+    "-reset_timestamps",
+    "1",
+    "-segment_start_number",
+    String(me.part + 1),
+    // Written in fragments, so a part can be played even when the PC loses power in the middle of it.
+    "-segment_format",
+    "mp4",
+    "-segment_format_options",
+    "movflags=+frag_keyframe+empty_moov+default_base_moof",
+    "-segment_list",
+    "pipe:1",
+    "-segment_list_type",
+    "flat",
+    path27.join(dir, `${recordingName(me).replace(/%/g, " ")} part %03d.mp4`)
+  ];
+  const child = spawn11("ffmpeg", args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  let trouble = "";
+  child.stderr.on("data", (d) => trouble = (trouble + d).slice(-800));
+  child.stdin.on("error", () => {
+  });
+  const uploads = [];
+  readline4.createInterface({ input: child.stdout }).on("line", (name) => {
+    const file2 = path27.join(dir, path27.basename(name.trim()));
+    if (!name.trim() || !fs29.existsSync(file2)) return;
+    me.part++;
+    uploads.push(upload(file2, me));
+  });
+  const before = me.seconds;
+  const started = Date.now();
+  let noticeAt = 0;
+  let failed = "";
+  const timer2 = setInterval(() => {
+    me.seconds = before + (Date.now() - started) / 1e3;
+    remember(me);
+    if (Date.now() - noticeAt > NOTICE_MS) {
+      noticeAt = Date.now();
+      notifyOnScreen("This PC's screen is being recorded", `A FileLink recording of the screen${me.voice ? " and the microphone" : ""} is running. It can be stopped in Control Center, Display.`);
+    }
+    if (diskFull(dir)) failed = DISK_FULL;
+    if ((me.stop || failed) && child.exitCode === null && !me.asked) {
+      me.asked = true;
+      child.stdin.write("q");
+      setTimeout(() => child.kill(), 8e3).unref();
+    }
+  }, 500);
+  await new Promise((resolve) => {
+    child.on("error", (e) => {
+      failed = e.message;
+      resolve();
+    });
+    child.on("close", resolve);
+  });
+  clearInterval(timer2);
+  if (!me.stop && !failed) failed = trouble.trim().split("\n").slice(-4).join(" ") || "The screen recorder stopped";
+  if (failed) me.error = failed;
+  await Promise.all(uploads);
+}
+var kindOf = (k) => KINDS.includes(k) ? k : "sound";
+function recorderStatus(kind = "sound") {
+  const job = jobs[kindOf(kind)];
+  if (!job) return { ok: true, kind, recording: false, seconds: 0, saved: [] };
+  return {
+    ok: true,
+    kind,
+    recording: !job.done,
+    stopping: job.stop && !job.done,
+    voice: job.voice,
+    startedAt: job.startedAt,
+    seconds: Math.round(job.seconds),
+    saved: job.saved,
+    folder: ROOM_FOLDER,
+    error: job.error || void 0
+  };
+}
+async function recorderStart(opts = {}) {
+  const { source, input, upload = save, before = 0, part = 0, startedAt = Date.now(), voice = true } = opts;
+  const kind = kindOf(opts.kind);
+  if (jobs[kind] && !jobs[kind].done) return recorderStatus(kind);
+  const real = !source && !input;
+  if (real) {
+    if (process.platform !== "win32") throw new Error("Long recordings are only supported on Windows PCs");
+    if (kind === "sound") await micSource();
+    else {
+      requireFfmpeg();
+      if (voice) firstMic();
+    }
+  }
+  const me = { kind, voice: kind === "sound" || voice, startedAt, seconds: before, part, stop: false, done: false, saved: [], error: "", keep: real };
+  jobs[kind] = me;
+  info(`recording this PC's ${kind === "sound" ? "microphone" : "screen"}, asked for by your FileLink room`);
+  me.running = (kind === "sound" ? runSound(me, { source: source ?? micSource, partSeconds: opts.partSeconds ?? PART_SECONDS, upload }) : runScreen(me, { input, partSeconds: opts.partSeconds ?? SCREEN_PART_SECONDS, upload })).catch((e) => me.error = e.message).finally(() => {
+    me.stop = me.done = true;
+    if (real && kind === "sound") closeHelper("recorder");
+    if (jobs[kind] === me) remember(me);
+    info("the recording has ended");
+  });
+  return recorderStatus(kind);
+}
+async function recorderStop(kind = "sound") {
+  const job = jobs[kindOf(kind)];
+  if (!job || job.done) return recorderStatus(kind);
+  job.stop = true;
+  remember(job);
+  await Promise.race([job.running, sleep(12e3)]);
+  return recorderStatus(kind);
+}
+async function recorderResume() {
+  for (const kind of KINDS) {
+    let st2;
+    try {
+      st2 = JSON.parse(fs29.readFileSync(stateFile(kind), "utf8"));
+    } catch {
+      continue;
+    }
+    if (st2.code !== ctx.state?.code) continue;
+    await recorderStart({ kind, voice: st2.voice !== false, startedAt: Number(st2.startedAt) || Date.now(), before: Number(st2.before) || 0, part: (Number(st2.part) || 0) + 1 }).then(() => {
+      const me = jobs[kind];
+      const n = String((Number(st2.part) || 0) + (kind === "screen" ? 1 : 0)).padStart(3, "0");
+      const file2 = path27.join(ctx.sharedRoot, PC_FOLDER, `${recordingName(me)} part ${n}.${kind === "screen" ? "mp4" : "wav"}`);
+      if (fs29.existsSync(file2) && fs29.statSync(file2).size > 9e3) void save(file2, me);
+    }).catch((e) => info(`could not go on recording: ${e.message}`));
+  }
+}
+var recorderOp = (p = {}) => p.op === "start" ? recorderStart({ kind: p.kind, voice: p.voice !== false }) : p.op === "stop" ? recorderStop(p.kind) : recorderStatus(kindOf(p.kind));
+
+// filelink-cli/src/agent/visuals.mjs
+import fs30 from "node:fs";
+import os24 from "node:os";
+import path28 from "node:path";
+import { execFileSync } from "node:child_process";
+var ICONS_PER_CALL = 60;
+async function fileIcons({ path: dir = "/", names = [], size = 96 } = {}) {
+  const list2 = (Array.isArray(names) ? names : []).filter((n) => typeof n === "string" && n && !/[\\/\n]/.test(n)).slice(0, ICONS_PER_CALL);
+  if (process.platform !== "win32" || !list2.length) return { icons: {} };
+  const abs = list2.map((n) => safeJoin(ctx.sharedRoot, `${dir === "/" ? "" : dir}/${n}`));
+  const px = Math.min(256, Math.max(32, Math.round(Number(size) || 96)));
+  const got = (await helper("files", "files", [px, 12e3, ...abs])).split("\n");
+  const icons = {};
+  list2.forEach((n, i) => {
+    if (got[i]) icons[n] = got[i];
+  });
+  return { icons };
+}
+var text = (b64) => Buffer.from(b64 || "", "base64").toString("utf8");
+function parseBrowsers(out) {
+  const windows = [];
+  for (const line of String(out).split("\n")) {
+    const f = line.trim().split("|");
+    if (f[0] === "W") windows.push({ exe: f[1], pid: f[2], private: f[3] === "1", title: text(f[4]), profile: text(f[5]), tabs: [] });
+    else if (f[0] === "T" && windows.length)
+      windows[windows.length - 1].tabs.push({ title: text(f[3]), active: f[1] === "1", ...f[2] ? { icon: f[2] } : {} });
+  }
+  return windows;
+}
+var PROFILE_ROOTS = {
+  "chrome.exe": "Google/Chrome/User Data",
+  "msedge.exe": "Microsoft/Edge/User Data",
+  "brave.exe": "BraveSoftware/Brave-Browser/User Data",
+  "vivaldi.exe": "Vivaldi/User Data",
+  "chromium.exe": "Chromium/User Data"
+};
+function browserProfiles(root) {
+  let cache = {};
+  try {
+    cache = JSON.parse(fs30.readFileSync(path28.join(root, "Local State"), "utf8")).profile?.info_cache ?? {};
+  } catch {
+    return [];
+  }
+  return Object.entries(cache).slice(0, 20).map(([dir, p]) => {
+    const photo = [p.gaia_picture_file_name, "Google Profile Picture.png", "Edge Profile Picture.png"].filter((f) => typeof f === "string" && f && !/[\\/]/.test(f)).map((f) => path28.join(root, dir, f)).find((f) => fs30.existsSync(f));
+    return { dir, name: String(p.name || p.gaia_name || dir).slice(0, 80), photo };
+  });
+}
+async function userPicture() {
+  let icon = "";
+  try {
+    icon = await helper("files", "user");
+  } catch {
+  }
+  return { name: os24.userInfo().username, ...icon ? { icon } : {} };
+}
+async function browserInfo() {
+  if (process.platform !== "win32") throw new Error("Browser tabs can only be read on Windows PCs");
+  const windows = parseBrowsers(await helper("browsers", "browsers", [], 17e3));
+  const profiles = {};
+  for (const exe of new Set(windows.map((w) => w.exe))) {
+    if (!PROFILE_ROOTS[exe] || !process.env.LOCALAPPDATA) continue;
+    profiles[exe] = [];
+    for (const { photo, ...p } of browserProfiles(path28.join(process.env.LOCALAPPDATA, PROFILE_ROOTS[exe]))) {
+      const icon = photo ? await helper("files", "square", [photo]).catch(() => "") : "";
+      profiles[exe].push({ ...p, ...icon ? { icon } : {} });
+    }
+  }
+  return { user: await userPicture(), windows, profiles };
+}
+var CAMPBELL = {
+  name: "Campbell",
+  background: "#0C0C0C",
+  foreground: "#CCCCCC",
+  palette: ["#0C0C0C", "#C50F1F", "#13A10E", "#C19C00", "#0037DA", "#881798", "#3A96DD", "#CCCCCC", "#767676", "#E74856", "#16C60C", "#F9F1A5", "#3B78FF", "#B4009E", "#61D6D6", "#F2F2F2"]
+};
+var NAMES = ["black", "red", "green", "yellow", "blue", "purple", "cyan", "white", "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightPurple", "brightCyan", "brightWhite"];
+var hex = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : null;
+function parseJsonc(src) {
+  const clean2 = src.replace(/^\uFEFF/, "").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_m2, str) => str ?? "");
+  return JSON.parse(clean2.replace(/("(?:\\.|[^"\\])*")|,(\s*[}\]])/g, (_m2, str, close) => str ?? close));
+}
+function fromWindowsTerminal(settings) {
+  const list2 = settings.profiles?.list ?? [];
+  const profile = { ...settings.profiles?.defaults ?? {}, ...list2.find((p) => p.guid === settings.defaultProfile) ?? {} };
+  let name = profile.colorScheme;
+  if (name && typeof name === "object") name = name.dark;
+  const s = (settings.schemes ?? []).find((x) => x.name === name);
+  if (!s && !hex(profile.background) && !hex(profile.foreground) && !profile.font?.face) return null;
+  return {
+    name: s?.name ?? (typeof name === "string" ? name : CAMPBELL.name),
+    background: hex(profile.background) ?? hex(s?.background) ?? CAMPBELL.background,
+    foreground: hex(profile.foreground) ?? hex(s?.foreground) ?? CAMPBELL.foreground,
+    palette: NAMES.map((n, i) => hex(s?.[n]) ?? CAMPBELL.palette[i]),
+    ...profile.font?.face || profile.fontFace ? { font: String(profile.font?.face ?? profile.fontFace).slice(0, 60) } : {}
+  };
+}
+function fromConsoleRegistry(out) {
+  const v = Object.fromEntries([...String(out).matchAll(/^\s+(\S+)\s+REG_(?:DWORD|SZ)\s+(.+?)\s*$/gm)].map((m) => [m[1], m[2]]));
+  const ORDER2 = [0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15];
+  const at2 = (i) => {
+    const n = Number(v[`ColorTable${String(i).padStart(2, "0")}`]);
+    return Number.isFinite(n) ? "#" + [n & 255, n >> 8 & 255, n >> 16 & 255].map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase() : null;
+  };
+  const palette = ORDER2.map((c2, i) => at2(c2) ?? CAMPBELL.palette[i]);
+  const screen = Number.isFinite(Number(v.ScreenColors)) ? Number(v.ScreenColors) : 7;
+  const pick2 = (i) => palette[ORDER2.indexOf(i & 15)];
+  return { name: "Console", background: pick2(screen >> 4), foreground: pick2(screen), palette, ...v.FaceName && !/^__/.test(v.FaceName) ? { font: v.FaceName } : {} };
+}
+function terminalColors() {
+  if (process.platform !== "win32") return { ...CAMPBELL, source: "default" };
+  const base = process.env.LOCALAPPDATA || "";
+  for (const p of ["Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json", "Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState/settings.json", "Microsoft/Windows Terminal/settings.json"]) {
+    try {
+      const t = fromWindowsTerminal(parseJsonc(fs30.readFileSync(path28.join(base, p), "utf8")));
+      if (t) return { ...t, source: "Windows Terminal" };
+    } catch {
+    }
+  }
+  try {
+    return { ...fromConsoleRegistry(execFileSync("reg", ["query", "HKCU\\Console"], { encoding: "utf8", timeout: 5e3, windowsHide: true })), source: "Console" };
+  } catch {
+    return { ...CAMPBELL, source: "default" };
+  }
 }
 
 // filelink-cli/src/agent/rpc.mjs
@@ -12028,7 +14924,7 @@ function handleRpc(call2) {
       return localTree(p.path || "/");
     case "disk": {
       try {
-        const st2 = fs23.statfsSync(ctx.sharedRoot);
+        const st2 = fs31.statfsSync(ctx.sharedRoot);
         return { free: st2.bfree * st2.bsize, total: st2.blocks * st2.bsize, root: ctx.sharedRoot };
       } catch {
         return { free: null, total: null, root: ctx.sharedRoot };
@@ -12058,9 +14954,9 @@ function handleRpc(call2) {
     }
     case "clipboardRead": {
       if (!clipboardAvailable()) throw new Error(NO_CLIPBOARD);
-      const text = readClipboard();
-      pushClipboard(text, "device");
-      return { text };
+      const text2 = readClipboard();
+      pushClipboard(text2, "device");
+      return { text: text2 };
     }
     case "exit": {
       setTimeout(() => {
@@ -12072,7 +14968,9 @@ function handleRpc(call2) {
     }
     case "exec": {
       if (!shellAllowed())
-        throw new Error("Remote shell not enabled on this PC (or the time you allowed has ended). Start the CLI with --shell, or allow control again.");
+        throw new Error(
+          "Remote shell not enabled on this PC (or the time you allowed has ended). Start the CLI with --shell, or allow control again."
+        );
       return { ok: true };
     }
     case "write_text": {
@@ -12080,8 +14978,8 @@ function handleRpc(call2) {
       const content = String(p.content ?? "");
       if (!rel) throw new Error("Missing path");
       const abs = safeJoin(ctx.sharedRoot, rel);
-      fs23.mkdirSync(path21.dirname(abs), { recursive: true });
-      fs23.writeFileSync(abs, content, "utf8");
+      fs31.mkdirSync(path29.dirname(abs), { recursive: true });
+      fs31.writeFileSync(abs, content, "utf8");
       return { ok: true, path: rel, size: Buffer.byteLength(content, "utf8") };
     }
     case "create_file": {
@@ -12089,21 +14987,21 @@ function handleRpc(call2) {
       const content = String(p.content ?? "");
       if (!rel) throw new Error("Missing path");
       const abs = safeJoin(ctx.sharedRoot, rel);
-      fs23.mkdirSync(path21.dirname(abs), { recursive: true });
-      fs23.writeFileSync(abs, content, "utf8");
-      return { ok: true, path: rel, created: !fs23.existsSync(abs) };
+      fs31.mkdirSync(path29.dirname(abs), { recursive: true });
+      fs31.writeFileSync(abs, content, "utf8");
+      return { ok: true, path: rel, created: !fs31.existsSync(abs) };
     }
     case "read_text": {
       const rel = String(p.path || "");
       const maxBytes = Number(p.maxBytes) || 1e5;
       if (!rel) throw new Error("Missing path");
       const abs = safeJoin(ctx.sharedRoot, rel);
-      const stat = fs23.statSync(abs);
+      const stat = fs31.statSync(abs);
       if (!stat.isFile()) throw new Error("Not a file");
-      const fd2 = fs23.openSync(abs, "r");
+      const fd2 = fs31.openSync(abs, "r");
       const buf = Buffer.alloc(Math.min(maxBytes, stat.size));
-      if (buf.length) fs23.readSync(fd2, buf, 0, buf.length, 0);
-      fs23.closeSync(fd2);
+      if (buf.length) fs31.readSync(fd2, buf, 0, buf.length, 0);
+      fs31.closeSync(fd2);
       return {
         path: rel,
         content: buf.toString("utf8"),
@@ -12118,11 +15016,11 @@ function handleRpc(call2) {
       if (!rel) throw new Error("Missing path");
       if (!oldText) throw new Error("Missing old_text to find");
       const abs = safeJoin(ctx.sharedRoot, rel);
-      const original = fs23.readFileSync(abs, "utf8");
+      const original = fs31.readFileSync(abs, "utf8");
       if (!original.includes(oldText))
         throw new Error(`Text not found in ${rel}: "${oldText.slice(0, 60)}"`);
       const updated = original.replace(oldText, newText);
-      fs23.writeFileSync(abs, updated, "utf8");
+      fs31.writeFileSync(abs, updated, "utf8");
       return { ok: true, path: rel, replacements: 1 };
     }
     default:
@@ -12140,20 +15038,30 @@ async function liveControl(call2, command) {
       child.stdin.write(`${m[3] ?? ""}
 `);
     } else if (process.platform === "win32") {
-      spawn8("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+      spawn12("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        windowsHide: true,
+        stdio: "ignore"
+      });
     } else {
       child.kill("SIGINT");
     }
-    await api("rpcRespond", { callId: call2.id, result: { code: 0, done: true, stdout: "", stderr: "" } });
+    await api("rpcRespond", {
+      callId: call2.id,
+      result: { code: 0, done: true, stdout: "", stderr: "" }
+    });
   } catch (e) {
-    await api("rpcRespond", { callId: call2.id, error: e instanceof Error ? e.message : String(e) }).catch(() => {
+    await api("rpcRespond", {
+      callId: call2.id,
+      error: e instanceof Error ? e.message : String(e)
+    }).catch(() => {
     });
   }
   return true;
 }
 async function runExecRpc(call2) {
   const command = call2.params?.command;
-  if (typeof command === "string" && command.startsWith("__FL_") && await liveControl(call2, command)) return;
+  if (typeof command === "string" && command.startsWith("__FL_") && await liveControl(call2, command))
+    return;
   const callCwd = call2.params?.cwd || null;
   if (!command) {
     await api("rpcRespond", { callId: call2.id, error: "Missing command" }).catch(() => {
@@ -12176,21 +15084,29 @@ function runLocalCommand(command, callId = null, callCwd = null) {
       return;
     }
     const cwd = typeof callCwd === "string" && callCwd ? callCwd : ctx.sharedRoot || process.cwd();
-    const child = spawn8(command, {
+    const child = spawn12(command, {
       shell: true,
       cwd,
-      env: { ...process.env, FORCE_COLOR: "1", CLICOLOR_FORCE: "1", TERM: "xterm-256color", PYTHONUNBUFFERED: "1", PYTHONIOENCODING: "utf-8", NODE_DISABLE_COLORS: "" },
+      env: {
+        ...process.env,
+        FORCE_COLOR: "1",
+        CLICOLOR_FORCE: "1",
+        TERM: "xterm-256color",
+        PYTHONUNBUFFERED: "1",
+        PYTHONIOENCODING: "utf-8",
+        NODE_DISABLE_COLORS: ""
+      },
       windowsHide: true
     });
     if (callId) liveChildren.set(callId, child);
-    let pending = "";
+    let pending2 = "";
     let sending = false;
     const flush = async () => {
       if (sending) return;
       sending = true;
-      while (pending && callId) {
-        const piece = pending.slice(0, 3800);
-        pending = pending.slice(3800);
+      while (pending2 && callId) {
+        const piece = pending2.slice(0, 3800);
+        pending2 = pending2.slice(3800);
         try {
           await api("rpcChunk", { callId, chunk: piece });
         } catch {
@@ -12198,8 +15114,8 @@ function runLocalCommand(command, callId = null, callCwd = null) {
       }
       sending = false;
     };
-    const push = (text) => {
-      pending += text;
+    const push = (text2) => {
+      pending2 += text2;
       flush();
     };
     const CAP = 200 * 1024;
@@ -12218,7 +15134,9 @@ function runLocalCommand(command, callId = null, callCwd = null) {
     child.stderr.on("data", (data) => {
       keep("stderr", data);
       process.stderr.write(data);
-      push("\x1B[31m" + data.toString().replace(/\u001b\[0m/g, "\x1B[0m\x1B[31m") + "\x1B[0m");
+      push(
+        "\x1B[31m" + data.toString().replace(/\u001b\[0m/g, "\x1B[0m\x1B[31m") + "\x1B[0m"
+      );
     });
     child.on("error", (e) => {
       err(e.message);
@@ -12229,42 +15147,80 @@ function runLocalCommand(command, callId = null, callCwd = null) {
     child.on("close", async (code) => {
       if (callId) liveChildren.delete(callId);
       if (code !== 0) info(`exit code ${code}`);
-      for (let i = 0; i < 40 && (sending || pending); i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 40 && (sending || pending2); i++)
+        await new Promise((r) => setTimeout(r, 100));
       if (callId)
-        api("rpcRespond", { callId, result: { code: code ?? 0, done: true, stdout: kept.stdout, stderr: kept.stderr, truncated: kept.truncated } }).catch(() => {
+        api("rpcRespond", {
+          callId,
+          result: {
+            code: code ?? 0,
+            done: true,
+            stdout: kept.stdout,
+            stderr: kept.stderr,
+            truncated: kept.truncated
+          }
+        }).catch(() => {
         });
       resolve();
     });
   });
 }
+var ASYNC = {
+  pushToRoom: null,
+  pullFromRoom: null,
+  micRecord: (p) => micRecord(p.seconds, p.stream === true),
+  playAudio: (p) => playAudio(p.wav),
+  speak: (p) => speak(p.text),
+  media: mediaOp,
+  volume: volumeOp,
+  recorder: recorderOp,
+  liveFrame,
+  termColors: async () => terminalColors(),
+  visuals: (p) => p.kind === "browsers" ? browserInfo() : p.kind === "user" ? userPicture() : fileIcons(p)
+};
+var NEEDS_SESSION = /* @__PURE__ */ new Set([
+  "micRecord",
+  "playAudio",
+  "speak",
+  "media",
+  "volume",
+  "liveFrame",
+  "recorder"
+]);
 async function runTransferRpc(call2) {
   const p = call2.params || {};
   try {
     let result;
-    if (["micRecord", "playAudio", "speak"].includes(call2.method)) assertSameSession(sessionProbe());
-    if (call2.method === "micRecord") {
-      result = await micRecord(p.seconds);
-    } else if (call2.method === "playAudio") {
-      result = await playAudio(p.wav);
-    } else if (call2.method === "speak") {
-      result = await speak(p.text);
+    if (NEEDS_SESSION.has(call2.method)) assertSameSession(recentSessionProbe());
+    if (ASYNC[call2.method]) {
+      result = await ASYNC[call2.method](p);
     } else if (call2.method === "pushToRoom") {
       const abs = safeJoin(ctx.sharedRoot, String(p.path || ""));
-      if (!fs23.existsSync(abs) || !fs23.statSync(abs).isFile()) throw new Error("File not found on this PC");
-      const done = await uploadFileTo(abs, { folder: String(p.folder || "/"), to: p.to || void 0 });
-      result = { ok: true, ...done || {}, fileName: path21.basename(abs) };
+      if (!fs31.existsSync(abs) || !fs31.statSync(abs).isFile())
+        throw new Error("File not found on this PC");
+      const done = await uploadFileTo(abs, {
+        folder: String(p.folder || "/"),
+        to: p.to || void 0
+      });
+      result = { ok: true, ...done || {}, fileName: path29.basename(abs) };
     } else {
       const meta = await api("download", { transferId: String(p.transferId || "") });
       const dir = safeJoin(ctx.sharedRoot, String(p.destination || "/"));
-      fs23.mkdirSync(dir, { recursive: true });
-      const name = path21.basename(String(p.fileName || meta.fileName || "file"));
-      let dest = path21.join(dir, name);
-      for (let n = 1; fs23.existsSync(dest); n++) {
-        const ext = path21.extname(name);
-        dest = path21.join(dir, `${path21.basename(name, ext)} (${n})${ext}`);
+      fs31.mkdirSync(dir, { recursive: true });
+      const name = path29.basename(String(p.fileName || meta.fileName || "file"));
+      let dest = path29.join(dir, name);
+      for (let n = 1; fs31.existsSync(dest); n++) {
+        const ext = path29.extname(name);
+        dest = path29.join(dir, `${path29.basename(name, ext)} (${n})${ext}`);
       }
       const got = await fetchVerified(meta.url, dest, { size: meta.size, sha256: meta.sha256 });
-      result = { ok: true, savedTo: dest, size: got.size, sha256: got.sha256, verified: got.verified };
+      result = {
+        ok: true,
+        savedTo: dest,
+        size: got.size,
+        sha256: got.sha256,
+        verified: got.verified
+      };
     }
     await api("rpcRespond", { callId: call2.id, result });
   } catch (e) {
@@ -12272,15 +15228,50 @@ async function runTransferRpc(call2) {
     });
   }
 }
+var permission = createLivePermission();
+var LOOKS = /* @__PURE__ */ new Set(["cursorInfo", "windowList"]);
+var fastInput = createFastInput({ slow: (p) => handleControl(p) });
+async function runInput(call2) {
+  try {
+    if (!LOOKS.has(call2.params.command)) await permission.allow(call2.params);
+    await api("rpcRespond", { callId: call2.id, result: await fastInput.run(call2.params) });
+  } catch (e) {
+    await api("rpcRespond", { callId: call2.id, error: e.message }).catch(() => {
+    });
+  }
+}
 async function serveRequests() {
-  const { calls } = await api("rpcPoll", {}, { timeoutMs: REQUEST_TIMEOUT_MS });
+  clearWake();
+  const { calls, wake } = await api("rpcPoll", {}, { timeoutMs: REQUEST_TIMEOUT_MS });
+  setWake(wake);
+  pullWhenDue(SETTING);
   for (const call2 of calls) {
-    if (call2.method !== "tasklist" && call2.method !== "sysinfo") markActivity();
+    if (call2.method === "control" && call2.params?.command === "settingsChanged") {
+      void pullSettings(SETTING).catch(() => {
+      }).then(() => api("rpcRespond", { callId: call2.id, result: { ok: true } })).catch(() => {
+      });
+      continue;
+    }
+    if (!["tasklist", "sysinfo", "visuals", "termColors"].includes(call2.method)) markActivity();
     if (call2.method === "exec") {
       void runExecRpc(call2);
       continue;
     }
-    if (["pushToRoom", "pullFromRoom", "micRecord", "playAudio", "speak"].includes(call2.method)) {
+    if (call2.method === "control" && ["askControl", "askPerson", "liveDone"].includes(call2.params?.command)) {
+      try {
+        const result = permission[{ askControl: "request", askPerson: "question", liveDone: "done" }[call2.params.command]](call2.params);
+        await api("rpcRespond", { callId: call2.id, result });
+      } catch (e) {
+        await api("rpcRespond", { callId: call2.id, error: e.message }).catch(() => {
+        });
+      }
+      continue;
+    }
+    if (call2.method === "control" && fastInput.takes(call2.params)) {
+      void runInput(call2);
+      continue;
+    }
+    if (Object.hasOwn(ASYNC, call2.method)) {
       void runTransferRpc(call2);
       continue;
     }
@@ -12295,20 +15286,20 @@ async function serveRequests() {
 
 // filelink-cli/src/agent/localagent.mjs
 var sleep3 = (ms2) => new Promise((r) => setTimeout(r, ms2));
-async function post(url, token2, path27, body, ms2, signal) {
+async function post(url, token2, path36, body, ms2, signal) {
   const ac2 = new AbortController();
-  const timer = setTimeout(() => ac2.abort(), ms2);
+  const timer2 = setTimeout(() => ac2.abort(), ms2);
   const stop = () => ac2.abort();
   signal?.addEventListener("abort", stop, { once: true });
   try {
-    return await send2(url, token2, path27, body, ac2.signal);
+    return await send2(url, token2, path36, body, ac2.signal);
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer2);
     signal?.removeEventListener("abort", stop);
   }
 }
-async function send2(url, token2, path27, body, signal) {
-  const r = await fetch(url + path27, { method: "POST", headers: { "content-type": "application/json", "x-device-token": token2 }, body: JSON.stringify(body ?? {}), signal });
+async function send2(url, token2, path36, body, signal) {
+  const r = await fetch(url + path36, { method: "POST", headers: { "content-type": "application/json", "x-device-token": token2 }, body: JSON.stringify(body ?? {}), signal });
   const j2 = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = new Error(j2.error || `HTTP ${r.status}`);
@@ -12317,7 +15308,7 @@ async function send2(url, token2, path27, body, signal) {
   }
   return j2;
 }
-async function runLocalAgent({ url, token: token2, name = os19.hostname(), signal } = {}) {
+async function runLocalAgent({ url, token: token2, name = os25.hostname(), signal } = {}) {
   ctx.state = { ...ctx.state ?? {}, deviceName: name };
   ctx.agentMode = true;
   let up2 = false;
@@ -12353,16 +15344,16 @@ async function runLocalAgent({ url, token: token2, name = os19.hostname(), signa
 }
 
 // filelink-cli/src/cli/repl.mjs
-import fs28 from "node:fs";
-import path26 from "node:path";
-import os24 from "node:os";
-import readline4 from "node:readline";
+import fs37 from "node:fs";
+import path35 from "node:path";
+import os31 from "node:os";
+import readline6 from "node:readline";
 
 // filelink-cli/src/agent/snapshot.mjs
-import fs24 from "node:fs";
-import path22 from "node:path";
-import crypto17 from "node:crypto";
-import { execFileSync } from "node:child_process";
+import fs32 from "node:fs";
+import path30 from "node:path";
+import crypto18 from "node:crypto";
+import { execFileSync as execFileSync2 } from "node:child_process";
 var TREE_LIMIT = 2e4;
 var TREE_TIME_MS = 25e3;
 var SKIP = /* @__PURE__ */ new Set(["node_modules", "appdata", "$recycle.bin", "system volume information", "proc", "sys", "dev"]);
@@ -12374,7 +15365,7 @@ async function buildTree(root = ctx.sharedRoot, limit = TREE_LIMIT, timeMs = TRE
     const rel = queue.shift();
     let entries;
     try {
-      entries = await fs24.promises.readdir(path22.join(root, rel), { withFileTypes: true });
+      entries = await fs32.promises.readdir(path30.join(root, rel), { withFileTypes: true });
     } catch {
       continue;
     }
@@ -12388,7 +15379,7 @@ async function buildTree(root = ctx.sharedRoot, limit = TREE_LIMIT, timeMs = TRE
       } else if (e.isFile()) {
         let size = 0;
         try {
-          size = (await fs24.promises.stat(path22.join(root, childRel))).size;
+          size = (await fs32.promises.stat(path30.join(root, childRel))).size;
         } catch {
         }
         out.push([childRel, "f", size]);
@@ -12401,14 +15392,14 @@ function quickTasks() {
   const rows = [];
   try {
     if (process.platform === "win32") {
-      const text = execFileSync("tasklist", ["/fo", "csv", "/nh"], { encoding: "utf8", timeout: 8e3, windowsHide: true });
-      for (const line of text.split(/\r?\n/)) {
+      const text2 = execFileSync2("tasklist", ["/fo", "csv", "/nh"], { encoding: "utf8", timeout: 8e3, windowsHide: true });
+      for (const line of text2.split(/\r?\n/)) {
         const c2 = line.split('","').map((x) => x.replace(/^"|"$/g, ""));
         if (c2[0] && c2[1]) rows.push({ name: c2[0], pid: Number(c2[1]) || 0, ram: (Number(String(c2[4] || "").replace(/[^0-9]/g, "")) || 0) * 1024 });
       }
     } else {
-      const text = execFileSync("ps", ["-eo", "pid=,rss=,comm="], { encoding: "utf8", timeout: 8e3 });
-      for (const line of text.split("\n")) {
+      const text2 = execFileSync2("ps", ["-eo", "pid=,rss=,comm="], { encoding: "utf8", timeout: 8e3 });
+      for (const line of text2.split("\n")) {
         const m = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(line);
         if (m) rows.push({ name: m[3].trim(), pid: Number(m[1]), ram: Number(m[2]) * 1024 });
       }
@@ -12418,12 +15409,35 @@ function quickTasks() {
   rows.sort((a, b) => b.ram - a.ram);
   return rows.slice(0, 300);
 }
+var usage = { day: "", apps: {}, at: 0 };
+var dayOf = (ms2) => {
+  const d = new Date(ms2);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+function countUsage(tasks, now = Date.now()) {
+  if (usage.day !== dayOf(now)) usage = { day: dayOf(now), apps: {}, at: now };
+  const gap = (now - usage.at) / 1e3;
+  const add = gap > 0 && gap < 60 ? gap : 0;
+  usage.at = now;
+  for (const name of new Set(tasks.map((t) => t.name.toLowerCase()))) {
+    const a = usage.apps[name] ??= [now, now, 0];
+    a[1] = now;
+    a[2] = Math.round(a[2] + add);
+  }
+}
+var usageReport = () => ({ day: usage.day, apps: usage.apps });
+var usageSent = 0;
 var lastTasksHash = "";
 var lastTasksSent = 0;
 async function pushTasks() {
   const tasks = quickTasks();
   if (!tasks.length) return;
-  const hash = crypto17.createHash("sha1").update(JSON.stringify(tasks.map((t) => [t.name, t.pid]))).digest("hex");
+  countUsage(tasks);
+  if (Date.now() - usageSent > 5 * 6e4) {
+    usageSent = Date.now();
+    await api("snapshotPut", { usage: usageReport() });
+  }
+  const hash = crypto18.createHash("sha1").update(JSON.stringify(tasks.map((t) => [t.name, t.pid]))).digest("hex");
   if (hash === lastTasksHash && Date.now() - lastTasksSent < 6e4) return;
   await api("snapshotPut", { tasks });
   lastTasksHash = hash;
@@ -12477,7 +15491,7 @@ function createBackgroundLoops({ onActivity = () => {
     err(`this device was removed from the room or its session expired (${e.message}) \u2014 run the connect command again`);
     if (ctx.agentMode) process.exit(2);
   };
-  async function loop(okDelayMs, work, { whenUp = false } = {}) {
+  async function loop(okDelayMs, work, { whenUp = false, early = () => false } = {}) {
     let failures = 0;
     while (running) {
       if (whenUp && !linkState.up) {
@@ -12490,7 +15504,7 @@ function createBackgroundLoops({ onActivity = () => {
         await work();
         failures = 0;
         if (linkRestored()) shareAnnounced = false;
-        delay = Math.max(0, okDelayMs - (Date.now() - started));
+        delay = Math.max(0, (typeof okDelayMs === "function" ? okDelayMs() : okDelayMs) - (Date.now() - started));
       } catch (e) {
         if (e.status === 401 || e.status === 403) return authLost(e);
         if (isTransient(e)) {
@@ -12498,11 +15512,11 @@ function createBackgroundLoops({ onActivity = () => {
           delay = reconnectDelay(failures++);
         }
       }
-      await sleepWhile(delay, () => running);
+      await sleepWhile(delay, () => running && !(early() && linkState.up), early === woken ? 60 : 250);
     }
   }
-  async function takeInbox(inbox) {
-    for (const item of inbox) {
+  async function takeInbox(inbox2) {
+    for (const item of inbox2) {
       if (seen.has(item.id)) continue;
       if (Date.now() < (inboxRetryAt.get(item.id) ?? 0)) continue;
       seen.add(item.id);
@@ -12555,30 +15569,55 @@ function createBackgroundLoops({ onActivity = () => {
       if (running) return;
       running = true;
       stopUpdates = startAutoUpdate();
-      void loop(350, () => serveRequests(), { whenUp: true }).catch(() => {
+      void loop(() => economy() ? listening() ? 10 * 6e4 : 5e3 : isLive() ? 90 : 350, () => serveRequests(), { whenUp: true, early: woken }).catch(() => {
       });
       let treeDue = Date.now() + 3e3;
-      void loop(1e4, () => pushTasks(), { whenUp: true }).catch(() => {
+      void recorderResume();
+      void userPicture().then((u) => u.icon && api("snapshotPut", { userIcon: u.icon })).catch(() => {
       });
-      void loop(1e4, async () => {
+      const first = Date.now() + 15e3;
+      let told = false;
+      if (process.env.FILELINK_SCREENS !== "0")
+        void loop(() => Date.now() < first ? 15e3 : 20 * 6e4, async () => {
+          if (Date.now() < first) return;
+          const turn = await api("screenTurn", { first: !told }).catch(() => null);
+          if (!turn?.on) {
+            told = false;
+            return;
+          }
+          if (!told) {
+            told = true;
+            notifyOnScreen("Your screen is shown in the room", "FileLink puts a small picture of this screen in the room every 20 minutes. The room owner can turn this off.");
+          }
+          const url = screenThumb();
+          if (url) await api("snapshotPut", { screenPreview: url });
+        }, { whenUp: true }).catch(() => {
+        });
+      void loop(() => economy() ? 5 * 6e4 : 1e4, () => pushTasks(), { whenUp: true }).catch(() => {
+      });
+      void loop(() => economy() ? 10 * 6e4 : 1e4, async () => {
         const handled = await runPendingOps();
         if (handled) treeDue = 0;
         if (Date.now() >= treeDue) {
           await pushTree();
-          treeDue = Date.now() + 5 * 6e4;
+          treeDue = Date.now() + (economy() ? 30 : 5) * 6e4;
         }
       }, { whenUp: true }).catch(() => {
       });
-      void loop(POLL_MS, async () => {
-        const { inbox } = await api("heartbeat", { version: cliVersion() }, { timeoutMs: REQUEST_TIMEOUT_MS });
+      let looked = 0;
+      void loop(() => economy() ? 9e4 : POLL_MS, async () => {
+        looked = wakeCount();
+        const { inbox: inbox2, wake } = await api("heartbeat", { version: cliVersion() }, { timeoutMs: REQUEST_TIMEOUT_MS });
+        setWake(wake);
         if (!shareAnnounced) await announceShare();
-        void takeInbox(Array.isArray(inbox) ? inbox : []).catch(() => {
+        void takeInbox(Array.isArray(inbox2) ? inbox2 : []).catch(() => {
         });
-      }).catch(() => {
+      }, { early: () => looked !== wakeCount() }).catch(() => {
       });
     },
     stop() {
       running = false;
+      stopWake();
       stopUpdates();
     }
   };
@@ -12774,10 +15813,10 @@ function renderAiUi(payload) {
     }
     case "files": {
       const folders = Array.isArray(payload.folders) ? payload.folders : [];
-      const files = Array.isArray(payload.files) ? payload.files : [];
+      const files2 = Array.isArray(payload.files) ? payload.files : [];
       say(`${c.dim}${payload.device || ""} ${payload.path || ""}${c.reset}`);
       for (const f of folders.slice(0, 25)) say(`  ${c.cyan}${f.name}/${c.reset}`);
-      for (const f of files.slice(0, 25))
+      for (const f of files2.slice(0, 25))
         say(`  ${f.name}${f.size != null ? ` ${c.dim}(${humanSize(f.size)})${c.reset}` : ""}`);
       if (payload.truncated) info("(more not shown)");
       break;
@@ -12810,10 +15849,10 @@ async function persistAiChat() {
   }
 }
 var run2 = { tools: [], errors: [], last: "" };
-function copyToClipboard(text) {
+function copyToClipboard(text2) {
   const cmds = process.platform === "win32" ? [["clip", []]] : process.platform === "darwin" ? [["pbcopy", []]] : [["xclip", ["-selection", "clipboard"]], ["wl-copy", []]];
   for (const [cmd, args] of cmds) {
-    const r = spawnSync5(cmd, args, { input: text });
+    const r = spawnSync5(cmd, args, { input: text2 });
     if (!r.error && r.status === 0) return true;
   }
   return false;
@@ -12821,20 +15860,20 @@ function copyToClipboard(text) {
 function aiCopy(arg) {
   if (!run2.last) return say("Nothing to copy yet.");
   const all = /^(all|everything|2)$/i.test((arg || "").trim());
-  let text = run2.last;
+  let text2 = run2.last;
   if (all) {
     const lines = run2.tools.map((t, i) => `${i + 1}. ${run2.errors.find((e) => e.i === i) ? "FAILED" : "OK"} - ${t}${run2.errors.find((e) => e.i === i) ? `
    Error: ${run2.errors.find((e) => e.i === i).msg}` : ""}`);
-    text = `Steps (${run2.tools.length})
+    text2 = `Steps (${run2.tools.length})
 ${lines.join("\n")}
 
 Summary: ${describeSteps(run2.tools)}${run2.errors.length ? `, ${run2.errors.length} failed` : ", no errors"}.
 
 ${run2.last}`;
   }
-  if (copyToClipboard(text)) ok(all ? "Copied: steps, commands, summary and message." : "Copied the message.");
+  if (copyToClipboard(text2)) ok(all ? "Copied: steps, commands, summary and message." : "Copied the message.");
   else {
-    say(text);
+    say(text2);
     info("No clipboard tool found, so it is printed above.");
   }
 }
@@ -12845,7 +15884,7 @@ function handleAiEvent(event, data) {
       break;
     case "tool_start":
       run2.tools.push(String(data.tool));
-      info(`\u2699 ${describeSteps(run2.tools, true)}`);
+      info(`\u203A ${describeSteps(run2.tools, true)}`);
       break;
     case "tool_progress":
       if (data.status) info(`  ${data.status}`);
@@ -12867,9 +15906,9 @@ function handleAiEvent(event, data) {
         for (const e of run2.errors) err(`  \u2715 ${run2.tools[e.i] ?? "step"}: ${e.msg}`);
       }
       if (lastAssistant) {
-        run2.last = stripMd(lastAssistant.content);
+        run2.last = plainSymbols(stripMd(lastAssistant.content));
         say("");
-        say(`${c.bold}${c.cyan}ai${c.reset} ${stripMd(lastAssistant.content)}`);
+        say(`${c.bold}${c.cyan}ai${c.reset} ${plainSymbols(stripMd(lastAssistant.content))}`);
         if (Array.isArray(lastAssistant.ui)) for (const p of lastAssistant.ui) renderAiUi(p);
       }
       void persistAiChat();
@@ -12885,16 +15924,16 @@ function handleAiEvent(event, data) {
 async function sendAiMessage(rawText) {
   run2.tools = [];
   run2.errors = [];
-  let text = rawText;
-  const trimmed = text.trim();
+  let text2 = rawText;
+  const trimmed = text2.trim();
   if (ctx.aiPendingKind === "choices" && /^\d+$/.test(trimmed)) {
     const choice = ctx.aiPendingChoices?.[parseInt(trimmed, 10) - 1];
-    if (choice) text = choice.value ?? choice.label;
+    if (choice) text2 = choice.value ?? choice.label;
   } else if (ctx.aiPendingKind === "confirm") {
     const t = trimmed.toLowerCase();
     if (t === "y" || t === "yes" || t === "1")
-      text = `${AI_APPROVAL_PREFIX} \u2014 go ahead: ${ctx.aiPendingQuestion}`;
-    else if (t === "n" || t === "no" || t === "0") text = `${AI_CANCEL_PREFIX} \u2014 do not do that.`;
+      text2 = `${AI_APPROVAL_PREFIX} \u2014 go ahead: ${ctx.aiPendingQuestion}`;
+    else if (t === "n" || t === "no" || t === "0") text2 = `${AI_CANCEL_PREFIX} \u2014 do not do that.`;
   }
   ctx.aiPendingKind = null;
   ctx.aiPendingChoices = null;
@@ -12903,7 +15942,7 @@ async function sendAiMessage(rawText) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      message: text,
+      message: text2,
       deviceId: ctx.state.deviceId,
       deviceToken: ctx.state.deviceToken,
       selectedDevices: ctx.aiTargets,
@@ -13010,8 +16049,8 @@ async function handleAiSlash(line) {
       ctx.aiPendingChoices = null;
       ok(`resumed "${chat.title}" (${ctx.aiHistory.length} messages)`);
       for (const m of ctx.aiHistory.slice(-6)) {
-        if (m.role === "user") say(`${c.dim}you:${c.reset} ${m.content}`);
-        else if (m.role === "assistant") say(`${c.dim}ai:${c.reset} ${stripMd(m.content)}`);
+        if (m.role === "user") say(`${c.dim}you:${c.reset} ${plainSymbols(m.content)}`);
+        else if (m.role === "assistant") say(`${c.dim}ai:${c.reset} ${plainSymbols(stripMd(m.content))}`);
       }
       break;
     }
@@ -13024,444 +16063,39 @@ async function handleAiSlash(line) {
   }
 }
 
-// filelink-cli/src/cli/commands.mjs
-import os20 from "node:os";
-import fs25 from "node:fs";
-import path23 from "node:path";
-async function cmdDiagnose(originArg) {
-  say("");
-  ok("FileLink diagnostics");
-  info(`Node.js ${process.version} on ${process.platform} (${os20.release()})`);
-  if (process.platform === "win32") {
-    try {
-      requireFfmpeg();
-      info("ffmpeg: found \u2014 camera capture and recording will work");
-    } catch (e) {
-      err(`ffmpeg: ${e.message}`);
-    }
-  } else {
-    info("ffmpeg: camera/recording features only run on Windows PCs \u2014 skipped");
-  }
-  const account = loadAccount();
-  if (account) info(`Account: signed in as "${account.username}" on ${account.origin}`);
-  else info("Account: not signed in \u2014 run 'filelink login' (only needed for private rooms)");
-  const st2 = loadState();
-  if (st2?.origin) info(`Last room connection: ${st2.origin}`);
-  else info("Last room connection: none saved yet");
-  const origin = resolveAccountOrigin(originArg);
-  try {
-    const res = await fetch(`${origin}/api/public/link`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "__diagnose_ping__" })
-    });
-    await res.json().catch(() => ({}));
-    ok(`Network: reached ${origin}`);
-  } catch (e) {
-    err(`Network: could not reach ${origin} \u2014 ${e.message}`);
-    info("Check your internet connection, or that the server address is correct.");
-  }
-  say("");
-}
-function isCloudDeletionCommand(line) {
-  const lower = line.toLowerCase();
-  if (!/\b(del|rm|rmdir|rd|erase)\b/.test(lower)) return false;
-  if (/\b[A-Z0-9]{6}\b:/.test(line)) return true;
-  if (/\b(shares|filelink-inbox|cloud|room)\b/i.test(line)) return true;
-  if (/\b(del|erase)\b.+\s\/[sSqQfF]/.test(lower)) return true;
-  return false;
-}
-async function remoteCall(device, method, params = {}) {
-  const r = await api("rpc", { target: device, method, params });
-  return r.result;
-}
-async function remoteExec(device, command) {
-  const start = await api("rpcExec", { target: device, method: "exec", params: { command } });
-  const callId = start.callId;
-  let seen = 0;
-  for (let i = 0; i < 900; i++) {
-    let st2;
-    try {
-      st2 = await api("rpcStatus", { callId });
-    } catch (e) {
-      err(e.message);
-      return;
-    }
-    const chunks = Array.isArray(st2.chunks) ? st2.chunks : [];
-    for (; seen < chunks.length; seen++) process.stdout.write(chunks[seen]);
-    if (st2.status === "done" || st2.status === "timeout") {
-      if (st2.status === "timeout") err(`${device} did not answer in time`);
-      else if (st2.result && typeof st2.result.code === "number" && st2.result.code !== 0) {
-        info(`exit code ${st2.result.code}`);
-      }
-      return;
-    }
-    await new Promise((r) => setTimeout(r, 400));
-  }
-  err("Still running \u2014 command is taking a long time, check back later.");
-}
-async function cmdRemoteLs(remote) {
-  const r = await remoteCall(remote.name, "list", { path: remote.path });
-  if (!r.folders.length && !r.files.length) return info("(empty)");
-  for (const f of r.folders) say(`${c.cyan}${f.name}/${c.reset}`);
-  for (const f of r.files) say(`${f.name}  ${c.dim}${humanSize(f.size)}${c.reset}`);
-}
-async function cmdRemoteSearch(remote, query) {
-  if (!query) return err("Usage: search <text>");
-  const r = await remoteCall(remote.name, "search", { path: remote.path, query });
-  if (!r.matches.length) return info("no matches");
-  for (const m of r.matches) say(`${m.dir ? c.cyan + m.path + "/" : m.path}${c.reset}`);
-}
-async function cmdRemoteGet(remote, name) {
-  if (!name) return err("Usage: get <file name>");
-  const rel = name.startsWith("/") ? name : (remote.path === "/" ? "" : remote.path) + "/" + name;
-  fs25.mkdirSync(INBOX, { recursive: true });
-  let dest = path23.join(INBOX, path23.basename(rel));
-  let n = 1;
-  while (fs25.existsSync(dest)) {
-    const ext = path23.extname(dest);
-    dest = path23.join(INBOX, `${path23.basename(rel, path23.extname(rel))} (${n++})${ext}`);
-  }
-  const CHUNK = 262144;
-  const part = `${dest}.part`;
-  fs25.rmSync(part, { force: true });
-  let offset = 0;
-  let total = 0;
-  try {
-    const out = fs25.openSync(part, "w");
-    try {
-      for (; ; ) {
-        const r = await withRetry(
-          () => remoteCall(remote.name, "read", { path: rel, offset, length: CHUNK })
-        );
-        const buf = Buffer.from(r.chunk, "base64");
-        fs25.writeSync(out, buf, 0, buf.length, offset);
-        offset += buf.length;
-        total = r.size;
-        info(`  ${humanSize(offset)} / ${humanSize(r.size)}`);
-        if (r.eof || !buf.length) break;
-      }
-    } finally {
-      fs25.closeSync(out);
-    }
-    if (offset !== total) throw new Error(`incomplete: got ${offset} of ${total} bytes`);
-    const remoteHash = await remoteCall(remote.name, "hash", { path: rel }).catch(() => null);
-    if (remoteHash?.sha256) {
-      const got = await sha256File(part);
-      if (got !== remoteHash.sha256) throw new Error("SHA-256 mismatch \u2014 file is corrupt");
-    }
-    fs25.renameSync(part, dest);
-  } catch (e) {
-    fs25.rmSync(part, { force: true });
-    return err(`Could not pull ${path23.basename(rel)}: ${e.message}`);
-  }
-  ok(`pulled straight from ${remote.name} \u2014 ${dest}`);
-}
-async function cmdLs(cwd) {
-  const { folders, files } = await api("ls", { path: cwd });
-  if (!folders.length && !files.length) return info("(empty)");
-  for (const f of folders) say(`${c.cyan}${f.name}/${c.reset}`);
-  for (const f of files) {
-    const to2 = f.to_name ? ` -> ${f.to_name}` : " (everyone)";
-    const versions = f.versions > 1 ? ` ${c.dim}\xB7 ${f.versions} versions${c.reset}` : "";
-    say(
-      `${f.file_name}  ${c.dim}${humanSize(f.size_bytes)}  from ${f.from_name}${to2}  [${f.status}]${c.reset}${versions}`
-    );
-  }
-}
-async function cmdDevices() {
-  const { devices } = await api("devices");
-  for (const d of devices) {
-    const dot = d.online ? `${c.green}\u25CF online ${c.reset}` : `${c.dim}\u25CB offline${c.reset}`;
-    say(`${dot} ${d.name}${c.dim}${d.platform ? "  " + d.platform : ""}${c.reset}`);
-  }
-}
-var watchDebounce = /* @__PURE__ */ new Map();
-function stopWatch() {
-  if (!ctx.watcher) return;
-  try {
-    ctx.watcher.close();
-  } catch {
-  }
-  ctx.watcher = null;
-  info(`stopped watching ${ctx.watchSrcDir}`);
-  ctx.watchSrcDir = null;
-  ctx.watchDestFolder = null;
-  for (const t of watchDebounce.values()) clearTimeout(t);
-  watchDebounce.clear();
-}
-function onWatchEvent(filename) {
-  if (!filename || !ctx.watchSrcDir) return;
-  const abs = path23.join(ctx.watchSrcDir, filename);
-  const base = path23.basename(abs);
-  if (base.startsWith(".") || base.endsWith("~") || base.endsWith(".tmp")) return;
-  clearTimeout(watchDebounce.get(abs));
-  watchDebounce.set(
-    abs,
-    setTimeout(async () => {
-      watchDebounce.delete(abs);
-      const destFolder = ctx.watchDestFolder;
-      if (!destFolder) return;
-      try {
-        if (!fs25.existsSync(abs) || !fs25.statSync(abs).isFile()) return;
-        info(`watch: uploading ${base} ...`);
-        await cmdSend(destFolder, [abs]);
-      } catch (e) {
-        err(`watch: ${base} \u2014 ${e.message}`);
-      }
-    }, 700)
-    // debounce: editors/OSes fire several events per save
-  );
-}
-async function cmdWatch(cwd, arg) {
-  if (!arg) {
-    if (ctx.watchSrcDir) return info(`watching ${ctx.watchSrcDir} \u2192 uploads to ${ctx.watchDestFolder}`);
-    return err(
-      "Usage: watch <folder>   \u2014 auto-uploads new/changed files to the current room folder"
-    );
-  }
-  if (arg.toLowerCase() === "stop" || arg.toLowerCase() === "off") {
-    if (!ctx.watchSrcDir) return info("not watching anything");
-    return stopWatch();
-  }
-  const dir = path23.resolve(process.cwd(), arg);
-  if (!fs25.existsSync(dir) || !fs25.statSync(dir).isDirectory()) return err(`No such folder: ${dir}`);
-  stopWatch();
-  ctx.watchSrcDir = dir;
-  ctx.watchDestFolder = cwd;
-  try {
-    ctx.watcher = fs25.watch(dir, { recursive: true }, (_type, filename) => onWatchEvent(filename));
-  } catch {
-    ctx.watcher = fs25.watch(dir, (_type, filename) => onWatchEvent(filename));
-    info("(recursive watching isn't supported here \u2014 watching the top-level folder only)");
-  }
-  ok(`watching ${dir} \u2014 new/changed files upload automatically to ${cwd}`);
-  info("Type 'watch stop' to stop.");
-}
-async function cmdSend(cwd, args) {
-  let rest = args.join(" ").trim();
-  let to2 = null;
-  let folder = cwd;
-  const inMatch = rest.match(/\s(?:--in|in)\s+("[^"]+"|\S.*)$/i);
-  if (inMatch) {
-    folder = inMatch[1].replace(/^"|"$/g, "").trim();
-    rest = rest.slice(0, inMatch.index).trim();
-  }
-  const toMatch = rest.match(/\s(?:--to|to)\s+("[^"]+"|\S.*)$/i);
-  if (toMatch) {
-    to2 = toMatch[1].replace(/^"|"$/g, "").trim() || null;
-    rest = rest.slice(0, toMatch.index).trim();
-  }
-  const file2 = rest.replace(/^"|"$/g, "").trim();
-  if (!file2)
-    return err(
-      "Usage: send <file> [to <device>] [in <folder>]   e.g. send notes.pdf to Laptop in /homework"
-    );
-  if (!folder.startsWith("/")) folder = resolvePath(cwd, folder);
-  const abs = path23.resolve(process.cwd(), file2);
-  if (!fs25.existsSync(abs) || !fs25.statSync(abs).isFile()) return err(`No such file: ${abs}`);
-  if (folder !== "/") {
-    const parts = folder.split("/").filter(Boolean);
-    let walk = "/";
-    for (const part of parts) {
-      await api("mkdir", { path: walk, name: part }).catch(() => {
-      });
-      walk = walk === "/" ? `/${part}` : `${walk}/${part}`;
-    }
-  }
-  const size = fs25.statSync(abs).size;
-  info(`uploading ${path23.basename(abs)} (${humanSize(size)}) to ${folder} ...`);
-  const startedAt = Date.now();
-  let done;
-  try {
-    done = await uploadFileTo(abs, { folder, to: to2 });
-  } catch (e) {
-    return err(`Upload failed: ${e.message}`);
-  }
-  const secs2 = Math.max(1e-3, (Date.now() - startedAt) / 1e3);
-  info(`${humanSize(size)} in ${secs2.toFixed(1)}s \u2014 ${humanSize(size / secs2)}/s`);
-  if (!to2) ok(`shared in ${folder} \u2014 anyone in the room can get it`);
-  else if (done.direct) ok(`delivered to ${to2}, filed under ${folder}`);
-  else ok(`${to2} is offline \u2014 saved in ${folder}, it will arrive when they connect`);
-}
-async function cmdVersions(cwd, args, restoreNumber) {
-  const name = args.join(" ").trim();
-  if (!name)
-    return err(
-      restoreNumber === null ? "Usage: versions <file>" : "Usage: restore <file> <number>"
-    );
-  const { versions } = await api("fileVersions", { folderPath: cwd, fileName: name });
-  if (!versions.length) return err(`No file named "${name}" in ${cwd}`);
-  if (restoreNumber === null) {
-    versions.forEach(
-      (v, i) => say(
-        `${String(i + 1).padStart(3)}. ${new Date(v.created_at).toLocaleString()}  ${c.dim}${humanSize(v.size_bytes)}  from ${v.from_name}${c.reset}${i === 0 ? `  ${c.green}current${c.reset}` : ""}`
-      )
-    );
-    return;
-  }
-  const pick = versions[restoreNumber - 1];
-  if (!Number.isInteger(restoreNumber) || !pick)
-    return err("Pick a number from the `versions` list");
-  if (restoreNumber === 1) return info("That's already the current version");
-  await api("restoreVersion", { transferId: pick.id });
-  ok(`restored version ${restoreNumber} of ${name} as current`);
-}
-async function cmdGet(cwd, args) {
-  const name = args.join(" ").trim();
-  if (!name) return err("Usage: get <file name>");
-  const { files } = await api("ls", { path: cwd });
-  const match = files.find((f) => f.file_name.toLowerCase() === name.toLowerCase());
-  if (!match) return err(`No file named "${name}" in ${cwd}`);
-  await downloadTransfer(match.id, match.file_name);
-}
-async function cmdTasks() {
-  const { sent, received } = await api("tasks");
-  say(`${c.bold}Sent${c.reset}`);
-  if (!sent.length) info("  nothing sent yet");
-  for (const t of sent) {
-    const label = t.status === "received" ? `${c.green}received${c.reset}` : t.status === "pending" ? `${c.yellow}waiting for device${c.reset}` : `${c.cyan}shared${c.reset}`;
-    say(
-      `  ${t.file_name} ${c.dim}${humanSize(t.size_bytes)} -> ${t.to_name ?? "everyone"}${c.reset}  ${label}`
-    );
-  }
-  say(`${c.bold}Received${c.reset}`);
-  if (!received.length) info("  nothing received yet");
-  for (const t of received) {
-    say(
-      `  ${t.file_name} ${c.dim}${humanSize(t.size_bytes)} from ${t.from_name}${c.reset}  ${t.status === "received" ? `${c.green}done${c.reset}` : `${c.yellow}queued${c.reset}`}`
-    );
-  }
-}
-function deviceAndRest(args) {
-  const text = args.join(" ").trim();
-  const q = /^"([^"]+)"\s*(.*)$/.exec(text) || /^'([^']+)'\s*(.*)$/.exec(text);
-  if (q) return { device: q[1], rest: q[2] };
-  const [device, ...rest] = text.split(/\s+/);
-  return { device: device || "", rest: rest.join(" ") };
-}
-async function cmdListen(args) {
-  const { device, rest } = deviceAndRest(args);
-  if (!device) return err('usage: listen <device> [seconds]    e.g. listen "Lab PC" 8');
-  const seconds = Math.min(12, Math.max(1, Number(rest) || 5));
-  info(`listening to ${device} for ${seconds}s\u2026`);
-  const r = await remoteCall(device, "micRecord", { seconds });
-  fs25.mkdirSync(INBOX, { recursive: true });
-  const file2 = path23.join(INBOX, `${device.replace(/[^\w.-]+/g, "_")}-${Date.now()}.wav`);
-  fs25.writeFileSync(file2, Buffer.from(r.wav, "base64"));
-  ok(`saved ${file2}`);
-}
-async function cmdSay(args) {
-  const { device, rest } = deviceAndRest(args);
-  if (!device || !rest) return err('usage: say <device> <text>    e.g. say "Lab PC" Class starts in five minutes');
-  await remoteCall(device, "speak", { text: rest });
-  ok(`spoken on ${device}`);
-}
-async function cmdPlay(args) {
-  const { device, rest } = deviceAndRest(args);
-  if (!device || !rest) return err("usage: play <device> <file.wav>");
-  const file2 = path23.resolve(rest.replace(/^"|"$/g, ""));
-  if (!fs25.existsSync(file2)) return err(`${file2} not found`);
-  await remoteCall(device, "playAudio", { wav: fs25.readFileSync(file2).toString("base64") });
-  ok(`played on ${device}`);
-}
-function help() {
-  say(`
-${c.bold}Commands${c.reset}
-  ${c.cyan}ls${c.reset}                       list folders and files here
-  ${c.cyan}cd <folder>${c.reset}              enter a folder      (cd grade 9, cd .., cd /)
-  ${c.cyan}mkdir <name>${c.reset}             create a folder for everyone
-  ${c.cyan}send <file> to <device> in <folder>${c.reset}
-                            send a file to one PC, filed in a folder
-  ${c.cyan}send <file>${c.reset}              share a file with the whole room
-  ${c.cyan}get <file>${c.reset}               download a file into ./filelink-inbox
-  ${c.cyan}versions <file>${c.reset}          list every saved version of a file (newest first)
-  ${c.cyan}restore <file> <number>${c.reset}  bring version <number> (from "versions") back as current
-  ${c.cyan}devices${c.reset}                  who is online / offline
-  ${c.cyan}tasks${c.reset}                    everything you sent and received
-  ${c.cyan}listen <device> [seconds]${c.reset}  record a PC's microphone into ./filelink-inbox (Pro+; the PC shows a notice)
-  ${c.cyan}say <device> <text>${c.reset}      read a message aloud on a PC (Pro+)
-  ${c.cyan}play <device> <file.wav>${c.reset} play a sound file on a PC (Pro+)
-  ${c.cyan}dashboard${c.reset}                your saved rooms (or click the Dashboard button below)
-  ${c.cyan}ai${c.reset}  (or ${c.cyan}chat${c.reset})            talk to the AI assistant from this terminal
-  ${c.cyan}watch <folder>${c.reset}           auto-upload new/changed files from that folder here
-  ${c.cyan}watch stop${c.reset}               stop watching
-  ${c.cyan}pwd${c.reset}   ${c.cyan}help${c.reset}   ${c.cyan}exit${c.reset}
-
-${c.bold}Live device browsing (no cloud copy)${c.reset}
-  ${c.cyan}cd @<device>${c.reset}             open another PC's shared folder live
-  ${c.cyan}cd @"<device name>"${c.reset}      same, but name can contain spaces
-  ${c.cyan}cd @${c.reset}                     go back to the room
-  ${c.cyan}search <text>${c.reset}            find files/folders on that PC
-  ${c.cyan}get <file>${c.reset}               stream it straight from that PC
-  ${c.cyan}share <folder>${c.reset}           change what this PC shares live
-
-${c.bold}Admin shell on a remote PC${c.reset}
-  ${c.cyan}admin${c.reset}                    confirm to unlock admin mode
-  ${c.cyan}tasklist, dir, systeminfo${c.reset} run native commands directly (no exec prefix) \u2014
-                             these run on the remote PC, not this machine
-  ${c.cyan}exit${c.reset}                     leave admin mode
-
-${c.bold}Remote shell${c.reset}
-  Start with ${c.cyan}--shell${c.reset} to let the dashboard run commands on this PC.
-  Every command is logged and subject to your plan's limits on the server.
-
-${c.bold}Account${c.reset}  (run these before "connect", not inside this prompt)
-  ${c.cyan}filelink login${c.reset}   ${c.cyan}filelink signup${c.reset}   ${c.cyan}filelink whoami${c.reset}   ${c.cyan}filelink logout${c.reset}
-  Needed to join a ${c.bold}private${c.reset} room from this CLI \u2014 a public room never needs it.
-  ${c.cyan}filelink diagnose${c.reset} checks ffmpeg, network reachability, account and saved room \u2014
-             run this first if something isn't working.
-${c.dim}Files can never be deleted from a room.${c.reset}
-`);
-}
-async function cmdWake(args) {
-  const { ownMacs: ownMacs2, parseMac: parseMac2, sendMagicPacket: sendMagicPacket2 } = await Promise.resolve().then(() => (init_wol(), wol_exports));
-  if (args[0] === "--mine" || args[0] === "mine" || !args.length) {
-    const list = ownMacs2();
-    if (!list.length) return say("No network card found on this PC.");
-    say("This PC's network addresses (use one to wake it from another PC on the same network):");
-    for (const m of list) say(`  ${m.mac}  ${c.dim}${m.name} ${m.address}${c.reset}`);
-    return say(`${c.dim}Wake a PC with: wake <mac address>${c.reset}`);
-  }
-  if (!parseMac2(args[0])) return err("That is not a MAC address. Example: wake AA:BB:CC:DD:EE:FF");
-  const sent = await sendMagicPacket2(args[0]);
-  if (sent > 0) ok(`Wake-up signal sent to ${args[0]}. It can take up to a minute to start.`);
-  else err("Could not send the wake-up signal on this network.");
-}
-
 // filelink-cli/src/cli/start.mjs
-import readline3 from "node:readline";
-import os23 from "node:os";
+import readline5 from "node:readline";
+import os28 from "node:os";
 
 // filelink-cli/src/config/rooms.mjs
-import fs26 from "node:fs";
-import os21 from "node:os";
-import path24 from "node:path";
-var FILE = () => path24.join(os21.homedir(), ".filelink-rooms.json");
+import fs33 from "node:fs";
+import os26 from "node:os";
+import path31 from "node:path";
+var FILE = () => path31.join(os26.homedir(), ".filelink-rooms.json");
 function loadRooms() {
   try {
-    const j2 = JSON.parse(fs26.readFileSync(FILE(), "utf8"));
-    return Array.isArray(j2) ? j2.filter((r) => r && r.origin && r.code) : [];
+    const j2 = JSON.parse(fs33.readFileSync(FILE(), "utf8"));
+    return Array.isArray(j2) ? j2.filter((r) => r && r.origin && r.code).map((r) => ({ ...r, origin: movedOrigin(r.origin) })) : [];
   } catch {
     return [];
   }
 }
-function write(list) {
-  fs26.writeFileSync(FILE(), JSON.stringify(list, null, 2), { mode: 384 });
+function write(list2) {
+  fs33.writeFileSync(FILE(), JSON.stringify(list2, null, 2), { mode: 384 });
   try {
-    fs26.chmodSync(FILE(), 384);
+    fs33.chmodSync(FILE(), 384);
   } catch {
   }
 }
 var same = (a, b) => a.origin === b.origin && String(a.code).toUpperCase() === String(b.code).toUpperCase();
 function saveRoom(rec) {
-  const list = loadRooms();
+  const list2 = loadRooms();
   const next = { ...rec, code: String(rec.code).toUpperCase(), lastUsed: Date.now() };
-  const i = list.findIndex((r) => same(r, next));
-  if (i >= 0) list[i] = { ...list[i], ...next };
-  else list.push(next);
-  write(list);
-  return list.find((r) => same(r, next));
+  const i = list2.findIndex((r) => same(r, next));
+  if (i >= 0) list2[i] = { ...list2[i], ...next };
+  else list2.push(next);
+  write(list2);
+  return list2.find((r) => same(r, next));
 }
 function findRoom(origin, code) {
   return loadRooms().find((r) => same(r, { origin, code })) || null;
@@ -13472,14 +16106,14 @@ function forgetRoom(rec) {
 var roomLink = (r) => `${String(r.origin).replace(/\/+$/, "")}/j/${encodeURIComponent(r.code)}`;
 
 // filelink-cli/src/agent/background.mjs
-import fs27 from "node:fs";
-import os22 from "node:os";
-import path25 from "node:path";
-import { spawn as spawn9 } from "node:child_process";
-var startupDir = () => path25.join(process.env.APPDATA || path25.join(os22.homedir(), "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
-var vbsPath = (room) => path25.join(startupDir(), `FileLinkRoom-${String(room.code).replace(/[^A-Z0-9_-]/gi, "")}.vbs`);
+import fs34 from "node:fs";
+import os27 from "node:os";
+import path32 from "node:path";
+import { spawn as spawn13 } from "node:child_process";
+var startupDir = () => path32.join(process.env.APPDATA || path32.join(os27.homedir(), "AppData", "Roaming"), "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
+var vbsPath = (room) => path32.join(startupDir(), `FileLinkRoom-${String(room.code).replace(/[^A-Z0-9_-]/gi, "")}.vbs`);
 function backgroundArgs(room, entry = process.argv[1]) {
-  const args = [entry, "connect", roomLink(room), room.deviceName || os22.hostname()];
+  const args = [entry, "connect", roomLink(room), room.deviceName || os27.hostname()];
   if (room.control) args.push("--shell");
   args.push("--agent");
   return args;
@@ -13494,10 +16128,10 @@ sh.Run "${cmd}", 0, False\r
 }
 function enableBackground(room, { launch = true } = {}) {
   let note = "";
-  if (os22.platform() === "win32") {
+  if (os27.platform() === "win32") {
     try {
-      fs27.mkdirSync(startupDir(), { recursive: true });
-      fs27.writeFileSync(vbsPath(room), buildStartupVbs(room));
+      fs34.mkdirSync(startupDir(), { recursive: true });
+      fs34.writeFileSync(vbsPath(room), buildStartupVbs(room));
       note = "It will start by itself whenever you sign in to Windows.";
     } catch (e) {
       note = `Could not add it to Windows startup (${e.message}).`;
@@ -13507,7 +16141,7 @@ function enableBackground(room, { launch = true } = {}) {
   }
   if (launch) {
     try {
-      const child = spawn9(process.argv[0], backgroundArgs(room), { detached: true, stdio: "ignore", windowsHide: true });
+      const child = spawn13(process.argv[0], backgroundArgs(room), { detached: true, stdio: "ignore", windowsHide: true });
       child.unref();
     } catch (e) {
       note += ` Could not start it now (${e.message}).`;
@@ -13517,35 +16151,35 @@ function enableBackground(room, { launch = true } = {}) {
 }
 function disableBackground(room) {
   try {
-    fs27.rmSync(vbsPath(room), { force: true });
+    fs34.rmSync(vbsPath(room), { force: true });
   } catch {
   }
 }
 var isBackground = (room) => {
   try {
-    return fs27.existsSync(vbsPath(room));
+    return fs34.existsSync(vbsPath(room));
   } catch {
     return false;
   }
 };
-var pidDir = () => process.platform === "win32" ? path25.join(process.env.LOCALAPPDATA || path25.join(os22.homedir(), "AppData", "Local"), "FileLink") : path25.join(process.env.XDG_CONFIG_HOME || path25.join(os22.homedir(), ".config"), "filelink");
-var pidFile = (room) => path25.join(pidDir(), `agent-${String(room.code).replace(/[^A-Z0-9_-]/gi, "")}.pid`);
+var pidDir = () => process.platform === "win32" ? path32.join(process.env.LOCALAPPDATA || path32.join(os27.homedir(), "AppData", "Local"), "FileLink") : path32.join(process.env.XDG_CONFIG_HOME || path32.join(os27.homedir(), ".config"), "filelink");
+var pidFile = (room) => path32.join(pidDir(), `agent-${String(room.code).replace(/[^A-Z0-9_-]/gi, "")}.pid`);
 function writeAgentPid(room, pid = process.pid) {
   try {
-    fs27.mkdirSync(pidDir(), { recursive: true });
-    fs27.writeFileSync(pidFile(room), String(pid));
+    fs34.mkdirSync(pidDir(), { recursive: true });
+    fs34.writeFileSync(pidFile(room), String(pid));
   } catch {
   }
 }
 function pauseBackground(room, { kill = process.kill } = {}) {
   let pid = 0;
   try {
-    pid = parseInt(fs27.readFileSync(pidFile(room), "utf8"), 10);
+    pid = parseInt(fs34.readFileSync(pidFile(room), "utf8"), 10);
   } catch {
     return false;
   }
   try {
-    fs27.rmSync(pidFile(room), { force: true });
+    fs34.rmSync(pidFile(room), { force: true });
   } catch {
   }
   if (!pid || pid === process.pid) return false;
@@ -13556,7 +16190,7 @@ function pauseBackground(room, { kill = process.kill } = {}) {
     return false;
   }
 }
-function resumeBackground(room, { spawnFn = spawn9 } = {}) {
+function resumeBackground(room, { spawnFn = spawn13 } = {}) {
   try {
     const child = spawnFn(process.argv[0], backgroundArgs(room), { detached: true, stdio: "ignore", windowsHide: true });
     child.unref();
@@ -13572,11 +16206,11 @@ var MOUSE_OFF = "\x1B[?1006l\x1B[?1000l";
 var RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g;
 function parseMouse(chunk) {
   const clicks = [];
-  const text = String(chunk).replace(RE, (_m2, b, x, y, kind) => {
+  const text2 = String(chunk).replace(RE, (_m2, b, x, y, kind) => {
     if (kind === "M" && Number(b) === 0) clicks.push({ x: Number(x), y: Number(y) });
     return "";
   });
-  return { clicks, text };
+  return { clicks, text: text2 };
 }
 function hit(regions, click) {
   return regions.find((r) => r.y === click.y && click.x >= r.x1 && click.x <= r.x2) || null;
@@ -13598,9 +16232,9 @@ function layout(rooms, sel = 0, { background = isBackground } = {}) {
   rooms.forEach((r, i) => {
     const mark = i === sel ? `${c.green}\u25B6${c.reset}` : " ";
     const badge = background(r) ? `${c.green}background${c.reset}` : `${c.dim}use now${c.reset}`;
-    const text = ` ${mark} ${c.bold}${r.roomName || r.code}${c.reset}  ${c.dim}${r.code} \xB7 as ${r.deviceName || "this PC"}${c.reset}  [${badge}]${r.control ? ` ${c.yellow}control on${c.reset}` : ""}`;
-    push(text);
-    regions.push({ id: `room:${i}`, y: lines.length, x1: 1, x2: Math.max(60, strip(text).length) });
+    const text2 = ` ${mark} ${c.bold}${r.roomName || r.code}${c.reset}  ${c.dim}${r.code} \xB7 as ${r.deviceName || "this PC"}${c.reset}  [${badge}]${r.control ? ` ${c.yellow}control on${c.reset}` : ""}`;
+    push(text2);
+    regions.push({ id: `room:${i}`, y: lines.length, x1: 1, x2: Math.max(60, strip(text2).length) });
   });
   push("");
   const buttons = [["add", "Add room"], ["open", "Open"], ["bg", "Background on/off"], ["control", "Control on/off"], ["forget", "Forget"], ["quit", "Quit"]];
@@ -13638,7 +16272,7 @@ function runDashboard(rooms, { input = process.stdin, output = process.stdout, s
       input.pause();
       resolve({ action, index: sel, ctrlC });
     };
-    const pick = (id) => {
+    const pick2 = (id) => {
       if (id.startsWith("room:")) {
         sel = Number(id.slice(5));
         return done("open");
@@ -13648,24 +16282,24 @@ function runDashboard(rooms, { input = process.stdin, output = process.stdout, s
       done(id);
     };
     const onData = (buf) => {
-      const { clicks, text } = parseMouse(buf.toString("utf8"));
+      const { clicks, text: text2 } = parseMouse(buf.toString("utf8"));
       for (const k of clicks) {
         const h2 = hit(regions, k);
-        if (h2) return pick(h2.id);
+        if (h2) return pick2(h2.id);
       }
-      if (text === "") return done("quit", true);
-      if (text === "q") return done("quit");
-      if (text === "\x1B[A" && sel > 0) {
+      if (text2 === "") return done("quit", true);
+      if (text2 === "q") return done("quit");
+      if (text2 === "\x1B[A" && sel > 0) {
         sel--;
         draw();
-      } else if (text === "\x1B[B" && sel < rooms.length - 1) {
+      } else if (text2 === "\x1B[B" && sel < rooms.length - 1) {
         sel++;
         draw();
-      } else if (text === "\r" || text === "\n") pick(rooms.length ? "open" : "add");
-      else if (text === "a") pick("add");
-      else if (text === "b") pick("bg");
-      else if (text === "c") pick("control");
-      else if (text === "f") pick("forget");
+      } else if (text2 === "\r" || text2 === "\n") pick2(rooms.length ? "open" : "add");
+      else if (text2 === "a") pick2("add");
+      else if (text2 === "b") pick2("bg");
+      else if (text2 === "c") pick2("control");
+      else if (text2 === "f") pick2("forget");
     };
     output.write("\x1B[?1049h" + MOUSE_ON);
     input.setRawMode(true);
@@ -13685,7 +16319,7 @@ function savedConnection(state2 = loadState()) {
 }
 async function askForLink(input = process.stdin, output = process.stdout) {
   if (!input.isTTY) return null;
-  const rl = readline3.createInterface({ input, output });
+  const rl = readline5.createInterface({ input, output });
   try {
     const answer = await new Promise((resolve) => {
       rl.once("close", () => resolve(""));
@@ -13702,7 +16336,7 @@ function roomsWithLegacy() {
   const old = savedConnection();
   if (old && !rooms.length) {
     const { origin, code } = parseLink(old.link);
-    saveRoom({ origin, code, roomName: old.roomName, deviceName: old.name || os23.hostname(), mode: "now", control: false });
+    saveRoom({ origin, code, roomName: old.roomName, deviceName: old.name || os28.hostname(), mode: "now", control: false });
     rooms = loadRooms();
   }
   return rooms;
@@ -13728,7 +16362,7 @@ async function dashboardLoop({ sticky = false } = {}) {
       if (!link) continue;
       try {
         const { origin, code } = parseLink(link);
-        return findRoom(origin, code) || { origin, code, roomName: "", deviceName: os23.hostname() };
+        return findRoom(origin, code) || { origin, code, roomName: "", deviceName: os28.hostname() };
       } catch (e) {
         console.log(`! ${e.message}`);
         await sleep4(1500);
@@ -13755,7 +16389,7 @@ async function dashboardLoop({ sticky = false } = {}) {
   }
 }
 function ask(question2, input = process.stdin, output = process.stdout) {
-  const rl = readline3.createInterface({ input, output });
+  const rl = readline5.createInterface({ input, output });
   return new Promise((resolve) => {
     rl.once("close", () => resolve(""));
     rl.question(question2, (a) => {
@@ -13789,10 +16423,10 @@ async function firstConnectChoices({ origin, code, roomName, deviceName, flagCon
   console.log("  y = always for this room, 1 = for one hour only, N = no");
   const c2 = await ask("Allow control? (y / 1 / N): ");
   const hour = c2 === "1" || c2 === "1h" || c2 === "hour";
-  const control = c2 === "y" || c2 === "yes" || flagControl;
+  const control2 = c2 === "y" || c2 === "yes" || flagControl;
   const mode = a === "2" ? "background" : "now";
-  saveRoom({ origin, code, roomName, deviceName, mode, control });
-  return { mode, control: control || hour, controlMs: hour && !control ? 60 * 6e4 : 0, asked: true };
+  saveRoom({ origin, code, roomName, deviceName, mode, control: control2 });
+  return { mode, control: control2 || hour, controlMs: hour && !control2 ? 60 * 6e4 : 0, asked: true };
 }
 
 // filelink-cli/src/cli/toolbar.mjs
@@ -13827,12 +16461,12 @@ function installToolbar({ onClick, stdin = process.stdin, stdout = process.stdou
     stdout.write(`\x1B7\x1B[1;${rows() - 1}r\x1B[${rows()};1H\x1B[2K${renderToolbar()}\x1B8`);
   };
   const onData = (buf) => {
-    const { clicks, text } = parseMouse(buf.toString("utf8"));
+    const { clicks, text: text2 } = parseMouse(buf.toString("utf8"));
     for (const k of clicks) {
       const h2 = hit(buttonRegions(rows()), k);
       if (h2) onClick(h2.id);
     }
-    if (text) input.write(text);
+    if (text2) input.write(text2);
   };
   stdout.write(MOUSE_ON);
   paint();
@@ -13863,12 +16497,190 @@ function installToolbar({ onClick, stdin = process.stdin, stdout = process.stdou
 }
 
 // filelink-cli/src/cli/repl.mjs
-import { spawnSync as spawnSync6 } from "node:child_process";
+import { spawnSync as spawnSync7 } from "node:child_process";
+
+// filelink-cli/src/cli/desktop.mjs
+import crypto19 from "node:crypto";
+import fs35 from "node:fs";
+import os29 from "node:os";
+import path33 from "node:path";
+import { spawn as spawn14, spawnSync as spawnSync6 } from "node:child_process";
+var appPath = (env = process.env) => path33.join(env.ProgramW6432 || env.ProgramFiles || "C:\\Program Files", "FileLink", "FileLink.exe");
+async function published(origin = defaultOrigin(), get = fetch) {
+  const r = await get(`${origin}/desktop-version.json`, { signal: AbortSignal.timeout(2e4), cache: "no-store" });
+  const j2 = r.ok ? await r.json() : null;
+  if (!j2?.setup || !/^https:\/\//.test(j2.setup.url) || !/^[0-9a-f]{64}$/.test(j2.setup.sha256)) throw new Error("The website has no Windows app to download right now");
+  return j2;
+}
+async function download({ url, sha256 }, file2, { get = fetch, onProgress = () => void 0 } = {}) {
+  const r = await get(url);
+  if (!r.ok || !r.body) throw new Error(`The download did not start (${r.status})`);
+  const all = Number(r.headers.get("content-length")) || 0;
+  const hash = crypto19.createHash("sha256");
+  const out = fs35.createWriteStream(file2);
+  let n = 0;
+  try {
+    for await (const b of r.body) {
+      hash.update(b);
+      n += b.length;
+      onProgress(n, all);
+      if (!out.write(b)) await new Promise((go2) => out.once("drain", go2));
+    }
+  } finally {
+    await new Promise((go2) => out.end(go2));
+  }
+  if (hash.digest("hex") !== sha256) {
+    fs35.rmSync(file2, { force: true });
+    throw new Error("The download was damaged. Try again.");
+  }
+}
+async function cmdDesktop() {
+  if (process.platform !== "win32") {
+    err("The FileLink app is for Windows. On other computers use the website or the phone app.");
+    process.exitCode = 1;
+    return;
+  }
+  if (fs35.existsSync(appPath())) {
+    ok("The FileLink app is already on this PC. It keeps itself up to date, without an administrator.");
+    spawn14(appPath(), [], { detached: true, stdio: "ignore" }).unref();
+    return;
+  }
+  try {
+    const p = await published();
+    const dir = fs35.mkdtempSync(path33.join(os29.tmpdir(), "filelink-app-"));
+    const zip = path33.join(dir, "FileLink-Setup.zip");
+    info(`downloading FileLink ${p.version} for Windows`);
+    let shown = -1;
+    await download(p.setup, zip, { onProgress: (n, all) => {
+      const k = all ? Math.floor(n / all * 20) * 5 : -1;
+      if (k > shown) {
+        shown = k;
+        process.stdout.write(`\r  ${k}%  `);
+      }
+    } });
+    process.stdout.write("\n");
+    const x = spawnSync6("tar", ["-xf", zip, "-C", dir], { windowsHide: true });
+    const setup = path33.join(dir, "FileLink-Setup.exe");
+    if (x.status !== 0 || !fs35.existsSync(setup)) throw new Error("The download could not be unpacked");
+    spawn14(setup, [], { detached: true, stdio: "ignore" }).unref();
+    ok("the setup is open. Windows asks for the administrator once.");
+    say("  Afterwards the app and filelinkcli share one connection, and updates come by themselves.");
+  } catch (e) {
+    err(e.message);
+    process.exitCode = 1;
+  }
+}
+var asked = () => path33.join(process.env.LOCALAPPDATA || os29.homedir(), "FileLink", "app-asked.txt");
+function shouldOffer() {
+  return process.platform === "win32" && !fs35.existsSync(appPath()) && !fs35.existsSync(asked());
+}
+function offered() {
+  try {
+    fs35.mkdirSync(path33.dirname(asked()), { recursive: true });
+    fs35.writeFileSync(asked(), (/* @__PURE__ */ new Date()).toISOString());
+  } catch {
+  }
+}
+
+// filelink-cli/src/device/fromApp.mjs
+import fs36 from "node:fs";
+import net from "node:net";
+import os30 from "node:os";
+import path34 from "node:path";
+var nameFile = () => path34.join(process.env.LOCALAPPDATA || path34.join(os30.homedir(), "AppData", "Local"), "FileLink", "cli-pipe.txt");
+function askApp(body = {}, { file: file2 = nameFile(), most = 15e3 } = {}) {
+  let pipe;
+  try {
+    pipe = fs36.readFileSync(file2, "utf8").trim();
+  } catch {
+    return Promise.resolve(null);
+  }
+  if (!pipe) return Promise.resolve(null);
+  return new Promise((done) => {
+    let text2 = "";
+    const s = net.connect(pipe);
+    const end = (v) => {
+      clearTimeout(t);
+      s.destroy();
+      done(v);
+    };
+    const t = setTimeout(() => end(null), most);
+    s.on("connect", () => s.write(JSON.stringify({ v: 1, ...body }) + "\n"));
+    s.on("data", (d) => {
+      text2 += d;
+      if (text2.length > 2e4) return end(null);
+      if (!text2.includes("\n")) return;
+      try {
+        end(JSON.parse(text2.slice(0, text2.indexOf("\n"))));
+      } catch {
+        end(null);
+      }
+    });
+    s.on("error", () => end(null));
+    s.on("close", () => end(null));
+  });
+}
+async function fromApp({ askPassword: askPassword2, say: say2 = () => void 0, ...opts } = {}) {
+  let r = await askApp({}, opts);
+  while (r?.locked && askPassword2) {
+    const password = await askPassword2(r.error || "");
+    if (!password) return null;
+    r = await askApp({ password }, opts);
+  }
+  if (!r) return null;
+  if (r.locked) {
+    say2("FileLink on this PC is locked with a password. Open filelinkcli in a terminal and type it there.");
+    return null;
+  }
+  if (r.error) {
+    say2(r.error);
+    return null;
+  }
+  return r.deviceId && r.deviceToken && /^https?:\/\//.test(r.origin || "") && r.code ? r : null;
+}
+function hiddenInput(question2, input = process.stdin, output = process.stdout) {
+  if (!input.isTTY) return Promise.resolve("");
+  return new Promise((done) => {
+    output.write(question2);
+    let word = "";
+    input.setRawMode(true);
+    input.resume();
+    input.setEncoding("utf8");
+    const key = (d) => {
+      for (const ch of d) {
+        if (ch === "\r" || ch === "\n" || ch === "" || ch === "\x1B") {
+          input.off("data", key);
+          input.setRawMode(false);
+          input.pause();
+          output.write("\n");
+          return done(ch === "\r" || ch === "\n" ? word : "");
+        }
+        if (ch === "\b" || ch === "\x7F") word = word.slice(0, -1);
+        else if (ch >= " ") word += ch;
+      }
+    };
+    input.on("data", key);
+  });
+}
+var ONE_SHOT = new Set("overview run screen open type keys msg clip apps end power plans cancel devices ls send get versions tasks say play listen wake mkdir".split(" "));
+var asLine = (argv) => argv.map((a) => /\s/.test(a) && !a.includes('"') ? `"${a}"` : a).join(" ");
+
+// filelink-cli/src/cli/repl.mjs
+var DEFAULT_SITE = "https://filelinkhub.netlify.app";
+var LEGAL = [
+  ["/privacy", "Privacy Policy"],
+  ["/terms", "Terms of Service"],
+  ["/refunds", "Refund Policy"],
+  ["/cookies", "Cookie Policy"],
+  ["/delete-data", "Delete my data"],
+  ["/licenses", "Licenses"],
+  ["/help", "Help"]
+];
 var stickyExit = (l) => (l === "exit" || l === "quit") && process.stdin.isTTY && process.stdout.isTTY && !ctxRef.agentMode ? "dashboard" : l;
 var ctxRef = {};
 async function sendLeave(ctx2) {
   const st2 = ctx2?.state;
-  if (!st2?.deviceId || !st2?.deviceToken || ctx2.left) return;
+  if (!st2?.deviceId || !st2?.deviceToken || ctx2.left || ctx2.attached) return;
   ctx2.left = true;
   try {
     await fetch(`${st2.origin}/api/public/link`, {
@@ -13883,10 +16695,17 @@ async function sendLeave(ctx2) {
 async function main() {
   const argv = process.argv.slice(2);
   const [topCmd, ...topRest] = argv;
+  if (topCmd === "legal" || topCmd === "privacy" || topCmd === "terms") {
+    const site = String(savedConnection()?.origin || DEFAULT_SITE).replace(/\/+$/, "");
+    say(`${c.bold}Policies and help${c.reset}`);
+    for (const [path36, label] of LEGAL) say(`  ${label.padEnd(18)} ${c.blueBright}${site}${path36}${c.reset}`);
+    process.exit(0);
+  }
   if (topCmd === "--version" || topCmd === "-v" || topCmd === "version") {
     console.log(`filelink-cli ${cliVersion()}`);
     return;
   }
+  if (topCmd === "desktop" || topCmd === "app") return void await cmdDesktop();
   if (topCmd === "login") return void await cmdLogin(topRest[0]);
   if (topCmd === "signup") return void await cmdSignup(topRest[0]);
   if (topCmd === "logout") return void cmdLogout();
@@ -13912,7 +16731,7 @@ async function main() {
   ctx.agentMode = argv.includes("--agent");
   ctxRef = ctx;
   let [cmd, link, ...rest] = argv.filter((a) => a !== "--shell" && a !== "--agent");
-  const usage = `
+  const usage2 = `
 Usage:
   filelinkcli                      open the dashboard of your rooms (same as filelink)
   filelink connect <link or pairing code> [device name] [--shell] [--agent]
@@ -13927,155 +16746,194 @@ Usage:
   filelink ai-providers [add|test|on|off|up|down|remove]   connect AI providers with your own keys (next one is used when credit runs out)
   filelink room [online|localhost|own]   choose where a new room lives (3 options)
   filelink prefs [set|clear]       saved transfer-method preference
+  filelink desktop                 download and install the FileLink app for Windows
+  filelink legal                   privacy, terms, refunds, cookies, delete my data, licenses, help
   filelink --version
 `;
   let bannerShown = false;
-  if (cmd === void 0) {
-    const saved = savedConnection();
-    if (process.stdin.isTTY && process.stdout.isTTY) {
-      const room = await dashboardLoop({ sticky: true });
-      if (!room) process.exit(0);
-      banner();
-      bannerShown = true;
-      cmd = "connect";
-      link = roomLink(room);
-      rest = room.deviceName ? [room.deviceName] : [];
-    } else {
-      banner();
-      bannerShown = true;
-      if (saved) {
-        info(`starting FileLink: reconnecting to ${saved.roomName ? `"${saved.roomName}"` : "your last room"}`);
+  const oneShot = ONE_SHOT.has(cmd);
+  if (oneShot || cmd === void 0 && process.stdin.isTTY && process.stdout.isTTY) {
+    const app = await fromApp({
+      say: info,
+      askPassword: process.stdin.isTTY ? async (why) => {
+        if (why) err(why);
+        return hiddenInput("Password of this PC: ");
+      } : void 0
+    });
+    if (app) {
+      ctx.state = app;
+      ctx.attached = true;
+    } else if (oneShot) {
+      err("Open FileLink on this PC and go into a room, then try again. Or: filelinkcli connect <link or code>");
+      process.exit(1);
+    }
+  }
+  if (cmd === void 0 && !ctx.attached && process.stdin.isTTY && process.stdout.isTTY && shouldOffer()) {
+    const ask3 = readline6.createInterface({ input: process.stdin, output: process.stdout });
+    const a = await new Promise((go2) => ask3.question("Install the FileLink app for Windows too? (yes/no) ", go2));
+    ask3.close();
+    offered();
+    if (/^y(es)?$/i.test(a.trim())) await cmdDesktop();
+    else info("later: filelinkcli desktop");
+  }
+  if (!ctx.attached) {
+    if (cmd === void 0) {
+      const saved2 = savedConnection();
+      if (process.stdin.isTTY && process.stdout.isTTY) {
+        const room = await dashboardLoop({ sticky: true });
+        if (!room) process.exit(0);
+        await animatedBanner();
+        bannerShown = true;
         cmd = "connect";
-        link = saved.link;
-        rest = saved.name ? [saved.name] : [];
+        link = roomLink(room);
+        rest = room.deviceName ? [room.deviceName] : [];
       } else {
-        const typed = await askForLink();
-        if (typed) {
+        banner();
+        bannerShown = true;
+        if (saved2) {
+          info(`starting FileLink: reconnecting to ${saved2.roomName ? `"${saved2.roomName}"` : "your last room"}`);
           cmd = "connect";
-          link = typed;
-          rest = [];
+          link = saved2.link;
+          rest = saved2.name ? [saved2.name] : [];
+        } else {
+          const typed = await askForLink();
+          if (typed) {
+            cmd = "connect";
+            link = typed;
+            rest = [];
+          }
         }
       }
     }
-  }
-  if (cmd !== "connect") {
-    if (!bannerShown) banner();
-    say(usage);
-    process.exit(0);
-  }
-  const { origin, code } = parseLink(link);
-  const deviceName = rest.join(" ").trim() || os24.hostname();
-  const account = loadAccount();
-  if (account) info(`signed in as ${account.username}`);
-  if (!ctx.agentMode) {
-    const bgRoom = findRoom(origin, code);
-    if (bgRoom && isBackground(bgRoom) && pauseBackground(bgRoom)) {
-      info("background mode is paused while this terminal is open; it starts again when you close it");
-      process.once("exit", () => resumeBackground(bgRoom));
-    }
-  }
-  const registerBody = JSON.stringify({
-    action: "register",
-    code,
-    deviceName,
-    platform: `${os24.platform()} ${ctx.agentMode ? "agent" : "cli"}`,
-    agent: ctx.agentMode,
-    clientKind: ctx.agentMode ? "agent" : "cli",
-    osInfo: detectOS(),
-    deviceKey: getDeviceKey() || void 0,
-    machineId: getMachineId() || void 0,
-    osUser: getOsUser() || void 0,
-    userId: account?.userId,
-    userToken: account?.userToken
-  });
-  let res;
-  for (let tries = 0; ; tries++) {
-    try {
-      res = await fetch(`${origin}/api/public/link`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: registerBody,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-      });
-      if (![502, 503, 504].includes(res.status)) break;
-    } catch {
-    }
-    if (tries === 0) info(`can't reach ${origin} \u2014 retrying every ${secs(RECONNECT_MS)} (Ctrl+C to stop)`);
-    await sleep(reconnectDelay(tries));
-  }
-  const data = await res.json().catch(() => ({ error: "Bad response" }));
-  if (!res.ok || data.error) {
-    err(data.error || "Could not connect");
-    process.exit(1);
-  }
-  const roomCode2 = data.room.code || code;
-  ctx.state = {
-    origin,
-    code: roomCode2,
-    roomName: data.room.name,
-    deviceId: data.device.id,
-    deviceToken: data.device.token,
-    deviceName: data.device.name
-  };
-  saveState(ctx.state);
-  if (ctx.agentMode) writeAgentPid({ code: roomCode2 });
-  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-    process.on(sig, () => void sendLeave(ctx).finally(() => process.exit(0)));
-  }
-  if (data.device.approved === false) {
-    say("");
-    info(`"${data.room.name}" requires the room owner to approve new devices`);
-    info("waiting for approval (gives up after 15 minutes) \u2014 Ctrl+C to cancel");
-    const giveUpAt = Date.now() + 15 * 60 * 1e3;
-    for (; ; ) {
-      if (Date.now() > giveUpAt) {
-        err("no approval after 15 minutes \u2014 ask the room owner, then run this again");
-        process.exit(1);
-      }
-      await new Promise((r) => setTimeout(r, 4e3));
-      try {
-        const hb = await api("heartbeat", {}, { timeoutMs: REQUEST_TIMEOUT_MS });
-        if (hb.pending === false) break;
-      } catch {
-      }
-    }
-    ok("approved \u2014 connecting");
-  }
-  if (!ctx.agentMode) {
-    const choice = await firstConnectChoices({ origin, code: roomCode2, roomName: data.room.name, deviceName: ctx.state.deviceName, flagControl: ctx.shellEnabled });
-    if (choice.control) ctx.shellEnabled = true;
-    if (choice.controlMs) {
-      ctx.controlUntil = Date.now() + choice.controlMs;
-      info("remote control is allowed for one hour, then it switches off by itself");
-    }
-    if (choice.mode === "background" && choice.asked) {
-      const note = enableBackground({ origin, code: roomCode2, deviceName: ctx.state.deviceName, control: choice.control });
-      ok(`FileLink is now running in the background for "${data.room.name}". ${note}`);
-      info("Open filelinkcli any time to see your rooms.");
+    if (cmd !== "connect") {
+      if (!bannerShown) await animatedBanner();
+      say(usage2);
       process.exit(0);
     }
+    const { origin, code } = parseLink(link);
+    const deviceName = rest.join(" ").trim() || os31.hostname();
+    const account = loadAccount();
+    if (account) info(`signed in as ${account.username}`);
+    if (!ctx.agentMode) {
+      const bgRoom = findRoom(origin, code);
+      if (bgRoom && isBackground(bgRoom) && pauseBackground(bgRoom)) {
+        info("background mode is paused while this terminal is open; it starts again when you close it");
+        process.once("exit", () => resumeBackground(bgRoom));
+      }
+    }
+    const registerBody = JSON.stringify({
+      action: "register",
+      code,
+      deviceName,
+      platform: `${os31.platform()} ${ctx.agentMode ? "agent" : "cli"}`,
+      agent: ctx.agentMode,
+      clientKind: ctx.agentMode ? "agent" : "cli",
+      osInfo: detectOS(),
+      deviceKey: getDeviceKey() || void 0,
+      machineId: getMachineId() || void 0,
+      osUser: getOsUser() || void 0,
+      userId: account?.userId,
+      userToken: account?.userToken
+    });
+    let res;
+    for (let tries = 0; ; tries++) {
+      try {
+        res = await fetch(`${origin}/api/public/link`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: registerBody,
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        });
+        if (![502, 503, 504].includes(res.status)) break;
+      } catch {
+      }
+      if (tries === 0) info(`can't reach ${origin} \u2014 retrying every ${secs(RECONNECT_MS)} (Ctrl+C to stop)`);
+      await sleep(reconnectDelay(tries));
+    }
+    const data = await res.json().catch(() => ({ error: "Bad response" }));
+    if (!res.ok || data.error) {
+      err(data.error || "Could not connect");
+      process.exit(1);
+    }
+    const roomCode2 = data.room.code || code;
+    ctx.state = {
+      origin,
+      code: roomCode2,
+      roomName: data.room.name,
+      deviceId: data.device.id,
+      deviceToken: data.device.token,
+      deviceName: data.device.name
+    };
+    saveState(ctx.state);
+    if (ctx.agentMode) writeAgentPid({ code: roomCode2 });
+    for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+      process.on(sig, () => void sendLeave(ctx).finally(() => process.exit(0)));
+    }
+    if (data.device.approved === false) {
+      say("");
+      info(`"${data.room.name}" requires the room owner to approve new devices`);
+      info("waiting for approval (gives up after 15 minutes) \u2014 Ctrl+C to cancel");
+      const giveUpAt = Date.now() + 15 * 60 * 1e3;
+      for (; ; ) {
+        if (Date.now() > giveUpAt) {
+          err("no approval after 15 minutes \u2014 ask the room owner, then run this again");
+          process.exit(1);
+        }
+        await new Promise((r) => setTimeout(r, 4e3));
+        try {
+          const hb = await api("heartbeat", {}, { timeoutMs: REQUEST_TIMEOUT_MS });
+          if (hb.pending === false) break;
+        } catch {
+        }
+      }
+      ok("approved \u2014 connecting");
+    }
+    if (!ctx.agentMode) {
+      const choice = await firstConnectChoices({ origin, code: roomCode2, roomName: data.room.name, deviceName: ctx.state.deviceName, flagControl: ctx.shellEnabled });
+      if (choice.control) ctx.shellEnabled = true;
+      if (choice.controlMs) {
+        ctx.controlUntil = Date.now() + choice.controlMs;
+        info("remote control is allowed for one hour, then it switches off by itself");
+      }
+      if (choice.mode === "background" && choice.asked) {
+        const note = enableBackground({ origin, code: roomCode2, deviceName: ctx.state.deviceName, control: choice.control });
+        ok(`FileLink is now running in the background for "${data.room.name}". ${note}`);
+        info("Open filelinkcli any time to see your rooms.");
+        process.exit(0);
+      }
+    }
+    say("");
+    ok(`connected to "${data.room.name}" as ${ctx.state.deviceName}`);
+    process.on("unhandledRejection", (e) => err(`background problem (still running): ${e?.message || e}`));
+    info(`room code ${roomCode2} \xB7 ${data.devices.filter((d) => d.online).length} device(s) online`);
+    if (ctx.agentMode) info(ctx.shellEnabled ? "background agent mode \u2014 remote shell ENABLED by --shell" : "background agent mode \u2014 remote shell disabled (start with --shell to allow)");
+    else if (ctx.shellEnabled) info("remote shell enabled \u2014 the dashboard can run commands on this PC");
+  } else if (!oneShot) {
+    await animatedBanner();
+    ok(`connected to "${ctx.state.roomName}" through the FileLink app on this PC`);
+    info("rooms shows your other rooms");
+    process.on("unhandledRejection", (e) => err(`background problem (still running): ${e?.message || e}`));
   }
-  say("");
-  ok(`connected to "${data.room.name}" as ${ctx.state.deviceName}`);
-  process.on("unhandledRejection", (e) => err(`background problem (still running): ${e?.message || e}`));
-  info(`room code ${roomCode2} \xB7 ${data.devices.filter((d) => d.online).length} device(s) online`);
-  if (ctx.agentMode) info(ctx.shellEnabled ? "background agent mode \u2014 remote shell ENABLED by --shell" : "background agent mode \u2014 remote shell disabled (start with --shell to allow)");
-  else if (ctx.shellEnabled) info("remote shell enabled \u2014 the dashboard can run commands on this PC");
-  help();
+  if (!oneShot) help();
   let userExit = false;
   let cwd = "/";
   let remote = null;
-  const bg = createBackgroundLoops({ onActivity: () => rl.prompt() });
-  await bg.announceShare();
-  info(`sharing this folder live: ${ctx.sharedRoot}`);
-  startClipboardMonitor();
-  bg.start();
+  const bg = ctx.attached ? { start() {
+  }, stop() {
+  } } : createBackgroundLoops({ onActivity: () => rl.prompt() });
+  if (!ctx.attached) {
+    await bg.announceShare();
+    info(`sharing this folder live: ${ctx.sharedRoot}`);
+    startClipboardMonitor();
+    bg.start();
+  }
   let toolbar = null;
-  if (!ctx.agentMode) toolbar = installToolbar({ onClick: (id) => {
+  if (!ctx.agentMode && !oneShot) toolbar = installToolbar({ onClick: (id) => {
     if (!ctx.aiMode) queue = queue.then(() => handleLine(id === "exit" ? "exit" : id));
   } });
-  const rl = readline4.createInterface({ input: toolbar ? toolbar.input : process.stdin, output: process.stdout });
+  const rl = readline6.createInterface({ input: toolbar ? toolbar.input : process.stdin, output: process.stdout });
   const prompt = () => {
+    if (oneShot) return;
     let prefix;
     if (ctx.aiMode) {
       prefix = `${c.bold}${c.cyan}ai${c.reset}${ctx.aiTargets.length ? ` ${c.dim}\u2192${ctx.aiTargets.join(",")}${c.reset}` : ""}> `;
@@ -14091,6 +16949,10 @@ Usage:
   };
   prompt();
   let queue = Promise.resolve();
+  if (oneShot) {
+    await handleLine(asLine(argv));
+    process.exit(process.exitCode ?? 0);
+  }
   rl.on("line", (input) => {
     queue = queue.then(() => handleLine(input));
   });
@@ -14134,9 +16996,14 @@ Usage:
         prompt();
         return;
       }
+      if (ctx.attached && !remote && (lower === "share" || lower === "settings")) {
+        info("The FileLink app decides this here: open it, then Settings, Live control.");
+        prompt();
+        return;
+      }
       if (lower === "share" && !remote) {
-        const dir = path26.resolve(process.cwd(), arg || ".");
-        if (!fs28.existsSync(dir)) throw new Error(`No such folder: ${dir}`);
+        const dir = path35.resolve(process.cwd(), arg || ".");
+        if (!fs37.existsSync(dir)) throw new Error(`No such folder: ${dir}`);
         ctx.sharedRoot = dir;
         await api("share", { sharedRoot: ctx.sharedRoot });
         ok(`now sharing ${dir} live`);
@@ -14255,6 +17122,15 @@ Usage:
         case "tasks":
           await cmdTasks();
           break;
+        case "details":
+          await cmdDetails(args);
+          break;
+        case "record":
+          await cmdRecord(args);
+          break;
+        case "recordings":
+          await cmdRecordings(args);
+          break;
         case "listen":
           await cmdListen(args);
           break;
@@ -14309,7 +17185,7 @@ Usage:
             stopWatch();
             bg.stop();
             toolbar?.stop();
-            const r = spawnSync6(process.execPath, [process.argv[1], "connect", roomLink(room), ...room.deviceName ? [room.deviceName] : []], { stdio: "inherit" });
+            const r = spawnSync7(process.execPath, [process.argv[1], "connect", roomLink(room), ...room.deviceName ? [room.deviceName] : []], { stdio: "inherit" });
             process.exit(r.status ?? 0);
           }
           toolbar?.resume();
@@ -14323,11 +17199,14 @@ Usage:
           userExit = true;
           rl.close();
           return;
-        default:
-          err(`Unknown command: ${name} \u2014 type help`);
+        default: {
+          const yes = async (q) => /^y(es)?$/i.test(String(await new Promise((go2) => rl.question(`${q} (yes/no) `, go2))).trim());
+          if (!await controlCommand(lower, words(line).slice(1), yes)) err(`Unknown command: ${name} \u2014 type help`);
+        }
       }
     } catch (e) {
       err(e.message);
+      if (oneShot) process.exitCode = 1;
     }
     prompt();
   }

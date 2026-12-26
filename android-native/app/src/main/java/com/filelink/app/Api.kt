@@ -222,6 +222,8 @@ object Api {
         }
         if (user != null) body.put("userId", user.userId).put("userToken", user.userToken)
         for ((k, v) in fields) body.put(k, toJson(v))
+        // The server sees that it is the owner of the room, so the PC does not ask this same phone.
+        if (user == null && (action == "rpc" || action == "control" || action == "rpcExec")) store?.getUser()?.let { body.put("userId", it.userId).put("userToken", it.userToken) }
         val first = store?.preferredSite() ?: 0
         val order = sites.indices.sortedBy { if (it == first) -1 else it }
         var last: Exception = IOException("No connection")
@@ -397,6 +399,10 @@ object Api {
     /** One picture of the PC screen as base64 JPEG. */
     /** How big and how fast the pointer is on the live screen. Kept on this phone. */
     val pointerSize get() = store?.number("pointerSize", 0.8f) ?: 0.8f
+    /** The live screen the old way: single pictures through the server. */
+    var livePictures: Boolean
+        get() = (store?.number("livePictures", 0f) ?: 0f) > 0f
+        set(v) { store?.setNumber("livePictures", if (v) 1f else 0f) }
     val pointerSpeed get() = store?.number("pointerSpeed", 1f) ?: 1f
     fun keepPointer(size: Float? = null, speed: Float? = null) { size?.let { store?.setNumber("pointerSize", it) }; speed?.let { store?.setNumber("pointerSpeed", it) } }
 

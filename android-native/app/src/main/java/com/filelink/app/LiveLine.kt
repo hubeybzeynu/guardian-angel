@@ -51,6 +51,10 @@ internal class LiveLine(ctx: Context, private val scope: CoroutineScope, private
         isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
         isClickable = false; isFocusable = false
         addJavascriptInterface(Bridge(), "phone")
+        // Without this Android draws a big play button until the first picture is there.
+        webChromeClient = object : android.webkit.WebChromeClient() {
+            override fun getDefaultVideoPoster(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        }
     }
 
     private inner class Bridge {
@@ -147,6 +151,9 @@ async function start(ice, ips) {
       onSize: (w, h) => post({ t: "size", w, h }), onPointer: (x, y) => post({ t: "pointer", x, y }), onEnd: () => post({ t: "end" }),
     });
     await peer.start();
+    // Connected, but no picture arrives: the old way is better than a black screen.
+    for (let i = 0; i < 60 && !video.videoWidth; i++) await new Promise((r) => setTimeout(r, 100));
+    if (!video.videoWidth) { peer.close(); throw new Error("No video arrived"); }
     post({ t: "open" });
   } catch (e) { post({ t: "failed", text: String((e && e.message) || e) }); }
 }
