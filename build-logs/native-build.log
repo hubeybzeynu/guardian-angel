@@ -11,8 +11,8 @@ Daemon will be stopped at the end of the build
 > Task :app:generateDemoReleaseResources
 > Task :app:packageDemoReleaseResources
 > Task :app:createDemoReleaseCompatibleScreenManifests
-> Task :app:extractDeepLinksDemoRelease
 > Task :app:mergeDemoReleaseResources
+> Task :app:extractDeepLinksDemoRelease
 > Task :app:parseDemoReleaseLocalResources
 > Task :app:processDemoReleaseMainManifest
 > Task :app:processDemoReleaseManifest
@@ -78,11 +78,11 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:generateRealReleaseAssets UP-TO-DATE
 > Task :app:mergeRealReleaseAssets
 > Task :app:extractRealReleaseVersionControlInfo
-> Task :app:optimizeRealReleaseResources
 > Task :app:compressRealReleaseAssets
 > Task :app:collectRealReleaseDependencies
 > Task :app:sdkRealReleaseDependencyData
 > Task :app:writeRealReleaseAppMetadata
+> Task :app:optimizeRealReleaseResources
 > Task :app:writeRealReleaseSigningConfigVersions
 > Task :app:compileDemoReleaseKotlin
 > Task :app:compileRealReleaseKotlin
@@ -203,17 +203,17 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:compileRealReleaseJavaWithJavac
 > Task :app:generateRealReleaseLintVitalReportModel
 > Task :app:mergeDemoReleaseJavaResource
-> Task :app:lintVitalAnalyzeDemoRelease
 > Task :app:mergeDexDemoRelease
+> Task :app:lintVitalAnalyzeDemoRelease
 > Task :app:dexBuilderRealRelease
 > Task :app:compileDemoReleaseArtProfile
 > Task :app:mergeDexRealRelease
 > Task :app:mergeRealReleaseGlobalSynthetics
 > Task :app:compileRealReleaseArtProfile
 > Task :app:processRealReleaseJavaRes
+> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageDemoRelease
 > Task :app:createDemoReleaseApkListingFileRedirect
-> Task :app:mergeRealReleaseJavaResource
 > Task :app:packageRealRelease
 > Task :app:createRealReleaseApkListingFileRedirect
 > Task :app:lintVitalAnalyzeRealRelease
@@ -224,7 +224,7 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:lintVitalRealRelease
 > Task :app:assembleRealRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798269304459.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798271012044.json
 
-BUILD SUCCESSFUL in 3m
+BUILD SUCCESSFUL in 2m 47s
 96 actionable tasks: 96 executed
