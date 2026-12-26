@@ -142,6 +142,11 @@ fun RemoteFullScreen(
     onAlert: () -> Unit = {},
     onSendFile: () -> Unit = {},
     onExplorer: () -> Unit = {},
+    /** Real video in place of single pictures. */
+    video: (@Composable (Modifier) -> Unit)? = null, videoOn: Boolean = false,
+    /** Set on the direct line: the PC follows the finger while it moves, and drags along with it. */
+    onMove: ((Int, Int) -> Unit)? = null, onHold: ((Boolean, Int, Int) -> Unit)? = null,
+    seenAt: Offset? = null,
 ) {
     val scope = rememberCoroutineScope()
     val mark = remember { PointerMark() }
@@ -230,6 +235,11 @@ fun RemoteFullScreen(
     val sx = screen.first
     val sy = screen.second
 
+    var movedAt by remember { mutableLongStateOf(0L) }
+    var dragging by remember { mutableStateOf(false) }
+    // Somebody at the PC moves the mouse: the pointer here goes along.
+    LaunchedEffect(seenAt) { if (seenAt != null && System.currentTimeMillis() - movedAt > 250) cursor = seenAt }
+
     fun px(o: Offset) = (o.x.coerceIn(0f, 1f) * sx).toInt() to (o.y.coerceIn(0f, 1f) * sy).toInt()
 
     // Any tap on a control (menu, full screen, settings, tools) stamps this, so the same touch can never also click the PC.
@@ -240,6 +250,8 @@ fun RemoteFullScreen(
         if (menu) { menu = false; rpage = 0; return }   // a tap outside an open menu only closes it
         val now = System.currentTimeMillis()
         val at = px(cursor)
+        // Straight to the PC there is no need to wait: Windows itself makes a double click of two quick ones.
+        if (onMove != null) { click(at.first, at.second, "left", false); return }
         if (now - lastTapAt < 320) {
             pendingTap?.cancel(); pendingTap = null; lastTapAt = 0
             click(at.first, at.second, "left", true)
@@ -254,11 +266,14 @@ fun RemoteFullScreen(
             (cursor.y + d.y * gain / heightPx).coerceIn(0f, 1f),
         )
         if (trail.isNotEmpty()) trail = trail + cursor
+        movedAt = System.currentTimeMillis()
+        if (penNow != Pen.Highlight || trail.isEmpty()) onMove?.let { val p = px(cursor); it(p.first, p.second) }
     }
-    fun holdStart() { trail = listOf(cursor) }
+    fun holdStart() { trail = listOf(cursor); if (penNow != Pen.Highlight) onHold?.let { val p = px(cursor); it(true, p.first, p.second); dragging = true } }
     fun holdEnd() {
         val t = trail
         trail = emptyList()
+        if (dragging) { dragging = false; val p = px(cursor); onHold?.invoke(false, p.first, p.second); return }
         if (t.size >= 2) {
             if (penNow == Pen.Highlight) {
                 // A selection box: drag from the corner where the finger went down to the corner where it was lifted.
@@ -348,12 +363,14 @@ fun RemoteFullScreen(
                             )
                         },
                     )
-                    val ratio = if (frame != null) frame.width.toFloat() / frame.height else sx.toFloat() / sy.coerceAtLeast(1)
+                    val ratio = if (frame != null && !videoOn) frame.width.toFloat() / frame.height else sx.toFloat() / sy.coerceAtLeast(1)
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(0.4f, 4f))
                             .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y },
                     ) {
-                        if (frame != null) Image(frame.asImageBitmap(), "PC screen", Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
+                        if (video != null) video(Modifier.matchParentSize())
+                        if (videoOn) Unit
+                        else if (frame != null) Image(frame.asImageBitmap(), "PC screen", Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
                         else Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                             if (live) ClaudeSpinner() else Text("Live view is off", color = Color(0xFF8A8A8A))
                         }
@@ -658,17 +675,6 @@ private fun LiveSettings(
             }
             Stepper("Pointer size", "${(size * 100).toInt()}%", size, 0.4f..2f, 0.1f, onSize)
             Stepper("Pointer speed", "${"%.1f".format(speed)}×", speed, 0.5f..3f, 0.1f, onSpeed)
-            var q by remember { mutableStateOf(Api.liveQuality) }
-            Text("Picture", style = MaterialTheme.typography.labelMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Fast", "Balanced", "Sharp").forEachIndexed { i, l ->
-                    Box(
-                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (q == i) MaterialTheme.colorScheme.primary else Color(0xFF2C2C2E))
-                            .clickable { q = i; Api.liveQuality = i },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(l, fontSize = 12.sp, maxLines = 1, color = if (q == i) MaterialTheme.colorScheme.onPrimary else Color.White) }
-                }
-            }
         }
     }
 }
