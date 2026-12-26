@@ -395,8 +395,6 @@ object Api {
     }
 
     /** One picture of the PC screen as base64 JPEG. */
-    /** Live picture quality: 0 = Fast (small), 1 = Balanced, 2 = Sharp. Older agents ignore it. */
-    @Volatile var liveQuality = 1
     /** How big and how fast the pointer is on the live screen. Kept on this phone. */
     val pointerSize get() = store?.number("pointerSize", 0.8f) ?: 0.8f
     val pointerSpeed get() = store?.number("pointerSpeed", 1f) ?: 1f
@@ -406,15 +404,13 @@ object Api {
     class LiveFrame(val seq: Int, val width: Int, val height: Int, val px: Int, val py: Int, val image: String?, val wait: Int = 0)
 
     suspend fun liveFrame(s: RoomSession, target: String): LiveFrame {
-        val (scale, q, fps) = when (liveQuality) { 0 -> Triple(0.45, 50, 12); 2 -> Triple(1.0, 80, 6); else -> Triple(0.62, 62, 10) }
-        val r = rpc(s, target, "liveFrame", mapOf("scale" to scale, "quality" to q, "fps" to fps))
+        val r = rpc(s, target, "liveFrame", mapOf("scale" to 0.62, "quality" to 62, "fps" to 10))
         val p = r.optJSONObject("pointer")
         return LiveFrame(r.optInt("seq"), r.optInt("width"), r.optInt("height"), p?.optInt("x", -1) ?: -1, p?.optInt("y", -1) ?: -1, r.optString("image").ifBlank { null }, r.optInt("wait"))
     }
 
     suspend fun screenshot(s: RoomSession, target: String): String {
-        val (scale, q) = when (liveQuality) { 0 -> 0.5 to 60; 2 -> 1.0 to 90; else -> 0.72 to 78 }
-        val r = rpc(s, target, "screenshot", mapOf("preview" to true, "scale" to scale, "quality" to q))
+        val r = rpc(s, target, "screenshot", mapOf("preview" to true, "scale" to 0.72, "quality" to 78))
         val err = r.optString("error")
         if (err.isNotBlank()) throw ApiException(err, 500)
         val img = r.optString("image").ifBlank { r.optString("data") }

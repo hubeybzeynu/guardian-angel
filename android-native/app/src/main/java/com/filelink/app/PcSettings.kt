@@ -52,6 +52,46 @@ private fun Choice(name: String, value: String, enabled: Boolean, options: List<
     }
 }
 
+/** The same list as on the website (pcSettings.ts) and on the PC. */
+private val THINGS = listOf(
+    Triple("permission", "Mouse and keyboard", "Click, type and use the windows"), Triple("screen", "See the screen", "Live video and pictures"),
+    Triple("commands", "Run commands", "Command Prompt, PowerShell and programs"), Triple("files", "Open files", "See and copy files and folders"),
+    Triple("change", "Change files", "Save, rename, move and delete"), Triple("power", "Shut down and restart", "Also sleep, lock and sign out"),
+    Triple("clipboard", "Clipboard", "Read and fill what was copied"), Triple("sound", "Microphone and speakers", "Listen, speak and play sound"),
+)
+private fun mayOf(s: JSONObject, k: String) = s.optString(k).ifBlank { if (k == "permission" || k == "commands" || k == "power") "ask" else "always" }
+
+/** Everything that can be done on the PC from outside, each allowed, asked or never, and one press for all of it. */
+@Composable
+private fun Permissions(s: JSONObject, enabled: Boolean, set: (Map<String, String>) -> Unit) {
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val open = THINGS.all { mayOf(s, it.first) == "always" }
+    fun all(v: String) = set(THINGS.associate { it.first to v })
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("What may be done on it from outside", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+        Button(onClick = { if (!open) all("always") }, enabled = enabled, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) { Text(if (open) "Everything is allowed" else "Allow everything") }
+        OutlinedButton(onClick = { all("ask") }, enabled = enabled, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) { Text("Ask for everything") }
+        THINGS.forEach { (k, name, sub) ->
+            val now = mayOf(s, k)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, fontWeight = FontWeight.Medium)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = grey)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.background).padding(3.dp)) {
+                    listOf("always" to "Allow", "ask" to "Ask", "never" to "Never").forEach { (v, t) ->
+                        val on = now == v; val c = MaterialTheme.colorScheme
+                        Box(
+                            Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(8.dp)).background(if (!on) Color.Transparent else if (v == "never") c.error else c.primary)
+                                .clickable(enabled = enabled && !on, onClickLabel = "$name: $t") { set(mapOf(k to v)) },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(t, fontWeight = FontWeight.SemiBold, color = if (!on) grey else if (v == "never") c.onError else c.onPrimary) }
+                    }
+                }
+            }
+        }
+        Text("Ask: somebody says yes first. A yes for commands and shutting down counts once. What you allow can then be done by everybody in the room and by the AI assistants you connected.", style = MaterialTheme.typography.bodySmall, color = grey)
+    }
+}
+
 /** Who may control this PC, what its screen shows then, its password and who is on it. The room's owner can change all of it here. */
 @Composable
 internal fun PcSettingsSection(session: RoomSession, pc: String, head: @Composable (String) -> Unit) {
@@ -97,10 +137,8 @@ internal fun PcSettingsSection(session: RoomSession, pc: String, head: @Composab
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (!may) Text("Only the owner of this room can change these. Sign in with that account.", color = grey, style = MaterialTheme.typography.bodyMedium)
             val on = may && !busy
-            Choice("Who may use its mouse and keyboard", s.optString("permission"), on, listOf(
-                Triple("ask", "Ask first", "Somebody says yes each time"), Triple("always", "Always allow", "For a PC where nobody sits"), Triple("never", "Don't allow", "Nobody from outside"),
-            )) { change("permission", it) }
-            if (s.optString("permission") == "ask") Choice("Where to ask", s.optString("askOn"), on, listOf(
+            Permissions(s, on) { c -> c.forEach { (k, v) -> s.put(k, v) }; run("pcSettingsSet", mapOf("targets" to listOf(pc), "settings" to c)) }
+            if (THINGS.any { mayOf(s, it.first) == "ask" }) Choice("Where to ask", s.optString("askOn"), on, listOf(
                 Triple("both", "PC and phone", "The first answer counts"), Triple("phone", "Only my phone", "The person at the PC is not asked"), Triple("pc", "Only on the PC", "Whoever sits there decides"),
             )) { change("askOn", it) }
             Choice("Coloured screen while it is used from outside", s.optString("cover"), on, listOf(
@@ -160,6 +198,15 @@ internal fun PcSettingsSection(session: RoomSession, pc: String, head: @Composab
 
     head("Who uses this PC")
     val accounts = i.optJSONArray("accounts")
+    val here = (0 until (accounts?.length() ?: 0)).count { accounts!!.getJSONObject(it).optBoolean("now") }
+    val reach = i.optJSONArray("people")?.length() ?: 0
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf("${accounts?.length() ?: 0}" to "accounts used it", "$here" to "signed in now", "$reach" to "connected now").forEach { (n, t) ->
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f)) {
+                Column(Modifier.padding(12.dp)) { Text(n, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(t, style = MaterialTheme.typography.bodySmall, color = grey) }
+            }
+        }
+    }
     if (accounts == null || accounts.length() == 0) Text("No account has signed in on it since this list started.", color = grey)
     else for (n in 0 until accounts.length()) {
         val a = accounts.getJSONObject(n)
@@ -232,7 +279,7 @@ fun PcAskWatch(store: Store) {
         }
     }
     val a = ask ?: return
-    val control = a.optString("kind") == "control"
+    val control = a.optString("kind") != "question" && a.optString("kind") != "ask"; val join = a.optString("kind") == "join"
     fun answer(yes: Boolean) {
         val u = store.getUser() ?: return
         scope.launch {
@@ -242,11 +289,11 @@ fun PcAskWatch(store: Store) {
     }
     AlertDialog(
         onDismissRequest = { ask = null },
-        title = { Text(if (control) "${a.optString("who")} wants to control ${a.optString("device")}" else "${a.optString("who")} asks, on ${a.optString("device")}") },
+        title = { Text(if (join) "${a.optString("who")} wants to connect" else if (control) "${a.optString("who")} wants to control ${a.optString("device")}" else "${a.optString("who")} asks, on ${a.optString("device")}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 a.optString("text").ifBlank { null }?.let { Text(it) }
-                OutlinedTextField(note, { note = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Write something back (optional)") }, shape = RoundedCornerShape(10.dp))
+                if (!join) OutlinedTextField(note, { note = it.take(500) }, Modifier.fillMaxWidth(), label = { Text("Write something back (optional)") }, shape = RoundedCornerShape(10.dp))
                 problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },

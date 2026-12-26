@@ -112,11 +112,16 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     var marksOn by remember { mutableStateOf(true) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pointerSize by remember { mutableFloatStateOf(Api.pointerSize) }
+    // The direct line: `shown` as soon as there is something to look at, `line` when mouse and keyboard go over it.
+    var shown by remember { mutableStateOf<LiveLine?>(null) }
+    var line by remember { mutableStateOf<LiveLine?>(null) }
+    var seenAt by remember { mutableStateOf<Offset?>(null) }
     fun show(what: String) {
         did = Did(what)
         if (marksOn) scope.launch { mark.show(when (what) { "up" -> PointerMark.Kind.Up; "down" -> PointerMark.Kind.Down; "right" -> PointerMark.Kind.RightClick; else -> PointerMark.Kind.Click }) }
     }
     suspend fun ctl(id: String, command: String, extra: Map<String, Any?> = emptyMap()): org.json.JSONObject {
+        line?.let { return it.call(command, extra) }
         if (practice == null) return Api.control(session, id, command, extra)
         practice.run(command, extra); frame = practice.picture()
         return org.json.JSONObject()
@@ -151,12 +156,26 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         }
     }
 
-    // Live view: five requests are on the way at once and each brings a frame, so the picture stays smooth on a slow connection.
+    // Live view: real video straight from the PC. Only where that is not possible (an old FileLink there, a network that blocks it):
+    // five requests are on the way at once and each brings a frame, so the picture stays smooth on a slow connection.
     // A PC with an older agent gets one picture after another, as before.
     LaunchedEffect(live, target?.id) {
         if (practice != null) { frame = if (live) practice.picture() else null; return@LaunchedEffect }
         if (!live) { frame = null; return@LaunchedEffect }
         val t = target ?: return@LaunchedEffect
+        while (true) {
+            val v = LiveLine(appCtx, this, session, t.id)
+            v.onSize = { w, h -> if (w > 0 && h > 0) screen = w to h }
+            v.onPointer = { x, y -> if (!held) { val p = Offset(x.toFloat() / screen.first, y.toFloat() / screen.second); at = p; seenAt = p } }
+            shown = v
+            try { v.start(); line = v; note = null; v.ended.await() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                val m = e.message ?: ""
+                if (m.contains("did not allow") || m.contains("switched off")) { fail(e); live = false }
+                break
+            } finally { line = null; shown = null; v.close() }
+        }
         var last = 0; var old = false; var bad = 0
         kotlinx.coroutines.coroutineScope {
             repeat(5) { n ->
@@ -217,7 +236,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     fun act(block: suspend () -> Unit) {
         scope.launch {
-            busy = true
+            busy = line == null
             try {
                 block(); note = null; inUse = false
             } catch (e: Exception) {
@@ -271,6 +290,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     fun slideBy(x: Float, y: Float) {
         val t = target ?: return
         at = Offset((at.x + x).coerceIn(0f, 1f), (at.y + y).coerceIn(0f, 1f)); lastPoint = here()
+        line?.let { l -> val p = here(); scope.launch { try { l.move(p.first, p.second) } catch (e: Exception) { fail(e) } }; return }
         if (moving) return
         moving = true
         scope.launch { var sent: Pair<Int, Int>? = null; try { while (sent != here()) { sent = here(); ctl(t.id, "cursorMove", mapOf("x" to sent.first, "y" to sent.second)); delay(if (practice != null) 16 else 60) } } catch (e: Exception) { fail(e) }; moving = false }
@@ -278,6 +298,8 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     fun slide(d: Offset) = slideBy(d.x * 1.6f / 1000f, d.y * 1.6f / 1000f * screen.first / screen.second)
     /** How far the finger went, as a part of the screen. */
+    fun hold(down: Boolean, x: Int, y: Int) { val t = target ?: return; at = Offset(x.toFloat() / screen.first, y.toFloat() / screen.second); act { ctl(t.id, if (down) "cursorDown" else "cursorUp", mapOf("x" to x, "y" to y, "button" to "left")) } }
+    fun goTo(x: Int, y: Int) { at = Offset(x.toFloat() / screen.first, y.toFloat() / screen.second); line?.let { l -> scope.launch { try { l.move(x, y) } catch (e: Exception) { fail(e) } } } }
     val slideNow by rememberUpdatedState<(Float, Float) -> Unit> { x, y -> slideBy(x, y) }
 
     var openLinkSheet by remember { mutableStateOf(false) }
@@ -343,6 +365,8 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         onExec = { cmd, line -> Api.exec(session, target.id, cmd, line) },
         onShell = { sh, line, cwd, onCall, out -> Api.runShell(session, target.id, sh, line, cwd, onCall, out) },
         onLiveCmd = { id, text -> if (text == null) Api.liveStop(session, target.id, id) else Api.liveInput(session, target.id, id, text) },
+        video = shown?.let { v -> { m -> LiveVideo(v.web, m) } }, videoOn = line != null,
+        onMove = if (line != null) ({ x, y -> goTo(x, y) }) else null, onHold = if (line != null) ({ d, x, y -> hold(d, x, y) }) else null, seenAt = seenAt,
         onInstall = { which, out -> Api.installRuntime(session, target.id, which, out) },
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -364,10 +388,12 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                     .clip(RoundedCornerShape(8.dp)).background(blank),
             ) {
                 run {
-                    val ratio = if (bmp != null) bmp.width.toFloat() / bmp.height.toFloat()
+                    val ratio = if (bmp != null && line == null) bmp.width.toFloat() / bmp.height.toFloat()
                     else (screen.first.toFloat() / screen.second.coerceAtLeast(1)).coerceIn(0.5f, 3f)
                     Box(Modifier.fillMaxWidth().aspectRatio(ratio).graphicsLayer { scaleX = zoom; scaleY = zoom; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(at.x, at.y) }) {
-                        if (bmp != null) Image(
+                        if (!full) shown?.let { LiveVideo(it.web, Modifier.matchParentSize()) }
+                        if (line != null) Unit
+                        else if (bmp != null) Image(
                             bitmap = bmp.asImageBitmap(), contentDescription = "PC screen",
                             contentScale = ContentScale.FillBounds, modifier = Modifier.matchParentSize(),
                         ) else if (live) Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { ClaudeSpinner() }
@@ -379,13 +405,14 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                         // Touch layer
                         Box(
                             Modifier.matchParentSize()
-                                .pointerInput(touch, mode, screen, mouseOn) {
+                                .pointerInput(touch, mode, screen, mouseOn, line != null) {
                                     if (!mouseOn) return@pointerInput
                                     val w = size.width
                                     val h = size.height
                                     detectTapGestures(
                                         onTap = { o -> click(toScreen(o, w, h), "left", false) },
-                                        onDoubleTap = { o -> click(toScreen(o, w, h), "left", true) },
+                                        // On the direct line a tap clicks at once, and Windows makes a double click of two.
+                                        onDoubleTap = if (line != null) null else { o -> click(toScreen(o, w, h), "left", true) },
                                         onLongPress = { o -> click(toScreen(o, w, h), "right", false) },
                                     )
                                 }
@@ -407,25 +434,33 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                                         }
                                     }
                                 }
-                                .pointerInput(touch, screen, mouseOn) {
+                                .pointerInput(touch, screen, mouseOn, line != null) {
                                     if (touch == Touch.Click || !mouseOn) return@pointerInput
                                     val w = size.width
                                     val h = size.height
-                                    val pts = ArrayList<Offset>()
+                                    val pts = ArrayList<Offset>(); val straight = line != null; var turned = 0f
                                     detectDragGestures(
-                                        onDragStart = { o -> pts.clear(); pts.add(o); stroke = listOf(o) },
-                                        onDrag = { change, _ ->
+                                        onDragStart = { o ->
+                                            pts.clear(); pts.add(o); stroke = listOf(o); turned = 0f
+                                            if (straight && touch != Touch.Scroll) toScreen(o, w, h).let { hold(true, it.first, it.second) }
+                                        },
+                                        onDrag = { change, by ->
                                             change.consume()
+                                            if (straight && touch == Touch.Scroll) {
+                                                turned += by.y / h * screen.second * 1.5f
+                                                if (kotlin.math.abs(turned) >= 30f) { scrollBy(turned.toInt(), toScreen(pts.first(), w, h)); turned = 0f }
+                                            } else if (straight) toScreen(change.position, w, h).let { goTo(it.first, it.second) }
                                             val last = pts.last()
                                             if ((change.position - last).getDistance() > 4f) {
                                                 pts.add(change.position)
                                                 stroke = pts.toList()
                                             }
                                         },
-                                        onDragCancel = { pts.clear(); stroke = emptyList() },
+                                        onDragCancel = { if (straight && touch != Touch.Scroll) pts.lastOrNull()?.let { o -> toScreen(o, w, h).let { hold(false, it.first, it.second) } }; pts.clear(); stroke = emptyList() },
                                         onDragEnd = {
                                             val done = pts.toList()
-                                            if (touch == Touch.Scroll) {
+                                            if (straight) { if (touch != Touch.Scroll) toScreen(done.last(), w, h).let { hold(false, it.first, it.second) } }
+                                            else if (touch == Touch.Scroll) {
                                                 if (done.size >= 2) {
                                                     val a = toScreen(done.first(), w, h)
                                                     val b = toScreen(done.last(), w, h)

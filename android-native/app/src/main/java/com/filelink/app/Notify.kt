@@ -100,7 +100,7 @@ object Notifier {
         if (asks != null) for (i in 0 until asks.length()) {
             val o = asks.getJSONObject(i)
             val id = o.optString("id")
-            if (id.isBlank() || !store.claimNotify("pc:$id")) continue
+            if (id.isBlank() || o.optString("kind") == "join" || !store.claimNotify("pc:$id")) continue
             val control = o.optString("kind") == "control"
             val title = if (control) "${o.optString("who")} wants to control ${o.optString("device")}" else "${o.optString("who")} asks, on ${o.optString("device")}"
             if (!post(ctx, "pc", "", id, title, o.optString("text").ifBlank { "Allow the mouse and keyboard?" })) store.unclaimNotify("pc:$id")
