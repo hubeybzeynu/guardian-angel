@@ -117,7 +117,8 @@ internal class LiveLine(ctx: Context, private val scope: CoroutineScope, private
         ended.complete(Unit)
         web.evaluateJavascript("peer && peer.close()", null)
         (web.parent as? ViewGroup)?.removeView(web)
-        web.destroy()
+        // A moment, so that the goodbye reaches the PC.
+        main.postDelayed({ web.destroy() }, 400)
     }
 
     /** The addresses of this phone in its Wi-Fi. The page alone cannot know them. */
