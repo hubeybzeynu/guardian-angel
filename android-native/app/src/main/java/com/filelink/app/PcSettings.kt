@@ -180,6 +180,27 @@ internal fun PcSettingsSection(session: RoomSession, pc: String, head: @Composab
                     }) { Text(if (seen == null) "Show" else "Hide") }
                     TextButton(enabled = on, onClick = { run("pcPasswordSet", mapOf("targets" to listOf(pc), "password" to JSONObject.NULL)) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
+                if (may && locked) {
+                    val wait = i.optInt("waiting")
+                    if (wait > 0) Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Somebody typed a wrong password. The PC waits ${if (wait < 60) "$wait seconds" else "${(wait + 59) / 60} min"}.")
+                            Button(enabled = on, onClick = { run("pcTriesClear", mapOf("targets" to listOf(pc))) }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(10.dp)) { Text("End the wait") }
+                        }
+                    }
+                    val waits = s.optString("tries") != "off"
+                    Row(Modifier.fillMaxWidth().clickable(enabled = on) { change("tries", if (waits) "off" else "wait") }, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Wait after wrong passwords", fontWeight = FontWeight.Medium)
+                            Text(
+                                if (waits) "30 seconds after 3 wrong ones, then 1 minute, then 30 minutes from the fifth on. A right password never counts."
+                                else "Off. Anybody at the PC can go on guessing, so use a longer password.",
+                                color = grey, style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp)); Switch(waits, { change("tries", if (it) "wait" else "off") }, enabled = on)
+                    }
+                }
                 if (may) {
                     OutlinedTextField(password, { password = it.take(64) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (locked) "New password" else "Password, 4 or more characters") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(10.dp))
