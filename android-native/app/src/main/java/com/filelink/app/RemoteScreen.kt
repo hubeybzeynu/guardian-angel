@@ -147,6 +147,7 @@ fun RemoteFullScreen(
     /** Set on the direct line: the PC follows the finger while it moves, and drags along with it. */
     onMove: ((Int, Int) -> Unit)? = null, onHold: ((Boolean, Int, Int) -> Unit)? = null,
     seenAt: Offset? = null,
+    pictures: Boolean = false, onPictures: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val mark = remember { PointerMark() }
@@ -641,7 +642,7 @@ fun RemoteFullScreen(
                         Modifier.align(Alignment.TopEnd).padding(top = 48.dp).widthIn(max = 320.dp).fillMaxWidth().heightIn(max = maxHeight - 48.dp),
                         pen, { uiTouch(); pen = it; typing = false; term = false },
                         speed, { speed = it; Api.keepPointer(speed = it) },
-                        pointer, { pointer = it; Api.keepPointer(size = it) },
+                        pointer, { pointer = it; Api.keepPointer(size = it) }, pictures, onPictures,
                     ) { uiTouch(); settings = false }
                 }
             }
@@ -652,7 +653,7 @@ fun RemoteFullScreen(
 /** Pen, picture, pointer speed and pointer size of the live screen. */
 @Composable
 private fun LiveSettings(
-    modifier: Modifier, pen: Pen, onPen: (Pen) -> Unit, speed: Float, onSpeed: (Float) -> Unit, size: Float, onSize: (Float) -> Unit, onClose: () -> Unit,
+    modifier: Modifier, pen: Pen, onPen: (Pen) -> Unit, speed: Float, onSpeed: (Float) -> Unit, size: Float, onSize: (Float) -> Unit, pictures: Boolean, onPictures: (Boolean) -> Unit, onClose: () -> Unit,
 ) {
     Surface(modifier.pointerInput(Unit) { detectTapGestures { } }, shape = RoundedCornerShape(16.dp), color = Color(0xFF1C1C1E), contentColor = Color.White, shadowElevation = 12.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -671,6 +672,16 @@ private fun LiveSettings(
                         Icon(p.icon, p.label, Modifier.size(22.dp), tint = Color.White)
                         Text(p.label, fontSize = 11.sp, maxLines = 1, color = Color.White)
                     }
+                }
+            }
+            Text("How the screen comes", style = MaterialTheme.typography.labelMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(false to "Live video", true to "Pictures").forEach { (v, t) ->
+                    val on = v == pictures
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (on) MaterialTheme.colorScheme.primary else Color(0xFF2C2C2E)).clickable(enabled = !on) { onPictures(v) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(t, fontSize = 13.sp, color = if (on) MaterialTheme.colorScheme.onPrimary else Color.White) }
                 }
             }
             Stepper("Pointer size", "${(size * 100).toInt()}%", size, 0.4f..2f, 0.1f, onSize)

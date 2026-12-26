@@ -116,6 +116,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     var shown by remember { mutableStateOf<LiveLine?>(null) }
     var line by remember { mutableStateOf<LiveLine?>(null) }
     var seenAt by remember { mutableStateOf<Offset?>(null) }
+    var pictures by remember { mutableStateOf(Api.livePictures) }
     fun show(what: String) {
         did = Did(what)
         if (marksOn) scope.launch { mark.show(when (what) { "up" -> PointerMark.Kind.Up; "down" -> PointerMark.Kind.Down; "right" -> PointerMark.Kind.RightClick; else -> PointerMark.Kind.Click }) }
@@ -159,11 +160,12 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     // Live view: real video straight from the PC. Only where that is not possible (an old FileLink there, a network that blocks it):
     // five requests are on the way at once and each brings a frame, so the picture stays smooth on a slow connection.
     // A PC with an older agent gets one picture after another, as before.
-    LaunchedEffect(live, target?.id) {
+    LaunchedEffect(live, target?.id, pictures) {
         if (practice != null) { frame = if (live) practice.picture() else null; return@LaunchedEffect }
         if (!live) { frame = null; return@LaunchedEffect }
         val t = target ?: return@LaunchedEffect
-        while (true) {
+        note = null
+        while (!pictures) {
             val v = LiveLine(appCtx, this, session, t.id)
             v.onSize = { w, h -> if (w > 0 && h > 0) screen = w to h }
             v.onPointer = { x, y -> if (!held) { val p = Offset(x.toFloat() / screen.first, y.toFloat() / screen.second); at = p; seenAt = p } }
@@ -367,6 +369,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         onLiveCmd = { id, text -> if (text == null) Api.liveStop(session, target.id, id) else Api.liveInput(session, target.id, id, text) },
         video = shown?.let { v -> { m -> LiveVideo(v.web, m) } }, videoOn = line != null,
         onMove = if (line != null) ({ x, y -> goTo(x, y) }) else null, onHold = if (line != null) ({ d, x, y -> hold(d, x, y) }) else null, seenAt = seenAt,
+        pictures = pictures, onPictures = { pictures = it; Api.livePictures = it },
         onInstall = { which, out -> Api.installRuntime(session, target.id, which, out) },
     )
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -551,6 +554,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                     }
                 } else if (m == PanelMode.Display) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LiveWay(pictures) { pictures = it; Api.livePictures = it }
                         Named("Zoom", "${(zoom * 100).toInt()}%"); Slider(zoom, { zoom = it }, valueRange = 1f..5f)
                         Stepper("Pointer size", "${(pointerSize * 100).toInt()}%", pointerSize, 0.4f..2f, 0.1f) { pointerSize = it; Api.keepPointer(size = it) }
                         OnOff("Show clicks and scrolling", marksOn) { marksOn = it }
@@ -660,6 +664,25 @@ private fun AppRow(label: String, title: String, selected: Boolean, onPick: () -
             }
         }
     }
+}
+
+/** Real video, or single pictures as before. */
+@Composable
+internal fun LiveWay(pictures: Boolean, set: (Boolean) -> Unit) = Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text("How the screen comes", fontWeight = FontWeight.Medium)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(3.dp)) {
+        listOf(false to "Live video", true to "Pictures").forEach { (v, t) ->
+            val on = v == pictures
+            Box(
+                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(8.dp)).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent).clickable(enabled = !on) { set(v) },
+                contentAlignment = Alignment.Center,
+            ) { Text(t, fontWeight = FontWeight.SemiBold, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    Text(
+        if (pictures) "The old way, through the server. Slower, but works in every network." else "Real video straight from the PC. Where that is not possible, pictures come by themselves.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
