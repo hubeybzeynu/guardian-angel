@@ -40,7 +40,7 @@ struct RoomView: View {
                         }
                     }
                     if pcs.isEmpty {
-                        Text("Install FileLink on your PC and enter the code \(state.session?.code ?? "").").foregroundStyle(.secondary)
+                        Text("Install FileLink on your PC and enter the code \(state.session?.code ?? "").").foregroundStyle(Color.secondary)
                     }
                 } else if problem == nil { HStack { Spacer(); ProgressView(); Spacer() } }
             }
@@ -69,7 +69,7 @@ struct RoomView: View {
             Image(systemName: p.isPc ? "desktopcomputer" : "iphone").font(.title2).foregroundStyle(p.online ? Color.accentColor : .secondary).frame(width: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.name).font(.headline)
-                Text(p.online ? "On now" : p.seen.map { "Last on " + $0.formatted(.relative(presentation: .named)) } ?? "Off").font(.subheadline).foregroundStyle(.secondary)
+                Text(p.online ? "On now" : p.seen.map { "Last on " + $0.formatted(.relative(presentation: .named)) } ?? "Off").font(.subheadline).foregroundStyle(Color.secondary)
             }
         }
         .padding(.vertical, 5)
@@ -110,14 +110,14 @@ struct RoomFilesView: View {
                     HStack {
                         Label { VStack(alignment: .leading) {
                             Text(f.name).foregroundStyle(Color.primary)
-                            Text(f.from.isEmpty ? sizeText(f.size) : "\(sizeText(f.size)), from \(f.from)").font(.subheadline).foregroundStyle(.secondary)
+                            Text(f.from.isEmpty ? sizeText(f.size) : "\(sizeText(f.size)), from \(f.from)").font(.subheadline).foregroundStyle(Color.secondary)
                         } } icon: { Image(systemName: "doc") }
                         Spacer()
-                        if busy == f.id { ProgressView() } else { Image(systemName: "square.and.arrow.down").foregroundStyle(.secondary) }
+                        if busy == f.id { ProgressView() } else { Image(systemName: "square.and.arrow.down").foregroundStyle(Color.secondary) }
                     }
                 }
             }
-            if let files, files.isEmpty, folders.isEmpty { Text("No files here yet. Send one with the plus button.").foregroundStyle(.secondary) }
+            if let files, files.isEmpty, folders.isEmpty { Text("No files here yet. Send one with the plus button.").foregroundStyle(Color.secondary) }
             else if files == nil, problem == nil { HStack { Spacer(); ProgressView(); Spacer() } }
             if busy == "up" { HStack { ProgressView(); Text("Sending") } }
         }

@@ -77,13 +77,13 @@ struct PcFilesView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Label { VStack(alignment: .leading) {
                             Text(f.name).foregroundStyle(Color.primary)
-                            Text(sizeText(f.size)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(sizeText(f.size)).font(.subheadline).foregroundStyle(Color.secondary)
                         } } icon: { Image(systemName: "doc") }
                         if busy == f.name { ProgressView(value: progress) }
                     }
                 }
             }
-            if let files, files.isEmpty, folders.isEmpty { Text("This folder is empty.").foregroundStyle(.secondary) }
+            if let files, files.isEmpty, folders.isEmpty { Text("This folder is empty.").foregroundStyle(Color.secondary) }
             else if files == nil, problem == nil { HStack { Spacer(); ProgressView(); Spacer() } }
         }
         .navigationTitle(path == "/" ? pc : path.split(separator: "/").last.map(String.init) ?? pc)
@@ -132,12 +132,12 @@ struct ProgramsView: View {
             if problem != nil { Problem(text: problem) }
             ForEach(list ?? []) { p in
                 HStack {
-                    VStack(alignment: .leading) { Text(p.title).lineLimit(2); Text(p.app).font(.subheadline).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading) { Text(p.title).lineLimit(2); Text(p.app).font(.subheadline).foregroundStyle(Color.secondary) }
                     Spacer()
                     Button("Close") { closing = p }.buttonStyle(.bordered).tint(.red)
                 }
             }
-            if let list, list.isEmpty { Text("No program is open.").foregroundStyle(.secondary) }
+            if let list, list.isEmpty { Text("No program is open.").foregroundStyle(Color.secondary) }
             else if list == nil, problem == nil { HStack { Spacer(); ProgressView(); Spacer() } }
         }
         .navigationTitle("Open programs")
@@ -193,7 +193,7 @@ struct ClipboardView: View {
                 ForEach(entries ?? [], id: \.id) { e in
                     Button { UIPasteboard.general.string = e.text; note = "Copied to this phone" } label: { Text(e.text).lineLimit(4).foregroundStyle(Color.primary) }
                 }
-                if let entries, entries.isEmpty { Text("Nothing has been copied yet.").foregroundStyle(.secondary) }
+                if let entries, entries.isEmpty { Text("Nothing has been copied yet.").foregroundStyle(Color.secondary) }
             }
         }
         .navigationTitle("Copied text")
