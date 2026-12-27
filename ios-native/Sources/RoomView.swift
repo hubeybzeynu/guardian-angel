@@ -30,7 +30,7 @@ struct RoomView: View {
                     if let pcs {
                         HStack(spacing: 10) {
                             LiveDot(on: !on.isEmpty)
-                            Text("\(on.count)").contentTransition(.numericText()) + Text(on.count == 1 ? " PC is on" : " PCs are on")
+                            Text(on.count == 1 ? "1 PC is on" : "\(on.count) PCs are on").contentTransition(.numericText())
                         }.font(.title3.weight(.semibold)).rise()
                         if on.count > 1, let s = state.session {
                             NavigationLink { ManyScreensView(session: s, pcs: on) } label: {
