@@ -13,33 +13,25 @@ struct RoomsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if problem != nil { Problem(text: problem) }
-                if let rooms {
-                    ForEach(rooms) { r in
-                        Button { open(r.code) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(r.name).font(.headline).foregroundStyle(Color.primary)
-                                    Text(r.online == 0 ? "No PC is on" : "\(r.online) of \(r.devices) on").foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if opening == r.code { ProgressView() } else { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
-                            }
-                            .padding(.vertical, 6)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if problem != nil { Problem(text: problem) }
+                    if let rooms {
+                        ForEach(Array(rooms.enumerated()), id: \.element.id) { i, r in
+                            Button { tick(); open(r.code) } label: { room(r, i) }.buttonStyle(Press()).rise(i)
                         }
-                    }
-                    if rooms.isEmpty {
-                        Text("You have no room yet. Create one, then connect your PC with its code.").foregroundStyle(.secondary)
-                    }
-                } else if problem == nil {
-                    HStack { Spacer(); ProgressView(); Spacer() }
-                }
-                Section {
-                    Button { text = ""; asking = .join } label: { Label("Join with a code", systemImage: "number") }
-                    Button { text = ""; asking = .create } label: { Label("Create a room", systemImage: "plus") }
-                }
+                        if rooms.isEmpty {
+                            LinkedPcs(centre: "house", count: 3).frame(height: 220).frame(maxWidth: .infinity)
+                            Text("You have no room yet. Create one, then connect your PC with its code.").foregroundStyle(.secondary).rise(3)
+                        }
+                    } else if problem == nil { Loading() }
+                    HStack(spacing: 12) {
+                        action("Join with a code", "number") { text = ""; asking = .join }
+                        action("Create a room", "plus") { text = ""; asking = .create }
+                    }.rise((rooms?.count ?? 0) + 2)
+                }.padding()
             }
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Rooms")
             .toolbar { Button { settings = true } label: { Image(systemName: "person.crop.circle") }.accessibilityLabel("Account") }
             .refreshable { await load() }
@@ -57,9 +49,34 @@ struct RoomsView: View {
         }
     }
 
+    private func room(_ r: Room, _ i: Int) -> some View {
+        HStack(spacing: 16) {
+            MonitorView(name: r.code, on: r.online > 0, order: i).frame(width: 74)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(r.name).font(.title3.weight(.bold)).foregroundStyle(Color.primary)
+                HStack(spacing: 8) {
+                    LiveDot(on: r.online > 0)
+                    Text(r.online == 0 ? "No PC is on" : "\(r.online) of \(r.devices) on").foregroundStyle(Color.secondary)
+                }
+            }
+            Spacer()
+            if opening == r.code { ProgressView() } else { Image(systemName: "chevron.right").foregroundStyle(Color.secondary) }
+        }
+        .padding(16).card()
+        .scaleEffect(opening == r.code ? 1.03 : 1).animation(.lively, value: opening)
+    }
+
+    private func action(_ title: String, _ icon: String, _ go: @escaping () -> Void) -> some View {
+        Button { tick(); go() } label: {
+            VStack(spacing: 8) { Image(systemName: icon).font(.title2.weight(.semibold)); Text(title).font(.subheadline.weight(.semibold)) }
+                .frame(maxWidth: .infinity, minHeight: 84).card()
+        }.buttonStyle(Press())
+    }
+
     private func load() async {
+        if Sample.on { rooms = Sample.rooms; return }
         guard let u = state.user else { return }
-        do { rooms = try await Api.rooms(u); problem = nil }
+        do { let r = try await Api.rooms(u); withAnimation(.lively) { rooms = r; problem = nil } }
         catch is CancellationError {}
         catch let e as ApiError where e.status == 401 { state.signOut() }
         catch { problem = error.localizedDescription }

@@ -318,6 +318,7 @@ struct ScreenPicture: View {
     var onLong: (CGPoint) -> Void = { _ in }
     @State private var from: CGPoint?
     @State private var began = Date()
+    @State private var ripples: [Ripple] = []
     @State private var lastTap = (at: Date.distantPast, p: CGPoint.zero)
 
     var body: some View {
@@ -326,19 +327,21 @@ struct ScreenPicture: View {
                 Color.black
                 if let line = screen.line { WebHolder(web: line.web) }
                 else if let p = screen.picture { Image(uiImage: p).resizable() }
-                else if Sample.on { SampleDesktop(name: screen.pc) }
+                else if Sample.on, Sample.page != "connect" { MiniDesktop(seed: screen.pc.unicodeScalars.reduce(0) { $0 + Int($1.value) }) }
                 else {
-                    VStack(spacing: 10) {
-                        if screen.problem == nil { ProgressView().tint(.white) }
+                    VStack(spacing: 6) {
+                        if screen.problem == nil { LinkedPcs(count: 3).frame(height: g.size.height * 0.62).environment(\.colorScheme, .dark) }
                         Text(screen.problem ?? "Connecting to \(screen.pc)").foregroundStyle(.white).multilineTextAlignment(.center)
                     }
-                    .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(8).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
                 }
+                ForEach(ripples) { r in RippleView(right: r.right).position(x: r.at.x * g.size.width, y: r.at.y * g.size.height) }
                 if let p = screen.pointer, screen.seen {
                     Image(systemName: "cursorarrow").font(.title3).foregroundStyle(.white).shadow(color: .black, radius: 1.5)
                         .offset(x: p.x / screen.size.width * g.size.width - 3, y: p.y / screen.size.height * g.size.height - 2)
                 }
             }
+            .animation(.easeInOut(duration: 0.4), value: screen.seen)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { v in
                 guard enabled else { return }
@@ -355,7 +358,10 @@ struct ScreenPicture: View {
                 from = nil
                 guard hypot(v.translation.width, v.translation.height) <= 6 else { return }
                 let p = trackpad && enabled ? start : CGPoint(x: v.location.x / g.size.width, y: v.location.y / g.size.height)
-                if Date().timeIntervalSince(began) > 0.5, enabled { return onLong(p) }
+                let long = Date().timeIntervalSince(began) > 0.5 && enabled
+                if enabled { ring(p, right: long) }
+                tick(long ? .heavy : .light)
+                if long { return onLong(p) }
                 let twice = Date().timeIntervalSince(lastTap.at) < 0.38 && hypot(p.x - lastTap.p.x, p.y - lastTap.p.y) < 0.04
                 lastTap = (twice ? .distantPast : Date(), p)
                 onTap(p, twice ? 2 : 1)
@@ -364,6 +370,12 @@ struct ScreenPicture: View {
         .aspectRatio(screen.size.width / max(1, screen.size.height), contentMode: .fit)
         .accessibilityElement()
         .accessibilityLabel("Screen of \(screen.pc)")
+    }
+
+    private func ring(_ p: CGPoint, right: Bool) {
+        let r = Ripple(at: p, right: right)
+        ripples.append(r)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ripples.removeAll { $0.id == r.id } }
     }
 }
 
@@ -383,7 +395,9 @@ struct KeyBar: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    ForEach(keys, id: \.0) { k in Button(k.0) { send("keyboardShortcut", ["keys": k.1]) }.buttonStyle(.bordered).controlSize(.large) }
+                    ForEach(keys, id: \.0) { k in Button { tick(); send("keyboardShortcut", ["keys": k.1]) } label: {
+                        Text(k.0).font(.headline).padding(.horizontal, 16).frame(minHeight: 46).background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous)).foregroundStyle(Color.accentColor)
+                    }.buttonStyle(Press()) }
                 }
             }
         }
@@ -403,16 +417,17 @@ struct LiveView: View {
                 ScreenPicture(screen: screen, trackpad: trackpad,
                               onTap: { p, n in screen.send("cursorClick", ["button": "left", "double": n == 2, "count": n], at: p) },
                               onLong: { p in screen.send("cursorClick", ["button": "right", "double": false, "count": 1], at: p) })
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: 12)).rise()
                 if screen.seen, screen.problem != nil { Problem(text: screen.problem) }
-                Picker("Mouse", selection: $trackpad) { Text("Touch").tag(false); Text("Trackpad").tag(true) }.pickerStyle(.segmented)
+                Picker("Mouse", selection: $trackpad) { Text("Touch").tag(false); Text("Trackpad").tag(true) }.pickerStyle(.segmented).rise(1)
                 Text(trackpad ? "Slide to move the pointer, tap to click. Hold for a right click." : "Tap where you want to click. Hold for a right click.")
                     .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .contentTransition(.opacity).animation(.lively, value: trackpad).rise(2)
                 HStack {
                     Button { screen.send("cursorScroll", ["amount": 360, "horizontal": false]) } label: { Label("Up", systemImage: "chevron.up").frame(maxWidth: .infinity) }
                     Button { screen.send("cursorScroll", ["amount": -360, "horizontal": false]) } label: { Label("Down", systemImage: "chevron.down").frame(maxWidth: .infinity) }
-                }.buttonStyle(.bordered).controlSize(.large)
-                KeyBar(hint: "Text for the PC") { screen.send($0, $1) }
+                }.buttonStyle(.bordered).controlSize(.large).rise(3)
+                KeyBar(hint: "Text for the PC") { screen.send($0, $1) }.rise(4)
             }.padding()
         }
         .scrollDismissesKeyboard(.interactively)
@@ -440,7 +455,7 @@ struct ManyScreensView: View {
     }
 
     var body: some View {
-        Group { if screens.isEmpty { choose } else { grid } }
+        ZStack { if screens.isEmpty { choose.transition(.opacity) } else { grid.transition(.opacity) } }.animation(.lively, value: screens.isEmpty)
             .navigationTitle("Several screens")
             .navigationBarTitleDisplayMode(.inline)
             .onDisappear(perform: stop)
@@ -467,7 +482,7 @@ struct ManyScreensView: View {
         ScrollView {
             VStack(spacing: 14) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 10)], spacing: 10) {
-                    ForEach(screens, id: \.pc) { s in
+                    ForEach(Array(screens.enumerated()), id: \.element.pc) { i, s in
                         VStack(alignment: .leading, spacing: 4) {
                             ScreenPicture(screen: s, enabled: together || active == s.pc,
                                           onTap: { p, n in
@@ -477,11 +492,14 @@ struct ManyScreensView: View {
                                           onLong: { p in each { $0.send("cursorClick", ["button": "right", "double": false, "count": 1], at: p) } })
                                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: together || active == s.pc ? 3 : 0))
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                            Text(s.pc).font(.subheadline.weight(.semibold))
+                            HStack(spacing: 7) { LiveDot(on: together || active == s.pc); Text(s.pc).font(.subheadline.weight(.semibold)) }
                         }
+                        .scaleEffect(together || active == s.pc ? 1 : 0.95)
+                        .animation(.lively, value: active).animation(.lively.delay(Double(i) * 0.06), value: together)
+                        .rise(i * 2)
                     }
                 }
-                Toggle("Control all together", isOn: $together).font(.headline)
+                Toggle(isOn: $together) { Label("Control all together", systemImage: together ? "link" : "link.badge.plus") }.font(.headline).onChange(of: together) { _ in tick(.medium) }
                 Text(together ? "Every tap and key goes to all \(screens.count) PCs." : "Taps and keys go to \(active). Tap another screen to use it.")
                     .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 KeyBar(hint: together ? "Text for all PCs" : "Text for \(active)") { c, p in each { $0.send(c, p) } }
@@ -504,18 +522,3 @@ struct ManyScreensView: View {
     }
 }
 
-/** A drawn desktop for the pictures of the app. */
-struct SampleDesktop: View {
-    let name: String
-    var body: some View {
-        GeometryReader { g in
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.05, green: 0.2, blue: 0.42), Color(red: 0.16, green: 0.5, blue: 0.75)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                VStack(alignment: .leading, spacing: g.size.height * 0.04) {
-                    ForEach(0..<6) { i in RoundedRectangle(cornerRadius: 2).fill(i == 0 ? Color.accentColor : Color(white: 0.82)).frame(width: g.size.width * [0.3, 0.55, 0.5, 0.58, 0.42, 0.52][i], height: g.size.height * 0.05) }
-                }
-                .padding(g.size.width * 0.05).background(.white, in: RoundedRectangle(cornerRadius: 4))
-            }
-        }
-    }
-}

@@ -9,6 +9,8 @@ struct PcView: View {
     @State private var message = false
     @State private var text = ""
     @State private var power: Power?
+    @State private var gone: String?
+    @State private var flying = false
 
     private enum Power: String, Identifiable, CaseIterable {
         case lock, sleep, restart, shutdown
@@ -18,39 +20,73 @@ struct PcView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                NavigationLink { LiveView(session: session, pc: pc.name) } label: { Label("Live screen", systemImage: "display") }
-                NavigationLink { PcFilesView(session: session, pc: pc.name, path: "/") } label: { Label("Files on this PC", systemImage: "folder") }
-                NavigationLink { ProgramsView(session: session, pc: pc.name) } label: { Label("Open programs", systemImage: "macwindow.on.rectangle") }
-                NavigationLink { ClipboardView(session: session, pc: pc.name) } label: { Label("Copied text", systemImage: "doc.on.clipboard") }
-                Button { text = ""; message = true } label: { Label("Send a message", systemImage: "text.bubble") }
-            }
-            Section("Power") {
-                ForEach(Power.allCases) { p in
-                    Button(role: p == .shutdown ? .destructive : nil) { power = p } label: { Label(p.title, systemImage: p.icon) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                NavigationLink { LiveView(session: session, pc: pc.name) } label: {
+                    VStack(spacing: 14) {
+                        MonitorView(name: pc.name, on: pc.online).frame(maxWidth: 250)
+                            .saturation(gone == nil ? 1 : 0).brightness(gone == nil ? 0 : -0.35).animation(.easeInOut(duration: 0.8), value: gone)
+                        HStack(spacing: 9) { LiveDot(); Text("Open the live screen").font(.headline) }
+                    }.frame(maxWidth: .infinity).padding(18).card(20)
+                }.buttonStyle(Press()).rise()
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
+                    NavigationLink { PcFilesView(session: session, pc: pc.name, path: "/") } label: { tile("Files", "folder.fill", .blue) }.buttonStyle(Press()).rise(1)
+                    NavigationLink { ProgramsView(session: session, pc: pc.name) } label: { tile("Open programs", "macwindow.on.rectangle", .indigo) }.buttonStyle(Press()).rise(2)
+                    NavigationLink { ClipboardView(session: session, pc: pc.name) } label: { tile("Copied text", "doc.on.clipboard.fill", .teal) }.buttonStyle(Press()).rise(3)
+                    Button { tick(); text = ""; message = true } label: { tile("Send a message", "text.bubble.fill", .orange, flying) }.buttonStyle(Press()).rise(4)
                 }
-            }
-            if note != nil || problem != nil {
-                Section { if let note { Label(note, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }; Problem(text: problem) }
-            }
+                Text("Power").font(.title3.weight(.bold)).padding(.top, 6).rise(5)
+                HStack(spacing: 10) {
+                    ForEach(Array(Power.allCases.enumerated()), id: \.element.id) { i, p in
+                        Button { tick(.medium); power = p } label: {
+                            VStack(spacing: 9) {
+                                Image(systemName: p.icon).font(.title2.weight(.semibold))
+                                    .rotationEffect(.degrees(gone == p.rawValue ? 360 : 0)).scaleEffect(gone == p.rawValue ? 1.25 : 1)
+                                    .animation(.spring(response: 0.8, dampingFraction: 0.6), value: gone)
+                                Text(p.title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                            .foregroundStyle(p == .shutdown ? Color.red : Color.accentColor)
+                            .frame(maxWidth: .infinity, minHeight: 78).card()
+                        }.buttonStyle(Press()).rise(6 + i)
+                    }
+                }
+                Problem(text: problem)
+            }.padding()
         }
+        .background(Color(.systemGroupedBackground))
+        .overlay(alignment: .bottom) { DoneNote(text: $note).padding(.bottom, 14) }
         .navigationTitle(pc.name)
         .navigationBarTitleDisplayMode(.inline)
         .alert("Message on \(pc.name)", isPresented: $message) {
             TextField("Please go back to the task", text: $text)
             Button("Cancel", role: .cancel) {}
-            Button("Send") { run("Message sent") { try await Api.control(session, pc.name, "alert", ["title": "Message", "content": text, "kind": "warning"]) } }
+            Button("Send") { fly(); run("Message sent") { try await Api.control(session, pc.name, "alert", ["title": "Message", "content": text, "kind": "warning"]) } }
         }
         .confirmationDialog(power.map { "\($0.title) \(pc.name)?" } ?? "", isPresented: Binding(get: { power != nil }, set: { if !$0 { power = nil } }), titleVisibility: .visible, presenting: power) { p in
-            Button(p.title, role: p == .lock ? nil : .destructive) { run("\(p.title): sent to the PC") { try await Api.control(session, pc.name, p.rawValue, ["seconds": 0]) } }
+            Button(p.title, role: p == .lock ? nil : .destructive) { gone = p.rawValue; run("\(p.title): sent to the PC") { try await Api.control(session, pc.name, p.rawValue, ["seconds": 0]) } }
         } message: { p in Text(p == .lock ? "The person there has to sign in again." : "Work that is not saved there can be lost.") }
     }
 
+    private func tile(_ title: String, _ icon: String, _ color: Color, _ away: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: icon).font(.title2).foregroundStyle(.white).frame(width: 46, height: 46).background(color, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .offset(x: away ? 90 : 0, y: away ? -70 : 0).scaleEffect(away ? 0.4 : 1).opacity(away ? 0 : 1)
+            Text(title).font(.headline).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(15).card()
+    }
+
+    /** The message leaves its place and a new one is there. */
+    private func fly() {
+        withAnimation(.easeIn(duration: 0.45)) { flying = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { withAnimation(.lively) { flying = false } }
+    }
+
     private func run(_ done: String, _ work: @escaping () async throws -> Json) {
-        note = nil
-        problem = nil
-        Task { do { _ = try await work(); note = done } catch { problem = error.localizedDescription } }
+        withAnimation(.lively) { note = nil; problem = nil }
+        Task {
+            do { _ = try await work(); withAnimation(.lively) { note = done } } catch { withAnimation(.lively) { problem = error.localizedDescription; gone = nil } }
+        }
     }
 }
 
@@ -69,22 +105,29 @@ struct PcFilesView: View {
     var body: some View {
         List {
             if problem != nil { Problem(text: problem) }
-            ForEach(folders, id: \.self) { f in
-                NavigationLink { PcFilesView(session: session, pc: pc, path: join(f)) } label: { Label(f, systemImage: "folder.fill") }
+            ForEach(Array(folders.enumerated()), id: \.element) { i, f in
+                NavigationLink { PcFilesView(session: session, pc: pc, path: join(f)) } label: { FolderRow(name: f) }.rise(i)
             }
-            ForEach(files ?? [], id: \.name) { f in
-                Button { get(f.name) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array((files ?? []).enumerated()), id: \.element.name) { i, f in
+                Button { tick(); get(f.name) } label: {
+                    HStack {
                         Label { VStack(alignment: .leading) {
                             Text(f.name).foregroundStyle(Color.primary)
                             Text(sizeText(f.size)).font(.subheadline).foregroundStyle(Color.secondary)
-                        } } icon: { Image(systemName: "doc") }
-                        if busy == f.name { ProgressView(value: progress) }
+                        } } icon: { FileIcon(name: f.name) }
+                        Spacer()
+                        if busy == f.name {
+                            ZStack {
+                                Circle().stroke(Color.accentColor.opacity(0.2), lineWidth: 4)
+                                Circle().trim(from: 0, to: progress).stroke(Color.accentColor, style: .init(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.easeOut, value: progress)
+                                Image(systemName: "arrow.down").font(.caption.weight(.bold)).foregroundStyle(Color.accentColor)
+                            }.frame(width: 32, height: 32).transition(.scale.combined(with: .opacity))
+                        } else { Arriving(busy: false) }
                     }
-                }
+                }.rise(folders.count + i)
             }
             if let files, files.isEmpty, folders.isEmpty { Text("This folder is empty.").foregroundStyle(Color.secondary) }
-            else if files == nil, problem == nil { HStack { Spacer(); ProgressView(); Spacer() } }
+            else if files == nil, problem == nil { Loading().listRowBackground(Color.clear) }
         }
         .navigationTitle(path == "/" ? pc : path.split(separator: "/").last.map(String.init) ?? pc)
         .refreshable { await load() }
@@ -130,15 +173,18 @@ struct ProgramsView: View {
     var body: some View {
         List {
             if problem != nil { Problem(text: problem) }
-            ForEach(list ?? []) { p in
-                HStack {
+            ForEach(Array((list ?? []).enumerated()), id: \.element.id) { i, p in
+                HStack(spacing: 12) {
+                    Image(systemName: "macwindow").font(.title2).foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading) { Text(p.title).lineLimit(2); Text(p.app).font(.subheadline).foregroundStyle(Color.secondary) }
                     Spacer()
-                    Button("Close") { closing = p }.buttonStyle(.bordered).tint(.red)
+                    Button("Close") { tick(.medium); closing = p }.buttonStyle(.bordered).tint(.red)
                 }
+                .rise(i)
+                .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.6).combined(with: .opacity)))
             }
             if let list, list.isEmpty { Text("No program is open.").foregroundStyle(Color.secondary) }
-            else if list == nil, problem == nil { HStack { Spacer(); ProgressView(); Spacer() } }
+            else if list == nil, problem == nil { Loading().listRowBackground(Color.clear) }
         }
         .navigationTitle("Open programs")
         .refreshable { await load() }
@@ -157,12 +203,12 @@ struct ProgramsView: View {
         do {
             let r = try await Api.rpc(session, pc, "tasklist")
             var seen = Set<Int>()
-            list = (r["processes"] as? [Json] ?? []).compactMap { p in
+            let open: [Program] = (r["processes"] as? [Json] ?? []).compactMap { p in
                 let pid = (p["pid"] as? Int) ?? Int(p["pid"] as? String ?? "") ?? 0
                 guard let t = p["windowTitle"] as? String, !t.isEmpty, pid > 0, seen.insert(pid).inserted else { return nil }
                 return Program(id: pid, title: t, app: (p["name"] as? String ?? "").replacingOccurrences(of: ".exe", with: "", options: .caseInsensitive))
             }
-            problem = nil
+            withAnimation(.lively) { list = open; problem = nil }
         } catch is CancellationError {}
         catch let e as URLError where e.code == .cancelled {}
         catch { problem = error.localizedDescription }
@@ -183,19 +229,19 @@ struct ClipboardView: View {
                 TextField("Text", text: $text, axis: .vertical).lineLimit(1...6)
                 Button("Copy it on the PC") {
                     Task {
-                        do { _ = try await Api.rpc(session, pc, "clipboardWrite", ["text": text]); note = "Ready to paste on \(pc)"; text = "" } catch { problem = error.localizedDescription }
+                        do { _ = try await Api.rpc(session, pc, "clipboardWrite", ["text": text]); withAnimation(.lively) { note = "Ready to paste on \(pc)"; text = "" } } catch { problem = error.localizedDescription }
                     }
                 }.disabled(text.isEmpty)
-                if let note { Label(note, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
                 Problem(text: problem)
             }
             Section("Copied there") {
                 ForEach(entries ?? [], id: \.id) { e in
-                    Button { UIPasteboard.general.string = e.text; note = "Copied to this phone" } label: { Text(e.text).lineLimit(4).foregroundStyle(Color.primary) }
+                    Button { UIPasteboard.general.string = e.text; withAnimation(.lively) { note = "Copied to this phone" } } label: { Text(e.text).lineLimit(4).foregroundStyle(Color.primary) }.rise(e.id)
                 }
                 if let entries, entries.isEmpty { Text("Nothing has been copied yet.").foregroundStyle(Color.secondary) }
             }
         }
+        .overlay(alignment: .bottom) { DoneNote(text: $note).padding(.bottom, 14) }
         .navigationTitle("Copied text")
         .refreshable { await load() }
         .task { await load() }

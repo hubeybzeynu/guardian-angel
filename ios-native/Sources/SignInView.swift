@@ -13,14 +13,12 @@ struct SignInView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Image(uiImage: UIImage(named: "AppIcon60x60") ?? UIImage())
-                    .resizable().scaledToFit().frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    .accessibilityHidden(true)
+                LinkedPcs().frame(height: 250).frame(maxWidth: .infinity)
                 Text(creating ? "Create your account" : "Your PCs, on your phone")
                     .font(.system(size: 34, weight: .heavy)).fixedSize(horizontal: false, vertical: true)
+                    .id(creating).transition(.push(from: .trailing)).rise(2)
                 Text(creating ? "One account for all your rooms and PCs." : "Sign in with your FileLink account.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary).rise(3)
                 VStack(spacing: 12) {
                     TextField("Username", text: $name)
                         .textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -31,6 +29,7 @@ struct SignInView: View {
                 }
                 .padding(16)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shake(on: problem, when: problem != nil).rise(4)
                 if creating {
                     Toggle("I am 13 or older and accept the terms", isOn: $agreed).font(.callout)
                     HStack(spacing: 20) {
@@ -40,10 +39,9 @@ struct SignInView: View {
                 }
                 Problem(text: problem)
                 WideButton(title: creating ? "Create account" : "Sign in", busy: busy, action: go)
-                    .disabled(name.count < 3 || password.count < 6 || (creating && !agreed))
+                    .disabled(name.count < 3 || password.count < 6 || (creating && !agreed)).rise(5)
                 Button(creating ? "I have an account" : "Create an account") {
-                    creating.toggle()
-                    problem = nil
+                    withAnimation(.lively) { creating.toggle(); problem = nil }
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -76,7 +74,7 @@ struct SignInView: View {
                 } else {
                     state.user = try await Api.login(n, password)
                 }
-            } catch { problem = error.localizedDescription }
+            } catch { withAnimation(.lively) { problem = error.localizedDescription }; UINotificationFeedbackGenerator().notificationOccurred(.error) }
         }
     }
 }

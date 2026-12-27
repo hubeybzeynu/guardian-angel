@@ -6,11 +6,13 @@ struct FileLinkApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if state.user == nil { SignInView() }
-                else if state.session == nil { RoomsView() }
-                else { RoomView() }
+            ZStack {
+                if state.user == nil { SignInView().transition(.opacity.combined(with: .scale(scale: 1.08))) }
+                else if state.session == nil { RoomsView().transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.92)), removal: .opacity.combined(with: .scale(scale: 1.1)))) }
+                else { RoomView().transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.86)), removal: .opacity.combined(with: .scale(scale: 0.9)))) }
             }
+            .animation(.lively, value: state.user == nil)
+            .animation(.lively, value: state.session)
             .environmentObject(state)
             .tint(.accentColor)
         }
@@ -27,6 +29,7 @@ struct Problem: View {
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isStaticText)
+                .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }

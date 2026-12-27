@@ -27,7 +27,7 @@ final class AppState: ObservableObject {
 
     init() {
         if Sample.on {
-            session = Sample.session
+            if Sample.page != "rooms" { session = Sample.session }
             _user = Published(initialValue: Sample.user)
             return
         }
@@ -78,6 +78,7 @@ enum Sample {
     #endif
     static let user = User(userId: "", userToken: "", username: "musab", nickname: "Musab", tierLabel: "Extended")
     static let session = Session(code: "LAB204", name: "Computer Lab", deviceId: "", deviceToken: "", deviceName: "Musab")
+    static let rooms = [Room(code: "LAB204", name: "Computer Lab", devices: 6, online: 5), Room(code: "HOME11", name: "Home", devices: 2, online: 1), Room(code: "DSGN77", name: "Design Studio", devices: 3, online: 0)]
     static let pcs = ["LAB-PC-01", "LAB-PC-02", "LAB-PC-03", "LAB-PC-04", "HOME-PC", "DESIGN-PC"].enumerated().map { i, n in
         Pc(id: n, name: n, platform: "win32", online: i < 5, kind: "desktop-app", system: "Windows 11", seen: Date(timeIntervalSinceNow: -7200))
     }
