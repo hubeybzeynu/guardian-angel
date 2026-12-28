@@ -1,1 +1,1 @@
-Choose how the screen comes: live video, or pictures as before. A locked PC now says that it is locked instead of an error. You are not asked on your own phone any more when you restart or control your own PC. Wrong password on a PC? End the wait from here, or switch the waiting off.
+Multiple cursors: many PCs under each other, scroll through them, tap on any one, or use Select all and one tap clicks on all of them. A planned shutdown can be kept: choose in the PC settings who may stop it. Pro and Extended have more space.

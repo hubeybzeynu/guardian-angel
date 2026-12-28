@@ -492,9 +492,9 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
 private data class PlanInfo(val rank: Int, val key: String, val name: String, val price: String, val lines: List<String>, val tagline: String = "", val billing: String = "")
 
 private val PLANS_BUILTIN = listOf(
-    PlanInfo(0, "free", "Free", "$0", listOf("3 rooms, 30 devices per room", "1 GB per room, files up to 500 MB", "Browse devices, terminal (CMD), clipboard", "1 basic view-only AI connector · 100 calls/day")),
-    PlanInfo(1, "pro", "Pro", "$8/mo", listOf("30 rooms, 100 devices per room", "50 GB per room, files up to 5 GB", "Copy and send files, power and alerts, admin terminal", "App icons and End task, screen preview, audio, 7-day audit trail", "Up to 1,000 connectors with full control · 10,000 calls/day")),
-    PlanInfo(2, "extended", "Extended", "$25/mo", listOf("Unlimited rooms and devices", "500 GB per room, files up to 5 GB", "Delete and rename, scheduled power, mouse and keyboard control", "Browser profiles and tab names, screen recording, shell choice", "Full audit history and export · unlimited connectors and calls")),
+    PlanInfo(0, "free", "Free", "$0", listOf("3 rooms, 30 devices per room", "1 GB for your account, shared by all rooms, files up to 500 MB", "Browse devices, terminal (CMD), clipboard", "1 basic view-only AI connector · 100 calls/day")),
+    PlanInfo(1, "pro", "Pro", "$8/mo", listOf("Everything in Free, plus", "30 rooms, 100 devices per room", "Up to 500 GB for your account, shared by all rooms, files up to 5 GB", "Copy and send files, power and alerts, admin terminal", "App icons and End task, screen preview, audio, 7-day audit trail", "Up to 1,000 connectors with full control · 10,000 calls/day")),
+    PlanInfo(2, "extended", "Extended", "$25/mo", listOf("Everything in Pro, plus", "Unlimited rooms and devices", "Up to 1 TB for your account, shared by all rooms, files up to 5 GB", "Delete and rename, scheduled power, mouse and keyboard control", "Browser profiles and tab names, screen recording, shell choice", "Full audit history and export · unlimited connectors and calls")),
 )
 
 /** Plans come from the app_content table (key "plans") so the text can be edited online; the built-in list is the fallback. */

@@ -19,7 +19,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 /** A shut down or restart that is waiting for its time. It lives in the database, so every screen and device sees it. */
-data class PowerSched(val id: String, val deviceId: String, val deviceName: String, val action: String, val fireAtMs: Long)
+data class PowerSched(val id: String, val deviceId: String, val deviceName: String, val action: String, val fireAtMs: Long, val mayStop: Boolean = true)
 
 /** "2026-12-06T10:00:00.123456+00:00" or "...Z" to milliseconds. Works on old Android (no java.time). */
 fun parseIsoMs(s: String): Long {
@@ -42,7 +42,7 @@ suspend fun listPowerSchedules(s: RoomSession): List<PowerSched> {
     val a = Api.call("listSchedules", session = s, readTimeoutMs = 15_000).optJSONArray("schedules") ?: return emptyList()
     return (0 until a.length()).map {
         val o = a.getJSONObject(it)
-        PowerSched(o.getString("id"), o.optString("device_id"), o.optString("device_name"), o.optString("action"), parseIsoMs(o.optString("fire_at")))
+        PowerSched(o.getString("id"), o.optString("device_id"), o.optString("device_name"), o.optString("action"), parseIsoMs(o.optString("fire_at")), o.optBoolean("mayStop", true))
     }
 }
 
@@ -67,6 +67,7 @@ fun remainingText(ms: Long): String {
 /** One shut down or restart, possibly for several devices at the same minute. */
 data class PowerGroup(val action: String, val fireAtMs: Long, val items: List<PowerSched>) {
     val count get() = items.size
+    val mayStop get() = items.any { it.mayStop }
     val names get() = items.joinToString { it.deviceName }
     val verb get() = if (action == "restart") "Restart" else "Shut down"
     val ing get() = if (action == "restart") "Restarting" else "Shutting down"
@@ -113,7 +114,7 @@ fun SchedulePowerCard(session: RoomSession, target: DeviceRow, team: List<Device
                         Text("${g.verb} ${if (g.count > 1) "${g.count} devices" else g.items.first().deviceName}", fontWeight = FontWeight.Medium)
                         Text("at ${clock(g.fireAtMs, is24)} · in ${countdown(g.fireAtMs - now)}" + if (g.count > 1) " · ${g.names}" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { scope.launch { g.items.forEach { runCatching { cancelPowerSchedule(session, it) } }; refresh(); onNote("Schedule cancelled") } }) { Text("Cancel") }
+                    if (g.mayStop) TextButton(onClick = { scope.launch { g.items.forEach { runCatching { cancelPowerSchedule(session, it) } }; refresh(); onNote("Schedule cancelled") } }) { Text("Cancel") }
                 }
             }
         }
