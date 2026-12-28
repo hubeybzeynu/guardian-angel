@@ -280,14 +280,14 @@ struct Spark: View {
             Canvas { g, s in
                 func star(_ c: CGPoint, _ r: CGFloat, _ a: Double, _ o: Double) {
                     var p = Path()
-                    for i in 0..<8 { let q = a + Double(i) * .pi / 4, k = i % 2 == 0 ? r : r * 0.34; let x = CGPoint(x: c.x + cos(q) * k, y: c.y + sin(q) * k); if i == 0 { p.move(to: x) } else { p.addLine(to: x) } }
+                    for i in 0..<8 { let q: Double = a + Double(i) * .pi / 4; let k: Double = Double(i % 2 == 0 ? r : r * 0.34); let x = CGPoint(x: Double(c.x) + cos(q) * k, y: Double(c.y) + sin(q) * k); if i == 0 { p.move(to: x) } else { p.addLine(to: x) } }
                     p.closeSubpath()
                     g.fill(p, with: .color(.accentColor.opacity(o)))
                     g.stroke(p, with: .color(.accentColor.opacity(o)), style: .init(lineWidth: r * 0.16, lineJoin: .round))
                 }
                 let m = CGPoint(x: s.width / 2, y: s.height / 2)
-                star(m, s.width * (0.27 + 0.02 * sin(t * 2)), t * 0.35, 1)
-                for i in 0..<3 { let a = t * 0.8 + Double(i) * 2.1; star(CGPoint(x: m.x + cos(a) * s.width * 0.42, y: m.y + sin(a) * s.height * 0.42), s.width * 0.055, -t, 0.65) }
+                star(m, s.width * CGFloat(0.27 + 0.02 * sin(t * 2)), t * 0.35, 1)
+                for i in 0..<3 { let a: Double = t * 0.8 + Double(i) * 2.1, w = Double(s.width) * 0.42; star(CGPoint(x: Double(m.x) + cos(a) * w, y: Double(m.y) + sin(a) * w), s.width * 0.055, -t, 0.65) }
             }
         }.accessibilityHidden(true)
     }
