@@ -319,6 +319,7 @@ struct ScreenPicture: View {
     @State private var from: CGPoint?
     @State private var began = Date()
     @State private var ripples: [Ripple] = []
+    @State private var pressed = false
     @State private var lastTap = (at: Date.distantPast, p: CGPoint.zero)
 
     var body: some View {
@@ -336,9 +337,10 @@ struct ScreenPicture: View {
                     .padding(8).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
                 }
                 ForEach(ripples) { r in RippleView(right: r.right).position(x: r.at.x * g.size.width, y: r.at.y * g.size.height) }
-                if let p = screen.pointer, screen.seen {
-                    Image(systemName: "cursorarrow").font(.title3).foregroundStyle(.white).shadow(color: .black, radius: 1.5)
-                        .offset(x: p.x / screen.size.width * g.size.width - 3, y: p.y / screen.size.height * g.size.height - 2)
+                if let p = screen.pointer, screen.seen || Sample.on {
+                    FileLinkArrow(size: g.size.width > 260 ? 26 : 19, pressed: pressed)
+                        .offset(x: p.x / screen.size.width * g.size.width - 2, y: p.y / screen.size.height * g.size.height - 2)
+                        .animation(.interactiveSpring(response: 0.16, dampingFraction: 0.86), value: p)
                 }
             }
             .animation(.easeInOut(duration: 0.4), value: screen.seen)
@@ -375,6 +377,8 @@ struct ScreenPicture: View {
     private func ring(_ p: CGPoint, right: Bool) {
         let r = Ripple(at: p, right: right)
         ripples.append(r)
+        pressed = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) { pressed = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ripples.removeAll { $0.id == r.id } }
     }
 }
@@ -439,86 +443,119 @@ struct LiveView: View {
     }
 }
 
-/** Two to four PCs at once. Touches go to the chosen one, or to all of them together. */
+/**
+ * Many PCs with their mouse and keyboard, up to a whole class: scroll through them, tap one to use it, or press Select all and one tap taps on
+ * every one. Only the screens in view are live. The same as Multiple cursors on the website (ManyScreens.tsx).
+ */
 struct ManyScreensView: View {
     let session: Session
     let pcs: [Pc]
-    @State private var chosen: [String]
+    @State private var chosen: Set<String>
     @State private var screens: [LiveScreen] = []
     @State private var active = ""
     @State private var together = false
+    @Environment(\.scenePhase) private var phase
 
     init(session: Session, pcs: [Pc]) {
         self.session = session
         self.pcs = pcs
-        _chosen = State(initialValue: pcs.prefix(4).map(\.name))
+        _chosen = State(initialValue: Set(pcs.prefix(4).map(\.name)))
     }
 
     var body: some View {
-        ZStack { if screens.isEmpty { choose.transition(.opacity) } else { grid.transition(.opacity) } }.animation(.lively, value: screens.isEmpty)
-            .navigationTitle("Several screens")
+        ZStack { if screens.isEmpty { choose.transition(.move(edge: .leading).combined(with: .opacity)) } else { grid.transition(.move(edge: .trailing).combined(with: .opacity)) } }.animation(.lively, value: screens.isEmpty)
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Multiple cursors")
             .navigationBarTitleDisplayMode(.inline)
             .onDisappear(perform: stop)
-            .onAppear { if Sample.page == "many" { show() } }
+            .onChange(of: phase) { p in if p == .background { screens.forEach { $0.stop() } } }
+            .onAppear { if Sample.page == "many" { chosen = Set(pcs.map(\.name)); show(); DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation(.lively) { together = true } } } }
     }
 
     private var choose: some View {
-        List {
-            Section {
-                ForEach(pcs) { p in
-                    Button {
-                        if let i = chosen.firstIndex(of: p.name) { chosen.remove(at: i) } else if chosen.count < 4 { chosen.append(p.name) }
-                    } label: {
-                        HStack { Text(p.name).foregroundStyle(Color.primary); Spacer(); if chosen.contains(p.name) { Image(systemName: "checkmark").font(.headline) } }
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Which PCs?").font(.title2.weight(.bold))
+                    Spacer()
+                    Button(chosen.count == pcs.count ? "Only 4" : "Choose all \(pcs.count)") { tick(.medium); withAnimation(.lively) { chosen = Set((chosen.count == pcs.count ? Array(pcs.prefix(4)) : pcs).map(\.name)) } }.buttonStyle(.bordered)
                 }
-            } header: { Text("Choose 2 to 4 PCs") } footer: { Text("Each PC shows its person that the screen is being viewed.") }
-            WideButton(title: chosen.count < 2 ? "Choose at least 2" : "Show \(chosen.count) screens", action: show).disabled(chosen.count < 2)
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                Text("Choose 2 or more, up to a whole class. Each PC shows its person that the screen is being viewed.").font(.callout).foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 10)], spacing: 10) {
+                    ForEach(Array(pcs.enumerated()), id: \.element.id) { i, p in PickTile(name: p.name, on: chosen.contains(p.name)) { if chosen.remove(p.name) == nil { chosen.insert(p.name) } }.rise(i) }
+                }
+            }.padding()
         }
+        .safeAreaInset(edge: .bottom) { WideButton(title: chosen.count < 2 ? "Choose at least 2" : "Show \(chosen.count) screens", action: show).disabled(chosen.count < 2).padding().background(.bar) }
     }
 
     private var grid: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 10)], spacing: 10) {
-                    ForEach(Array(screens.enumerated()), id: \.element.pc) { i, s in
-                        VStack(alignment: .leading, spacing: 4) {
-                            ScreenPicture(screen: s, enabled: together || active == s.pc,
-                                          onTap: { p, n in
-                                              if !together, active != s.pc { active = s.pc; return }
-                                              each { $0.send("cursorClick", ["button": "left", "double": n == 2, "count": n], at: p) }
-                                          },
-                                          onLong: { p in each { $0.send("cursorClick", ["button": "right", "double": false, "count": 1], at: p) } })
-                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: together || active == s.pc ? 3 : 0))
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            HStack(spacing: 7) { LiveDot(on: together || active == s.pc); Text(s.pc).font(.subheadline.weight(.semibold)) }
-                        }
-                        .scaleEffect(together || active == s.pc ? 1 : 0.95)
-                        .animation(.lively, value: active).animation(.lively.delay(Double(i) * 0.06), value: together)
-                        .rise(i * 2)
-                    }
-                }
-                Toggle(isOn: $together) { Label("Control all together", systemImage: together ? "link" : "link.badge.plus") }.font(.headline).onChange(of: together) { _ in tick(.medium) }
-                Text(together ? "Every tap and key goes to all \(screens.count) PCs." : "Taps and keys go to \(active). Tap another screen to use it.")
-                    .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                KeyBar(hint: together ? "Text for all PCs" : "Text for \(active)") { c, p in each { $0.send(c, p) } }
-                Button("Choose other PCs", action: stop).frame(minHeight: 44)
-            }.padding()
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button { tick(.medium); withAnimation(.lively) { together.toggle() } } label: {
+                    Label("Select all", systemImage: together ? "checkmark.circle.fill" : "circle").font(.headline).foregroundStyle(together ? .white : Color.primary).padding(.horizontal, 18).frame(minHeight: 46)
+                        .background(together ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
+                }.buttonStyle(Press()).accessibilityAddTraits(together ? .isSelected : [])
+                Spacer()
+                Button("Other PCs", action: stop).frame(minHeight: 44)
+            }.padding(.horizontal).padding(.top, 10)
+            Text(together ? "One tap taps on all \(screens.count) PCs, and one text is typed on all of them." : "Using \(active). Tap any other screen to use that one.")
+                .font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 8).contentTransition(.opacity)
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 12)], spacing: 14) {
+                    ForEach(Array(screens.enumerated()), id: \.element.pc) { i, s in tile(i, s).tilt() }
+                }.padding(.horizontal).padding(.vertical, 6)
+            }
+            KeyBar(hint: together ? "Type on all PCs" : "Type on \(active)") { c, p in each { $0.send(c, p) } }.padding().background(.bar)
         }
+    }
+
+    private func tile(_ i: Int, _ s: LiveScreen) -> some View {
+        let on = together || active == s.pc
+        return VStack(alignment: .leading, spacing: 6) {
+            // With all together the page still scrolls: a finger that moves is not a tap.
+            Touch(screen: s, scrolls: together || !on) { p, right in
+                if !on { tick(); withAnimation(.lively) { active = s.pc }; return }
+                each { $0.send("cursorClick", ["button": right ? "right" : "left", "double": false, "count": 1], at: p) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: on ? 3 : 0))
+            .shadow(color: Color.accentColor.opacity(on ? 0.45 : 0), radius: 12)
+            HStack(spacing: 7) { LiveDot(on: on); Text(s.pc).font(.subheadline.weight(.semibold)).lineLimit(1) }
+        }
+        .scaleEffect(on ? 1 : 0.95)
+        .animation(.lively, value: active).animation(.lively.delay(Double(min(i, 10)) * 0.05), value: together)
+        .rise(min(i, 8))
+        .onAppear { s.start() }
+        .onDisappear { s.stop() }
     }
 
     private func each(_ f: (LiveScreen) -> Void) { screens.filter { together || $0.pc == active }.forEach(f) }
 
     private func show() {
-        screens = chosen.map { LiveScreen(session: session, pc: $0) }
-        active = chosen.first ?? ""
-        screens.forEach { $0.start() }
+        screens = pcs.filter { chosen.contains($0.name) }.map { LiveScreen(session: session, pc: $0.name) }
+        active = screens.first?.pc ?? ""
+        if Sample.on { screens.forEach { $0.pointer = CGPoint(x: 900, y: 560) } }
     }
 
     private func stop() {
         screens.forEach { $0.stop() }
-        screens = []
+        withAnimation(.lively) { screens = []; together = false }
+    }
+
+    /** A screen that is tapped. In a list the page can still be scrolled over it; the chosen one alone moves the mouse too. */
+    private struct Touch: View {
+        @ObservedObject var screen: LiveScreen
+        let scrolls: Bool
+        let go: (CGPoint, Bool) -> Void
+        @State private var size = CGSize(width: 1, height: 1)
+        var body: some View {
+            if scrolls {
+                ScreenPicture(screen: screen, enabled: false).allowsHitTesting(false)
+                    .background(GeometryReader { g in Color.clear.onAppear { size = g.size }.onChange(of: g.size) { size = $0 } })
+                    .contentShape(Rectangle())
+                    .onTapGesture { p in go(CGPoint(x: p.x / size.width, y: p.y / size.height), false) }
+            } else { ScreenPicture(screen: screen, onTap: { p, _ in go(p, false) }, onLong: { p in go(p, true) }) }
+        }
     }
 }
-

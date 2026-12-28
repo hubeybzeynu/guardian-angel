@@ -110,7 +110,7 @@ struct AccountView: View {
             Form {
                 Section {
                     LabeledContent("Name", value: state.user?.shown ?? "")
-                    LabeledContent("Plan", value: state.user?.tierLabel ?? "")
+                    NavigationLink { PlansView(now: state.user?.tierLabel ?? "") } label: { LabeledContent("Plan", value: state.user?.tierLabel ?? "") }
                 }
                 Section {
                     Link("Terms", destination: URL(string: Api.site + "/terms")!)

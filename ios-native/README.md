@@ -7,4 +7,4 @@ SwiftUI, iOS 16 or newer. It uses the same server calls as the website and the A
 3. Connect the iPhone and press Run, or use Product, Archive for TestFlight and the App Store.
 
 The workflow `ios-app` in the repository guardian-angel (branch `redesign`) builds it on every change and keeps pictures and an unsigned .ipa in the branch `ios-build`.
-In test builds the arguments `-sample -page rooms|room|files|pc|live|connect|many` open a page with invented PCs.
+In test builds the arguments `-sample -page rooms|room|files|ai|pc|live|connect|many|terminal|plan|settings|plans` open a page with invented PCs.

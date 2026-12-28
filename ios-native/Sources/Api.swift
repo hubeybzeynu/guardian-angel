@@ -135,6 +135,8 @@ enum Api {
         return f
     }()
 
+    static func date(_ t: String) -> Date? { iso.date(from: t) ?? ISO8601DateFormatter().date(from: t) ?? iso.date(from: t.replacingOccurrences(of: #"\.(\d{3})\d+"#, with: ".$1", options: .regularExpression)) }
+
     static func pcs(_ s: Session) async throws -> [Pc] {
         let j = try await call("devices", session: s)
         return (j["devices"] as? [Json] ?? []).compactMap { d in

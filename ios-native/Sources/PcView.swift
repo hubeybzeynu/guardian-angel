@@ -4,6 +4,7 @@ import SwiftUI
 struct PcView: View {
     let session: Session
     let pc: Pc
+    @State private var link = false
     @State private var note: String?
     @State private var problem: String?
     @State private var message = false
@@ -34,6 +35,10 @@ struct PcView: View {
                     NavigationLink { ProgramsView(session: session, pc: pc.name) } label: { tile("Open programs", "macwindow.on.rectangle", .indigo) }.buttonStyle(Press()).rise(2)
                     NavigationLink { ClipboardView(session: session, pc: pc.name) } label: { tile("Copied text", "doc.on.clipboard.fill", .teal) }.buttonStyle(Press()).rise(3)
                     Button { tick(); text = ""; message = true } label: { tile("Send a message", "text.bubble.fill", .orange, flying) }.buttonStyle(Press()).rise(4)
+                    NavigationLink { TerminalView(session: session, pc: pc.name) } label: { tile("Terminal", "terminal.fill", Color(white: 0.25)) }.buttonStyle(Press()).rise(5)
+                    Button { tick(); text = ""; link = true } label: { tile("Open a link", "link", .cyan) }.buttonStyle(Press()).rise(6)
+                    NavigationLink { PlanView(session: session, pcs: [pc], pc: pc.name) } label: { tile("Plan a shutdown", "clock.fill", .red) }.buttonStyle(Press()).rise(7)
+                    NavigationLink { PcSettingsView(session: session, pc: pc.name) } label: { tile("Settings of this PC", "gearshape.fill", .gray) }.buttonStyle(Press()).rise(8)
                 }
                 Text("Power").font(.title3.weight(.bold)).padding(.top, 6).rise(5)
                 HStack(spacing: 10) {
@@ -61,6 +66,17 @@ struct PcView: View {
             TextField("Please go back to the task", text: $text)
             Button("Cancel", role: .cancel) {}
             Button("Send") { fly(); run("Message sent") { try await Api.control(session, pc.name, "alert", ["title": "Message", "content": text, "kind": "warning"]) } }
+        }
+        .alert("Open on \(pc.name)", isPresented: $link) {
+            TextField("https://", text: $text).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+            Button("Cancel", role: .cancel) {}
+            Button("Open") {
+                let t = text.trimmingCharacters(in: .whitespaces)
+                let url = t.contains("://") ? t : "https://" + t
+                // Only a real web address goes into the command.
+                guard let u = URL(string: url), ["http", "https"].contains(u.scheme ?? ""), u.host != nil, url.rangeOfCharacter(from: CharacterSet(charactersIn: "\"^|<>`\n")) == nil else { withAnimation(.lively) { problem = "This is not a web address." }; return }
+                run("Opened on \(pc.name)") { try await Api.exec(session, pc.name, "start \"\" \"\(url)\"") { _ in }; return [:] }
+            }
         }
         .confirmationDialog(power.map { "\($0.title) \(pc.name)?" } ?? "", isPresented: Binding(get: { power != nil }, set: { if !$0 { power = nil } }), titleVisibility: .visible, presenting: power) { p in
             Button(p.title, role: p == .lock ? nil : .destructive) { gone = p.rawValue; run("\(p.title): sent to the PC") { try await Api.control(session, pc.name, p.rawValue, ["seconds": 0]) } }

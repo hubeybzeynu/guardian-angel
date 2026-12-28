@@ -4,13 +4,15 @@ struct RoomView: View {
     @EnvironmentObject private var state: AppState
     @State private var pcs: [Pc]?
     @State private var problem: String?
-    @State private var tab = Sample.page == "files" ? 1 : 0
-    @State private var sample = ["many", "live", "pc", "connect"].contains(Sample.page)
+    @State private var tab = Sample.page == "files" ? 1 : Sample.page == "ai" ? 2 : 0
+    @Namespace private var space
+    @State private var sample = ["many", "live", "pc", "connect", "terminal", "plan", "settings", "plans"].contains(Sample.page)
 
     var body: some View {
         TabView(selection: $tab) {
             computers.tabItem { Label("Computers", systemImage: "desktopcomputer") }.tag(0)
             NavigationStack { RoomFilesView(path: "/", pcs: pcs ?? []) }.tabItem { Label("Files", systemImage: "folder") }.tag(1)
+            if let s = state.session { NavigationStack { AiView(session: s, pcs: pcs ?? []) }.tabItem { Label("AI", systemImage: "sparkles") }.tag(2) }
         }
         .task {
             while !Task.isCancelled {
@@ -36,17 +38,25 @@ struct RoomView: View {
                             NavigationLink { ManyScreensView(session: s, pcs: on) } label: {
                                 HStack(spacing: 14) {
                                     FourScreens().frame(width: 58, height: 40)
-                                    Text("Several screens at once").font(.headline).foregroundStyle(Color.primary)
+                                    VStack(alignment: .leading, spacing: 2) { Text("Multiple cursors").font(.headline).foregroundStyle(Color.primary); Text("Many PCs, one by one or all at once").font(.subheadline).foregroundStyle(Color.secondary) }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(Color.secondary)
                                 }.padding(16).card()
                             }.buttonStyle(Press()).rise(1)
+                            NavigationLink { PlanView(session: s, pcs: on, pc: nil) } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "clock.badge.checkmark").font(.title).foregroundStyle(Color.accentColor).frame(width: 58)
+                                    VStack(alignment: .leading, spacing: 2) { Text("Plan a shutdown").font(.headline).foregroundStyle(Color.primary); Text("For one PC or for all").font(.subheadline).foregroundStyle(Color.secondary) }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(Color.secondary)
+                                }.padding(16).card()
+                            }.buttonStyle(Press()).rise(2)
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], spacing: 14) {
                             ForEach(Array(pcs.enumerated()), id: \.element.id) { i, p in
                                 if let s = state.session, p.isPc, p.online {
-                                    NavigationLink { PcView(session: s, pc: p) } label: { tile(p, i) }.buttonStyle(Press()).rise(i + 2)
-                                } else { tile(p, i).rise(i + 2) }
+                                    NavigationLink { PcView(session: s, pc: p).zoomTo(p.id, space) } label: { tile(p, i).zoomFrom(p.id, space) }.buttonStyle(Press()).rise(i + 3).tilt()
+                                } else { tile(p, i).rise(i + 3).tilt() }
                             }
                         }
                         if pcs.isEmpty {
@@ -71,6 +81,10 @@ struct RoomView: View {
                 if let s = state.session {
                     if Sample.page == "many" { ManyScreensView(session: s, pcs: Sample.pcs.filter(\.online)) }
                     else if ["live", "connect"].contains(Sample.page) { LiveView(session: s, pc: "HOME-PC") }
+                    else if Sample.page == "terminal" { TerminalView(session: s, pc: "LAB-PC-03") }
+                    else if Sample.page == "plan" { PlanView(session: s, pcs: Sample.pcs, pc: nil) }
+                    else if Sample.page == "settings" { PcSettingsView(session: s, pc: "LAB-PC-03") }
+                    else if Sample.page == "plans" { PlansView(now: "Extended") }
                     else { PcView(session: s, pc: Sample.pcs[4]) }
                 }
             }

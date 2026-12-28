@@ -31,9 +31,9 @@ jobs:
           film() { xcrun simctl terminate "$ID" app.filelink.ios || true; xcrun simctl io "$ID" recordVideo --codec h264 -f "out/look/$1.mp4" & R=$!; sleep 2.5; xcrun simctl launch "$ID" app.filelink.ios $2; sleep 6; kill -INT $R; wait $R || true; }
           shot() { xcrun simctl terminate "$ID" app.filelink.ios || true; xcrun simctl launch "$ID" app.filelink.ios $2; sleep 7; xcrun simctl io "$ID" screenshot "out/look/$1.png"; }
           shot signin ""
-          for p in rooms room files pc live connect many; do shot $p "-sample -page $p"; done
+          for p in rooms room files ai pc live connect many terminal plan settings plans; do shot $p "-sample -page $p"; done
           film f-signin ""
-          for p in rooms room files pc many; do film f-$p "-sample -page $p"; done
+          for p in rooms room ai pc many plans; do film f-$p "-sample -page $p"; done
       - name: Unsigned .ipa
         run: |
           set -o pipefail

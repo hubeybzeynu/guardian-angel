@@ -52,14 +52,103 @@ extension View {
     }
 }
 
-/** Buttons give way under the finger. */
+/** Buttons give way under the finger and spring back when it leaves. A mouse or trackpad on an iPad lifts them. */
 struct Press: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .contentShape(Rectangle())
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .brightness(configuration.isPressed ? 0.05 : 0)
-            .animation(.quick, value: configuration.isPressed)
+    var depth: CGFloat = 0.95
+    func makeBody(configuration: Configuration) -> some View { Pressed(configuration: configuration, depth: depth) }
+
+    private struct Pressed: View {
+        let configuration: Configuration
+        let depth: CGFloat
+        @State private var over = false
+        @Environment(\.accessibilityReduceMotion) private var still
+        @Environment(\.isEnabled) private var enabled
+        var body: some View {
+            let down = configuration.isPressed
+            configuration.label
+                .contentShape(Rectangle())
+                .brightness(down ? 0.07 : 0)
+                .scaleEffect(still ? 1 : down ? depth : over ? 1.025 : 1)
+                .rotation3DEffect(.degrees(down && !still ? 5 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+                .shadow(color: Color.accentColor.opacity(down || over ? 0.28 : 0), radius: down ? 5 : 16, y: down ? 1 : 7)
+                .offset(y: over && !down && !still ? -3 : 0)
+                .opacity(enabled ? 1 : 0.55)
+                // Down at once, back with a small swing.
+                .animation(down ? .easeOut(duration: 0.09) : .spring(response: 0.38, dampingFraction: 0.48), value: down)
+                .animation(.lively, value: over)
+                .onHover { over = $0 }
+        }
+    }
+}
+
+/** Flies in from one side, one after the other. */
+private struct SlideIn: ViewModifier {
+    let edge: HorizontalEdge
+    let order: Int
+    @State private var here = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        content
+            .opacity(here ? 1 : 0)
+            .offset(x: here || still ? 0 : edge == .leading ? -120 : 120)
+            .rotationEffect(.degrees(here || still ? 0 : edge == .leading ? -4 : 4))
+            .onAppear { withAnimation(.lively.delay(Double(min(order, 12)) * 0.06)) { here = true } }
+    }
+}
+
+/** While a list is scrolled its cards tilt away at the edges. */
+private struct Tilt: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *), !still {
+            content.scrollTransition(.interactive, axis: .vertical) { v, p in
+                v.scaleEffect(1 - abs(p.value) * 0.1).opacity(1 - abs(p.value) * 0.45).rotation3DEffect(.degrees(p.value * -14), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+            }
+        } else { content }
+    }
+}
+
+/** The tile grows into the page that it opens, and back. */
+private struct ZoomFrom: ViewModifier {
+    let id: String
+    let space: Namespace.ID
+    func body(content: Content) -> some View { if #available(iOS 18.0, *) { content.matchedTransitionSource(id: id, in: space) } else { content } }
+}
+private struct ZoomTo: ViewModifier {
+    let id: String
+    let space: Namespace.ID
+    func body(content: Content) -> some View { if #available(iOS 18.0, *) { content.navigationTransition(.zoom(sourceID: id, in: space)) } else { content } }
+}
+extension View {
+    func slideIn(_ edge: HorizontalEdge, _ order: Int = 0) -> some View { modifier(SlideIn(edge: edge, order: order)) }
+    func tilt() -> some View { modifier(Tilt()) }
+    func zoomFrom(_ id: String, _ space: Namespace.ID) -> some View { modifier(ZoomFrom(id: id, space: space)) }
+    func zoomTo(_ id: String, _ space: Namespace.ID) -> some View { modifier(ZoomTo(id: id, space: space)) }
+}
+
+/** The blue arrow of FileLink, the same on every app. Its tip is at the top left. */
+struct ArrowShape: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = r.width / 44
+        var p = Path()
+        p.move(to: CGPoint(x: 3 * k, y: 3 * k))
+        p.addLine(to: CGPoint(x: 41 * k, y: 17.6 * k))
+        p.addLine(to: CGPoint(x: 25.6 * k, y: 23.4 * k))
+        p.addQuadCurve(to: CGPoint(x: 23.4 * k, y: 25.6 * k), control: CGPoint(x: 24 * k, y: 24 * k))
+        p.addLine(to: CGPoint(x: 17.6 * k, y: 41 * k))
+        p.closeSubpath()
+        return p
+    }
+}
+struct FileLinkArrow: View {
+    var size: CGFloat = 26
+    var pressed = false
+    var body: some View {
+        ZStack {
+            ArrowShape().stroke(.white, style: .init(lineWidth: size * 0.17, lineJoin: .round))
+            ArrowShape().fill(Color.accentColor)
+        }.frame(width: size, height: size).shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+            .scaleEffect(pressed ? 0.72 : 1, anchor: .topLeading).animation(.spring(response: 0.25, dampingFraction: 0.5), value: pressed)
     }
 }
 
