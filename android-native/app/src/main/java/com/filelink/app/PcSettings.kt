@@ -141,6 +141,9 @@ internal fun PcSettingsSection(session: RoomSession, pc: String, head: @Composab
             if (THINGS.any { mayOf(s, it.first) == "ask" }) Choice("Where to ask", s.optString("askOn"), on, listOf(
                 Triple("both", "PC and phone", "The first answer counts"), Triple("phone", "Only my phone", "The person at the PC is not asked"), Triple("pc", "Only on the PC", "Whoever sits there decides"),
             )) { change("askOn", it) }
+            Choice("When a shutdown is planned", s.optString("cancelPlan").ifEmpty { "yes" }, on, listOf(
+                Triple("yes", "The person can stop it", "The warning on the PC has a button for it"), Triple("no", "Only you can stop it", "No button on the PC, and it checks every 30 seconds"),
+            )) { change("cancelPlan", it) }
             Choice("Coloured screen while it is used from outside", s.optString("cover"), on, listOf(
                 Triple("all", "For everybody", "An AI or a person"), Triple("ai", "Only for an AI", "Not when a person uses it"), Triple("off", "Never", "The screen stays as it is"),
             )) { change("cover", it) }

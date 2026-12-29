@@ -167,6 +167,9 @@ fun ConnectorsPage(user: User) {
                                 }
                             }
                         }
+                        if (!revoked) ToolSwitches(l, data?.optJSONArray("catalog") ?: JSONArray()) { tools ->
+                            scope.launch { note = try { Api.call("connectorUpdate", mapOf("id" to id, "tools" to tools), user = user); load(); null } catch (e: Exception) { errText(e) } }
+                        }
                         Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AssistChip(onClick = {
                                 usageFor = l; usage = null
@@ -257,6 +260,34 @@ fun ConnectorsPage(user: User) {
     }
 
     detailFor?.let { l -> detail?.let { u -> UsageDetailScreen(l.optString("name"), u) { detailFor = null; detail = null } } }
+}
+
+/** Every tool of a connector with its own switch. [save] gets the tools that stay on, or null when all are on. */
+@Composable
+private fun ToolSwitches(link: JSONObject, catalog: JSONArray, save: (List<String>?) -> Unit) {
+    val rank = levelRank(link.optString("scope"))
+    val block = link.optBoolean("blockDestructive")
+    val all = (0 until catalog.length()).map { catalog.getJSONObject(it) }
+        .filter { levelRank(it.optString("level")) <= rank && !(block && it.optBoolean("destructive")) }.map { it.optString("name") }
+    if (all.isEmpty()) return
+    val chosen = link.optJSONArray("allowedTools")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }
+    var off by remember(link.toString()) { mutableStateOf(if (chosen == null) emptySet() else all.filterNot { it in chosen }.toSet()) }
+    var open by remember(link.optString("id")) { mutableStateOf(false) }
+    var changed by remember(link.toString()) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Tools", Modifier.weight(1f))
+        Text("${all.size - off.size} of ${all.size} on", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Hide the tools" else "Show the tools")
+    }
+    if (!open) return
+    all.forEach { t ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.replace('_', ' ').replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = t !in off, onCheckedChange = { on -> off = if (on) off - t else off + t; changed = true })
+        }
+    }
+    if (off.size == all.size) Text("Leave at least one tool on, or delete the connector.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    Button(enabled = changed && off.size < all.size, onClick = { save(if (off.isEmpty()) null else all.filterNot { it in off }) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Save the tools") }
 }
 
 /** The new link: a box with the link on one line, one big button, and what to do next. */
@@ -492,9 +523,9 @@ private fun UsageDetailScreen(name: String, u: JSONObject, onClose: () -> Unit) 
 private data class PlanInfo(val rank: Int, val key: String, val name: String, val price: String, val lines: List<String>, val tagline: String = "", val billing: String = "")
 
 private val PLANS_BUILTIN = listOf(
-    PlanInfo(0, "free", "Free", "$0", listOf("3 rooms, 30 devices per room", "1 GB per room, files up to 500 MB", "Browse devices, terminal (CMD), clipboard", "1 basic view-only AI connector · 100 calls/day")),
-    PlanInfo(1, "pro", "Pro", "$8/mo", listOf("30 rooms, 100 devices per room", "50 GB per room, files up to 5 GB", "Copy and send files, power and alerts, admin terminal", "App icons and End task, screen preview, audio, 7-day audit trail", "Up to 1,000 connectors with full control · 10,000 calls/day")),
-    PlanInfo(2, "extended", "Extended", "$25/mo", listOf("Unlimited rooms and devices", "500 GB per room, files up to 5 GB", "Delete and rename, scheduled power, mouse and keyboard control", "Browser profiles and tab names, screen recording, shell choice", "Full audit history and export · unlimited connectors and calls")),
+    PlanInfo(0, "free", "Free", "$0", listOf("3 rooms, 30 devices per room", "1 GB for your account, shared by all rooms, files up to 500 MB", "Browse devices, terminal (CMD), clipboard", "1 basic view-only AI connector · 100 calls/day")),
+    PlanInfo(1, "pro", "Pro", "$8/mo", listOf("Everything in Free, plus", "30 rooms, 100 devices per room", "Up to 500 GB for your account, shared by all rooms, files up to 5 GB", "Copy and send files, power and alerts, admin terminal", "App icons and End task, screen preview, audio, 7-day audit trail", "Up to 1,000 connectors with full control · 10,000 calls/day")),
+    PlanInfo(2, "extended", "Extended", "$25/mo", listOf("Everything in Pro, plus", "Unlimited rooms and devices", "Up to 1 TB for your account, shared by all rooms, files up to 5 GB", "Delete and rename, scheduled power, mouse and keyboard control", "Browser profiles and tab names, screen recording, shell choice", "Full audit history and export · unlimited connectors and calls")),
 )
 
 /** Plans come from the app_content table (key "plans") so the text can be edited online; the built-in list is the fallback. */

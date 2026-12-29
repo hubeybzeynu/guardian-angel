@@ -40,16 +40,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 
-/** Streams one AI turn from the service. Each server-sent event goes to [onEvent] on the main thread. */
+/**
+ * Streams one AI turn from the service. Each server-sent event goes to [onEvent] on the main thread.
+ * Without a [message] it shows a turn that is already running (after a lost connection, or when the app comes back).
+ */
 suspend fun Api.aiStream(
-    s: RoomSession, message: String, devices: List<String>, history: JSONArray, chatId: String? = null,
+    s: RoomSession, message: String?, devices: List<String>, history: JSONArray, chatId: String? = null, taskId: String? = null,
     onEvent: suspend (String, JSONObject) -> Unit,
 ) {
     val base = sites[(store?.preferredSite() ?: 0).coerceIn(0, sites.size - 1)]
-    val body = JSONObject()
-        .put("message", message).put("deviceId", s.deviceId).put("deviceToken", s.deviceToken)
-        .put("selectedDevices", JSONArray(devices)).put("conversationHistory", history)
-        .put("attachments", JSONArray()).put("chatId", chatId ?: JSONObject.NULL)
+    val body = JSONObject().put("deviceId", s.deviceId).put("deviceToken", s.deviceToken).put("chatId", chatId ?: JSONObject.NULL)
+    if (message == null) body.put("mode", "follow").put("taskId", taskId ?: JSONObject.NULL)
+    else body.put("message", message).put("selectedDevices", JSONArray(devices)).put("conversationHistory", history).put("attachments", JSONArray())
     withContext(Dispatchers.IO) {
         val c = URL("$base/api/ai-stream").openConnection() as HttpURLConnection
         try {
@@ -80,6 +82,18 @@ suspend fun Api.aiStream(
             }
         } finally { c.disconnect() }
     }
+}
+
+/** Ends the work itself. Closing the connection does not: the server goes on alone. */
+suspend fun Api.aiStop(s: RoomSession, chatId: String) = withContext(Dispatchers.IO) {
+    val base = sites[(store?.preferredSite() ?: 0).coerceIn(0, sites.size - 1)]
+    val c = URL("$base/api/ai-stream").openConnection() as HttpURLConnection
+    try {
+        c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 15_000; c.readTimeout = 30_000
+        c.setRequestProperty("Content-Type", "application/json")
+        c.outputStream.use { it.write(JSONObject().put("mode", "stop").put("chatId", chatId).put("deviceId", s.deviceId).put("deviceToken", s.deviceToken).toString().toByteArray()) }
+        c.responseCode
+    } finally { c.disconnect() }
 }
 
 private data class Step(val id: String, val tool: String, val input: String, val output: String, val status: String)
@@ -129,13 +143,16 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
     fun msgJson(role: String, text: String) = JSONObject().put("id", UUID.randomUUID().toString()).put("task_id", "").put("role", role)
         .put("content", text).put("tool_name", JSONObject.NULL).put("tool_call", JSONObject.NULL).put("created_at", java.time.Instant.now().toString())
 
-    fun send(text: String) {
-        val t = text.trim()
-        if (t.isEmpty() || busy) return
-        items.add(Item.Msg("user", t)); input = ""; busy = true; thinking = "Understanding your request…"; steps = emptyList()
+    /** Asks [text], or (null) shows the turn that is still running in the open chat. */
+    fun work(text: String?) {
         val hist = history.value
+        val t = text ?: (0 until hist.length()).map { hist.getJSONObject(it) }.lastOrNull { it.optString("role") == "user" }?.optString("content").orEmpty()
+        busy = true; thinking = if (text == null) "Working…" else "Understanding your request…"; steps = emptyList()
         scope.launch {
             var finished = false
+            var idle = false
+            var taskId: String? = null
+            val mark = items.size
             var ranAny = false
             val pending = mutableListOf<Item>()
             // Steps so far become one "Ran N commands" line, in order with the AI's own short notes.
@@ -143,13 +160,20 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
             try {
                 // The chat is named after the first question and the question is saved first, so one conversation stays one chat.
                 val firstQ = (0 until hist.length()).map { hist.getJSONObject(it) }.firstOrNull { it.optString("role") == "user" }?.optString("content") ?: t
-                val pre = JSONArray().also { a -> for (i in 0 until hist.length()) a.put(hist.get(i)); a.put(msgJson("user", t)) }
-                runCatching {
+                val pre = JSONArray().also { a -> for (i in 0 until hist.length()) a.put(hist.get(i)); if (text != null) a.put(msgJson("user", t)) }
+                if (text != null) runCatching {
                     val r = Api.call("chatSave", mapOf("chatId" to chatId, "title" to firstQ.replace(Regex("\\s+"), " ").trim().take(48).ifBlank { "Chat" }, "messages" to pre), session = session)
                     chatId = r.optString("chatId").ifBlank { chatId }
                 }
-                Api.aiStream(session, t, listOfNotNull(target?.name), hist, chatId) { ev, d ->
+                val onEvent: suspend (String, JSONObject) -> Unit = { ev, d ->
                     when (ev) {
+                        "run" -> {
+                            // A new look at the work (also after a lost connection): it is told from the start again.
+                            taskId = d.optString("taskId"); chatId = d.optString("chatId").ifBlank { chatId }
+                            while (items.size > mark) items.removeAt(items.size - 1)
+                            pending.clear(); steps = emptyList(); ranAny = false
+                        }
+                        "idle" -> idle = true
                         "thinking" -> thinking = d.optString("message", "Thinking…")
                         "note" -> { flush(); d.optString("text").takeIf { it.isNotBlank() }?.let { items.add(Item.Msg("assistant", it)) }; thinking = "Thinking…" }
                         "tool_start" -> {
@@ -202,18 +226,36 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
                             if (answer.isNotBlank()) items.add(Item.Msg("assistant", answer))
                             else items.add(Item.Msg("assistant", if (ranAny || pending.isNotEmpty()) "Done. Tap the steps above to see what happened." else "I could not write an answer this time. Please ask again."))
                             history.value = JSONArray().also { a ->
-                                for (i in 0 until hist.length()) a.put(hist.get(i))
-                                a.put(msgJson("user", t)); if (answer.isNotBlank()) a.put(msgJson("assistant", answer))
+                                for (i in 0 until pre.length()) a.put(pre.get(i))
+                                if (answer.isNotBlank()) a.put(msgJson("assistant", answer))
                             }
                             d.optString("chatId").takeIf { it.isNotBlank() && it != "null" }?.let { chatId = it } ?: saveChat()
                         }
                         "error" -> {
                             finished = true; flush(); items.add(Item.Msg("assistant", "❌ " + d.optString("message", "Something went wrong")))
-                            history.value = JSONArray().also { a -> for (i in 0 until hist.length()) a.put(hist.get(i)); a.put(msgJson("user", t)) }
+                            history.value = pre
                         }
                     }
                 }
-                if (!finished) items.add(Item.Msg("assistant", "❌ The connection was lost before the answer finished."))
+                // The server works on alone. When the phone was locked or the internet was away, connect again and go on showing it.
+                val until = System.currentTimeMillis() + 16 * 60_000
+                var ask = text
+                var misses = 0
+                while (!finished) {
+                    idle = false
+                    val asked = ask; ask = null // never ask the same question twice
+                    try {
+                        Api.aiStream(session, asked, listOfNotNull(target?.name), hist, chatId, taskId, onEvent)
+                        if (!idle) misses = 0
+                    } catch (e: ApiException) {
+                        if (asked != null || e.status < 500) throw e
+                        misses++
+                    } catch (e: java.io.IOException) { misses++ }
+                    if (finished) break
+                    if (idle && ++misses > 3) { items.add(Item.Msg("assistant", "❌ This question did not reach the server. Please ask again.")); break }
+                    if (System.currentTimeMillis() > until) { items.add(Item.Msg("assistant", "❌ The connection was lost. Open this chat again later.")); break }
+                    if (misses > 0) { if (!idle) thinking = "Connecting again. The work goes on…"; kotlinx.coroutines.delay(minOf(1500L * misses, 8000L)) }
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 items.add(Item.Msg("assistant", "Stopped."))
             } catch (e: Exception) {
@@ -223,17 +265,31 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
         }.also { job = it }
     }
 
+    fun send(text: String) {
+        val t = text.trim()
+        if (t.isEmpty() || busy) return
+        items.add(Item.Msg("user", t)); input = ""
+        work(t)
+    }
+
+    /** Puts a saved chat on the screen; one that the AI still works on is shown working. */
+    fun show(id: String, msgs: JSONArray) {
+        val all = (0 until msgs.length()).map { msgs.getJSONObject(it) }
+        items.clear(); chatId = id
+        history.value = JSONArray().also { a -> all.filterNot { it.optBoolean("running") }.forEach { m -> a.put(m) } }
+        for (m in all) {
+            val role = m.optString("role"); val c = m.optString("content")
+            if ((role == "user" || role == "assistant") && c.isNotBlank()) items.add(Item.Msg(role, c))
+        }
+        if (!busy && all.any { it.optBoolean("running") }) work(null)
+    }
+
     // A chat picked in the side menu, or "new chat" from the menu
     LaunchedEffect(openChat) {
         val id = openChat ?: return@LaunchedEffect
         runCatching {
             val ch = Api.call("chatGet", mapOf("chatId" to id), session = session).getJSONObject("chat")
-            val msgs = ch.optJSONArray("messages") ?: JSONArray()
-            items.clear(); chatId = ch.optString("id"); history.value = msgs
-            for (i in 0 until msgs.length()) {
-                val m = msgs.getJSONObject(i); val role = m.optString("role"); val c = m.optString("content")
-                if ((role == "user" || role == "assistant") && c.isNotBlank()) items.add(Item.Msg(role, c))
-            }
+            show(ch.optString("id"), ch.optJSONArray("messages") ?: JSONArray())
         }
         onOpenedChat()
     }
@@ -258,12 +314,7 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
         }
         if (showHistory) ChatHistorySheet(session, onClose = { showHistory = false }, onOpen = { id, msgs ->
             showHistory = false
-            items.clear(); chatId = id; history.value = msgs
-            for (i in 0 until msgs.length()) {
-                val m = msgs.getJSONObject(i)
-                val role = m.optString("role"); val c = m.optString("content")
-                if ((role == "user" || role == "assistant") && c.isNotBlank()) items.add(Item.Msg(role, c))
-            }
+            show(id, msgs)
         }, onDeleted = { id -> if (id == chatId) { items.clear(); history.value = JSONArray(); chatId = null } })
         if (items.isEmpty() && !busy) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -293,7 +344,12 @@ fun AiTab(session: RoomSession, user: User, target: DeviceRow?, openChat: String
         }
         PillInput(
             input, { input = it }, "Ask or tell the AI what to do",
-            { if (busy) job?.cancel() else send(input) },
+            {
+                if (busy) {
+                    job?.cancel()
+                    chatId?.let { id -> scope.launch { runCatching { Api.aiStop(session, id) } } }
+                } else send(input)
+            },
             Modifier.fillMaxWidth().padding(12.dp),
             container = MaterialTheme.colorScheme.surfaceContainer, textColor = MaterialTheme.colorScheme.onSurface,
             hint = MaterialTheme.colorScheme.onSurfaceVariant, stopMode = busy,

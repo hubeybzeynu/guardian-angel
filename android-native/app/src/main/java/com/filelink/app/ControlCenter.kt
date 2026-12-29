@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 
 private enum class Section(val title: String, val sub: String, val icon: ImageVector, val minRank: Int = 0) {
     Screen("Screen & mouse", "See the screen, click, slide, draw", Icons.Filled.DesktopWindows, 2),
+    Cursors("Multiple cursors", "Many PCs, one by one or all at once", Icons.Filled.GridView, 2),
     Keyboard("Keyboard", "Type into an app, press keys", Icons.Filled.Keyboard, 2),
     Power("Power", "Lock, sleep, restart, shut down", Icons.Filled.PowerSettingsNew, 1),
     Message("Message", "Pop up a note on the PC", Icons.Filled.Chat, 1),
@@ -105,9 +106,10 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     Text(sec.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Select PC", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
                 }
-                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Screen, Section.Keyboard, Section.Terminal, Section.Wake, Section.Audit), devices.any { it.online && it.kind != "web" }, onChoose, Modifier.weight(1f)) {
+                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Screen, Section.Cursors, Section.Keyboard, Section.Terminal, Section.Wake, Section.Audit), devices.any { it.online && it.kind != "web" }, onChoose, Modifier.weight(1f)) {
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
                         Section.Screen -> ControlTab(session, store, pc, PanelMode.Cursor, devices.any { it.online && it.kind != "web" }, onChoose)
+                        Section.Cursors -> ManyCursors(session, devices)
                         Section.Keyboard -> ControlTab(session, store, pc, PanelMode.Keyboard, devices.any { it.online && it.kind != "web" }, onChoose)
                         Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, pc, rank, team) } }
                         Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, pc, team) } }

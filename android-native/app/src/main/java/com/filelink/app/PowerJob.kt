@@ -134,7 +134,7 @@ fun PowerPlanNotice(g: PowerGroup, now: Long, onStop: () -> Unit, onHide: () -> 
             LinearProgressIndicator(progress = { (left / 300_000f).coerceIn(0f, 1f) }, modifier = Modifier.padding(top = 12.dp).fillMaxWidth(), color = Color(0xFFFFB547))
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Save open work on the PC.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = onStop, shape = RoundedCornerShape(8.dp)) { Text(if (restart) "Don't restart" else "Don't shut down") }
+                if (g.mayStop) OutlinedButton(onClick = onStop, shape = RoundedCornerShape(8.dp)) { Text(if (restart) "Don't restart" else "Don't shut down") }
             }
         }
     }

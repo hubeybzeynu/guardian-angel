@@ -46,6 +46,8 @@ data class DeviceRow(
     val clients: List<Pair<String, String>> = emptyList(),
     /** When it was last on (ISO time). */
     val seen: String = "",
+    /** false only for a device that signed in and was not accepted yet. */
+    val accepted: Boolean = true,
 )
 
 data class FolderRow(val name: String, val path: String)
@@ -336,7 +338,7 @@ object Api {
                 d.getString("id"), clean(d, "name").ifBlank { "Device" }, clean(d, "platform"),
                 d.optBoolean("online"), clean(d, "clientKind"), clean(d, "agentVersion"), clean(d, "osInfo"),
                 d.optJSONArray("clients")?.let { c -> (0 until c.length()).map { i -> c.getJSONObject(i).let { o -> o.optString("kind") to clean(o, "version") } } } ?: emptyList(),
-                clean(d, "lastSeen"),
+                clean(d, "lastSeen"), d.optBoolean("acknowledged", true),
             )
         }
     }
