@@ -167,6 +167,9 @@ fun ConnectorsPage(user: User) {
                                 }
                             }
                         }
+                        if (!revoked) ToolSwitches(l, data?.optJSONArray("catalog") ?: JSONArray()) { tools ->
+                            scope.launch { note = try { Api.call("connectorUpdate", mapOf("id" to id, "tools" to tools), user = user); load(); null } catch (e: Exception) { errText(e) } }
+                        }
                         Row(Modifier.horizontalScrollCompat(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AssistChip(onClick = {
                                 usageFor = l; usage = null
@@ -257,6 +260,34 @@ fun ConnectorsPage(user: User) {
     }
 
     detailFor?.let { l -> detail?.let { u -> UsageDetailScreen(l.optString("name"), u) { detailFor = null; detail = null } } }
+}
+
+/** Every tool of a connector with its own switch. [save] gets the tools that stay on, or null when all are on. */
+@Composable
+private fun ToolSwitches(link: JSONObject, catalog: JSONArray, save: (List<String>?) -> Unit) {
+    val rank = levelRank(link.optString("scope"))
+    val block = link.optBoolean("blockDestructive")
+    val all = (0 until catalog.length()).map { catalog.getJSONObject(it) }
+        .filter { levelRank(it.optString("level")) <= rank && !(block && it.optBoolean("destructive")) }.map { it.optString("name") }
+    if (all.isEmpty()) return
+    val chosen = link.optJSONArray("allowedTools")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() }
+    var off by remember(link.toString()) { mutableStateOf(if (chosen == null) emptySet() else all.filterNot { it in chosen }.toSet()) }
+    var open by remember(link.optString("id")) { mutableStateOf(false) }
+    var changed by remember(link.toString()) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Tools", Modifier.weight(1f))
+        Text("${all.size - off.size} of ${all.size} on", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Hide the tools" else "Show the tools")
+    }
+    if (!open) return
+    all.forEach { t ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t.replace('_', ' ').replaceFirstChar { it.uppercase() }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = t !in off, onCheckedChange = { on -> off = if (on) off - t else off + t; changed = true })
+        }
+    }
+    if (off.size == all.size) Text("Leave at least one tool on, or delete the connector.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    Button(enabled = changed && off.size < all.size, onClick = { save(if (off.isEmpty()) null else all.filterNot { it in off }) }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Save the tools") }
 }
 
 /** The new link: a box with the link on one line, one big button, and what to do next. */

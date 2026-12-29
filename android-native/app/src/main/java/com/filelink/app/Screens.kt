@@ -364,8 +364,8 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
             title = { Text("Join a room") },
             text = {
                 OutlinedTextField(
-                    value = code, onValueChange = { code = it.uppercase().trim() }, singleLine = true,
-                    label = { Text("Room code") }, shape = RoundedCornerShape(8.dp),
+                    value = code, onValueChange = { code = roomCodeOf(it) }, singleLine = true,
+                    label = { Text("Room code or link") }, shape = RoundedCornerShape(8.dp),
                 )
             },
             confirmButton = {
@@ -375,6 +375,10 @@ fun RoomsScreen(user: User, store: Store, onEnter: (RoomSession) -> Unit, onLogo
         )
     }
 }
+
+/** A room code as it is typed, or the code out of a pasted room link (…/j/ABC123). */
+internal fun roomCodeOf(text: String): String =
+    (Regex("(?:/j/|[?&]code=)([A-Za-z0-9]{4,12})").find(text)?.groupValues?.get(1) ?: text).trim().uppercase()
 
 // ───────────────────────── Inside a room ─────────────────────────
 
@@ -446,6 +450,7 @@ private fun RoomMenu(
             Rule()
             Line(Icons.Filled.MeetingRoom, "Your rooms", action = onRooms)
             Line(Icons.Filled.Download, "Downloads") { onPage("downloads") }
+            Line(Icons.Filled.Storage, "Storage") { onPage("storage") }
             Line(OwnIcons.AiKey, "AI providers") { onPage("settings:aiproviders") }
             Line(Icons.Filled.WorkspacePremium, "Plans") { onPage("settings:plans") }
             Line(Icons.Filled.Help, "Help") { onPage("settings:help") }
@@ -631,6 +636,9 @@ fun RoomScreen(
             } else if (o == "downloads") {
                 BackHandler { overlay = null }
                 DownloadsPage { overlay = null }
+            } else if (o == "storage") {
+                BackHandler { overlay = null }
+                StoragePage(session, user) { overlay = null }
             } else if (o == "devices") {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
