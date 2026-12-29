@@ -481,7 +481,32 @@ fun RoomScreen(
     var tab by remember { mutableStateOf(Tab.Wall) }
     var inPc by remember { mutableStateOf(true) } // files: the chosen PC, or the room itself
     val pictures = rememberPcPictures(session)
-    var devices by remember { mutableStateOf(cachedJson(store, "devices:${session.code}")?.let { Api.devicesFrom(it) } ?: emptyList()) }
+    var loaded by remember { mutableStateOf(cachedJson(store, "devices:${session.code}")?.let { Api.devicesFrom(it) } ?: emptyList()) }
+    // Accept and Remove: saved on the phone first, sent when there is a network.
+    var deviceJobs by remember { mutableStateOf(DeviceJobs.read(store, session.code)) }
+    var deviceNote by remember { mutableStateOf<String?>(null) }
+    var removeNew by remember { mutableStateOf<DeviceRow?>(null) }
+    val sending = remember { kotlinx.coroutines.sync.Mutex() }
+    val devices = DeviceJobs.apply(loaded, deviceJobs)
+    suspend fun sendDeviceJobs() {
+        if (!sending.tryLock()) return
+        try {
+            val r = DeviceJobs.send(store, session)
+            r.devices?.let { loaded = it }
+            deviceJobs = DeviceJobs.read(store, session.code)
+            val last = r.done.lastOrNull()
+            if (last != null) deviceNote = if (last.op == "remove") "${last.name} is removed." else "Accepted."
+            else if (r.problem != null) deviceNote = r.problem
+        } finally { sending.unlock() }
+    }
+    fun answerDevice(d: DeviceRow, op: String, name: String) {
+        DeviceJobs.add(store, session.code, DeviceJob(d.id, op, name))
+        deviceJobs = DeviceJobs.read(store, session.code)
+        deviceNote = if (op == "remove") "$name is removed." else "Accepted."
+        scope.launch { sendDeviceJobs(); if (deviceJobs.isNotEmpty()) deviceNote = "Saved. It is sent when the internet is back." }
+    }
+    LaunchedEffect(session.code) { while (true) { if (deviceJobs.isNotEmpty()) sendDeviceJobs(); kotlinx.coroutines.delay(6000) } }
+    LaunchedEffect(deviceNote) { if (deviceNote != null) { kotlinx.coroutines.delay(5000); deviceNote = null } }
     var targetId by remember { mutableStateOf(store.getString("target:${session.code}")) }
     var offline by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
@@ -500,7 +525,7 @@ fun RoomScreen(
             try {
                 val j = Api.devices(session)
                 cacheJson(store, "devices:${session.code}", j)
-                devices = Api.devicesFrom(j); offline = false
+                loaded = Api.devicesFrom(j); offline = false
             } catch (e: Exception) {
                 offline = true
             }
@@ -578,6 +603,9 @@ fun RoomScreen(
             LaunchedEffect(tab) { shown.animateTo(1f, androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f))) }
             Column(Modifier.padding(pad).fillMaxSize()) {
             if (tab != Tab.Wall) PcRail(others, target?.id, if (tab == Tab.Files) !inPc || target == null else null, pictures, { inPc = false }) { pick(it); inPc = true }
+            devices.firstOrNull { !it.accepted && it.id != session.deviceId }?.let { d ->
+                NewDeviceCard(d, onAccept = { answerDevice(d, "accept", d.name) }, onRemove = { removeNew = d })
+            } ?: deviceNote?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold) }
             Box(Modifier.weight(1f).fillMaxWidth().switchOn { shown.value }) {
                 when (tab) {
                     Tab.Wall -> WallTab(session, user, others, loading, offline, target?.id, pictures,
@@ -592,6 +620,7 @@ fun RoomScreen(
         }
     }
 
+    removeNew?.let { d -> RemoveDeviceDialog(d, onCancel = { removeNew = null }) { removeNew = null; answerDevice(d, "remove", d.name) } }
     TransfersDialog()
     LaunchedEffect(Upgrade.request) { if (Upgrade.request) { Upgrade.request = false; overlay = "settings:plans" } }
     overlay?.let { o ->
@@ -608,7 +637,7 @@ fun RoomScreen(
                         IconButton(onClick = { overlay = null }) { Icon(Icons.Filled.ArrowBack, "Back") }
                         Text("Devices", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    DevicesTab(session, devices, offline, loading, target?.id, onRefresh = { loadDevices() }, onPick = { pick(it) }, pictures = pictures)
+                    DevicesTab(session, devices, offline, loading, target?.id, onRefresh = { loadDevices() }, onPick = { pick(it) }, pictures = pictures, state = deviceNote, onRemove = { answerDevice(it, "remove", it.name) })
                 }
             } else {
                 SettingsScreen(
@@ -1055,6 +1084,7 @@ fun FilesTab(session: RoomSession, user: User, store: Store, target: DeviceRow?,
 fun DevicesTab(
     session: RoomSession, devices: List<DeviceRow>, offline: Boolean, loading: Boolean, selectedId: String?,
     onRefresh: () -> Unit, onPick: (DeviceRow) -> Unit, pictures: Map<String, androidx.compose.ui.graphics.ImageBitmap> = emptyMap(),
+    state: String? = null, onRemove: (DeviceRow) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf<DeviceRow?>(null) }
@@ -1083,9 +1113,9 @@ fun DevicesTab(
             }
         }
         if (loading && devices.isEmpty()) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { ClaudeSpinner() }
-        note?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
+        (state ?: note)?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.primary) }
         LazyColumn(contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(devices) { d ->
+            items(devices, key = { it.id }) { d ->
                 val mine = d.id == session.deviceId
                 Card(
                     onClick = { if (selecting) { if (!mine) { if (d.id in picked) picked.remove(d.id) else picked.add(d.id) } } else if (d.kind != "web") details = d },
@@ -1143,36 +1173,16 @@ fun DevicesTab(
             text = { Text("Are you sure you want to remove $n device${if (n == 1) "" else "s"} from this room? A PC can join again with the room code.") },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmBulk = false; removing = true
-                    val ids = picked.toList()
-                    scope.launch {
-                        var ok = 0; var bad: String? = null
-                        ids.forEach { id -> try { Api.deleteDevice(session, id); ok++ } catch (e: Exception) { bad = msg(e) } }
-                        removing = false; picked.clear(); selecting = false; onRefresh()
-                        note = "$ok device${if (ok == 1) "" else "s"} removed" + (bad?.let { ". $it" } ?: "")
-                    }
+                    confirmBulk = false
+                    val gone = devices.filter { it.id in picked }
+                    picked.clear(); selecting = false
+                    gone.forEach(onRemove)
                 }) { Text("Delete $n", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmBulk = false }) { Text("Cancel") } },
         )
     }
-    if (removing) BusyDialog("Removing…") { removing = false }
-    delete?.let { d ->
-        AlertDialog(
-            onDismissRequest = { delete = null },
-            title = { Text("Remove ${d.name}?") },
-            text = { Text("It is removed from this room. A PC can join again with the room code.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    delete = null
-                    scope.launch {
-                        note = try { Api.deleteDevice(session, d.id); onRefresh(); "${d.name} removed" } catch (e: Exception) { msg(e) }
-                    }
-                }) { Text("Remove") }
-            },
-            dismissButton = { TextButton(onClick = { delete = null }) { Text("Cancel") } },
-        )
-    }
+    delete?.let { d -> RemoveDeviceDialog(d, onCancel = { delete = null }) { delete = null; onRemove(d) } }
 }
 
 @Composable
