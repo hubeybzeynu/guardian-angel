@@ -24,15 +24,27 @@ extension Api {
         throw ApiError(text: "The command takes long. It goes on at the PC.", status: 504)
     }
 
-    /** One answer of the AI, event by event. */
-    static func ask(_ s: Session, _ text: String, pcs: [String], history: [Json], chat: String?, event: @escaping @MainActor (String, Json) -> Void) async throws {
+    /** Ends the work of the AI itself. Closing the connection does not: the server goes on alone. */
+    static func stopAi(_ s: Session, _ chat: String) async {
+        var r = URLRequest(url: URL(string: site + "/api/ai-stream")!, timeoutInterval: 30)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "content-type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["mode": "stop", "chatId": chat, "deviceId": s.deviceId, "deviceToken": s.deviceToken] as Json)
+        _ = try? await URLSession.shared.data(for: r)
+    }
+
+    /** One answer of the AI, event by event. Without a text it shows the work that is already running (after a lost connection). */
+    static func ask(_ s: Session, _ text: String?, pcs: [String], history: [Json], chat: String?, task: String? = nil, event: @escaping @MainActor (String, Json) -> Void) async throws {
         var r = URLRequest(url: URL(string: site + "/api/ai-stream")!, timeoutInterval: 180)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "content-type")
-        r.httpBody = try JSONSerialization.data(withJSONObject: [
-            "message": text, "deviceId": s.deviceId, "deviceToken": s.deviceToken, "selectedDevices": pcs,
-            "conversationHistory": history, "attachments": [Json](), "chatId": chat ?? NSNull(),
-        ] as Json)
+        var body: Json = ["deviceId": s.deviceId, "deviceToken": s.deviceToken, "chatId": chat ?? NSNull()]
+        if let text {
+            body["message"] = text; body["selectedDevices"] = pcs; body["conversationHistory"] = history; body["attachments"] = [Json]()
+        } else {
+            body["mode"] = "follow"; body["taskId"] = task ?? NSNull()
+        }
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (bytes, response) = try await URLSession.shared.bytes(for: r)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code < 300 else {
@@ -127,7 +139,7 @@ struct AiView: View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField("Message", text: $input, axis: .vertical).lineLimit(1...5).padding(.horizontal, 16).padding(.vertical, 12)
                 .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            Button { busy ? job?.cancel() : send(input) } label: {
+            Button { busy ? stop() : send(input) } label: {
                 Image(systemName: busy ? "stop.fill" : "arrow.up").font(.headline).foregroundStyle(.white).frame(width: 46, height: 46)
                     .background(busy || !input.trimmingCharacters(in: .whitespaces).isEmpty ? Color.accentColor : Color(.systemGray3), in: Circle())
                     .contentTransition(.opacity)
@@ -177,6 +189,11 @@ struct AiView: View {
     private func flush() { if !steps.isEmpty { add(.steps(steps)); steps = [] } }
     private func entry(_ role: String, _ t: String) -> Json { ["id": UUID().uuidString.lowercased(), "task_id": "", "role": role, "content": t, "tool_name": NSNull(), "tool_call": NSNull(), "created_at": Api.isoOut.string(from: Date())] }
 
+    private func stop() {
+        job?.cancel()
+        if let c = chat { Task { await Api.stopAi(session, c) } }
+    }
+
     private func send(_ raw: String) {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !busy, !Sample.on else { return }
@@ -186,13 +203,22 @@ struct AiView: View {
         withAnimation(.lively) { busy = true; thinking = "Thinking" }
         let before = history
         job = Task {
-            var ended = false
+            var ended = false, idle = false
+            var task: String?
             var later: [Said.Kind] = []
+            let mark = items.count
             do {
                 let first = before.first { $0["role"] as? String == "user" }?["content"] as? String ?? t
                 if let r = try? await Api.call("chatSave", ["chatId": chat ?? NSNull(), "title": String(first.prefix(48)), "messages": before + [entry("user", t)]], session: session) { chat = r["chatId"] as? String ?? chat }
-                try await Api.ask(session, t, pcs: target.map { [$0] } ?? [], history: before, chat: chat) { ev, d in
+                let show: @MainActor (String, Json) -> Void = { ev, d in
                     switch ev {
+                    case "run":
+                        // A new look at the work (also after a lost connection): it is told from the start again.
+                        task = d["taskId"] as? String
+                        chat = d["chatId"] as? String ?? chat
+                        if items.count > mark { items.removeLast(items.count - mark) }
+                        later = []; steps = []
+                    case "idle": idle = true
                     case "thinking": thinking = d["message"] as? String ?? "Thinking"
                     case "note": flush(); if let x = d["text"] as? String, !x.isEmpty { add(.ai, x) }
                     case "tool_start":
@@ -216,7 +242,30 @@ struct AiView: View {
                     default: break
                     }
                 }
-                if !ended { add(.ai, "The connection was lost before the answer finished.") }
+                // The server works on alone. When the iPhone was locked or offline, connect again and go on showing it.
+                let until = Date().addingTimeInterval(16 * 60)
+                var ask: String? = t
+                var misses = 0
+                while !ended {
+                    idle = false
+                    let asked = ask
+                    ask = nil // never ask the same question twice
+                    do {
+                        try await Api.ask(session, asked, pcs: target.map { [$0] } ?? [], history: before, chat: chat, task: task, event: show)
+                        if !idle { misses = 0 }
+                    } catch let e as ApiError {
+                        if asked != nil || e.status < 500 { throw e }
+                        misses += 1
+                    } catch let e as URLError where e.code != .cancelled { misses += 1 }
+                    if ended { break }
+                    if idle { misses += 1 }
+                    if idle, misses > 3 { add(.ai, "This question did not reach the server. Please ask again."); break }
+                    if Date() > until { add(.ai, "The connection was lost. Ask again later."); break }
+                    if misses > 0 {
+                        if !idle { thinking = "Connecting again. The work goes on" }
+                        try await Task.sleep(nanoseconds: UInt64(min(1500 * misses, 8000)) * 1_000_000)
+                    }
+                }
             } catch is CancellationError { add(.ai, "Stopped.") }
             catch let e as URLError where e.code == .cancelled { add(.ai, "Stopped.") }
             catch { add(.ai, error.localizedDescription) }
