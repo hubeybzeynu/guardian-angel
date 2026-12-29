@@ -42,9 +42,9 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:sdkDemoReleaseDependencyData
 > Task :app:writeDemoReleaseAppMetadata
 > Task :app:writeDemoReleaseSigningConfigVersions
+> Task :app:optimizeDemoReleaseResources
 > Task :app:preRealReleaseBuild UP-TO-DATE
 > Task :app:generateRealReleaseBuildConfig
-> Task :app:optimizeDemoReleaseResources
 > Task :app:generateRealReleaseResValues
 > Task :app:checkRealReleaseAarMetadata
 > Task :app:mapRealReleaseSourceSetPaths
@@ -59,8 +59,8 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:mergeRealReleaseResources
 > Task :app:javaPreCompileRealRelease
 > Task :app:mergeRealReleaseJniLibFolders
-> Task :app:processRealReleaseResources
 > Task :app:mergeRealReleaseNativeLibs
+> Task :app:processRealReleaseResources
 
 > Task :app:stripRealReleaseDebugSymbols
 Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
@@ -72,21 +72,21 @@ Unable to strip the following libraries, packaging them as they are: libandroidx
 > Task :app:mergeRealReleaseStartupProfile
 > Task :app:mergeExtDexDemoRelease
 > Task :app:mergeRealReleaseArtProfile
+> Task :app:mergeExtDexRealRelease
 > Task :app:mergeRealReleaseShaders
 > Task :app:compileRealReleaseShaders NO-SOURCE
 > Task :app:generateRealReleaseAssets UP-TO-DATE
 > Task :app:mergeRealReleaseAssets
-> Task :app:compileDemoReleaseKotlin
-> Task :app:mergeExtDexRealRelease
 > Task :app:extractRealReleaseVersionControlInfo
 > Task :app:compressRealReleaseAssets
-> Task :app:optimizeRealReleaseResources
 > Task :app:collectRealReleaseDependencies
 > Task :app:sdkRealReleaseDependencyData
+> Task :app:optimizeRealReleaseResources
 > Task :app:writeRealReleaseAppMetadata
 > Task :app:writeRealReleaseSigningConfigVersions
+> Task :app:compileDemoReleaseKotlin
 > Task :app:compileRealReleaseKotlin
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/AiTab.kt:414:81 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/AiTab.kt:470:81 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:129:52 'var isSpeakerphoneOn: Boolean' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:130:77 'var isSpeakerphoneOn: Boolean' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:143:49 'fun setAudioStreamType(p0: Int): Unit' is deprecated. Deprecated in Java.
@@ -143,7 +143,7 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Transfers.kt:404:62 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 
 > Task :app:compileDemoReleaseKotlin
-w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/AiTab.kt:414:81 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
+w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/AiTab.kt:470:81 'val Icons.Filled.ArrowBack: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.ArrowBack.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:129:52 'var isSpeakerphoneOn: Boolean' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:130:77 'var isSpeakerphoneOn: Boolean' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src/main/java/com/filelink/app/Audio.kt:143:49 'fun setAudioStreamType(p0: Int): Unit' is deprecated. Deprecated in Java.
@@ -211,7 +211,6 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:mergeDexDemoRelease
 > Task :app:dexBuilderRealRelease
 > Task :app:compileDemoReleaseArtProfile
-> Task :app:lintVitalAnalyzeRealRelease
 > Task :app:mergeDexRealRelease
 > Task :app:mergeRealReleaseGlobalSynthetics
 > Task :app:compileRealReleaseArtProfile
@@ -219,16 +218,17 @@ w: file:///home/runner/work/guardian-angel/guardian-angel/android-native/app/src
 > Task :app:packageDemoRelease
 > Task :app:createDemoReleaseApkListingFileRedirect
 > Task :app:mergeRealReleaseJavaResource
+> Task :app:lintVitalAnalyzeRealRelease
 > Task :app:packageRealRelease
 > Task :app:createRealReleaseApkListingFileRedirect
-> Task :app:lintVitalReportRealRelease
 > Task :app:lintVitalReportDemoRelease
-> Task :app:lintVitalRealRelease
 > Task :app:lintVitalDemoRelease
+> Task :app:lintVitalReportRealRelease
 > Task :app:assembleDemoRelease
+> Task :app:lintVitalRealRelease
 > Task :app:assembleRealRelease
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798516767015.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_2-1798562993391.json
 
-BUILD SUCCESSFUL in 4m 4s
+BUILD SUCCESSFUL in 2m 58s
 96 actionable tasks: 96 executed
