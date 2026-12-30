@@ -617,13 +617,14 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                         Text(p.billing.ifBlank { if (p.rank == 0) "Free forever" else "Billed monthly" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
                         when {
-                            mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text("Current plan") }
-                            lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text(if (p.rank == 0) "Get started" else "Included") }
+                            mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text(if (p.rank == 0) "Get started" else if (p.key == "pro") "Subscribe" else "Subscribe to Extended") }
+                            lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text(if (p.rank == 0) "Get started" else "Subscribe") }
                             else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) {
-                                if (busy == p.key) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Get ${p.name} plan", fontWeight = FontWeight.SemiBold)
+                                if (busy == p.key) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (p.key == "pro") "Subscribe" else "Subscribe to Extended", fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        if (p.rank > 0 && !mine && !lower) Text("Pay with Mastercard, Visa or Google Pay on Stripe's secure page. Cancel anytime.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (mine || lower) Text(if (mine) "This is your plan now." else "You have a higher plan, which has all of this.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (p.rank > 0 && !mine && !lower) Text("You pay on the secure page of the payment company. FileLink never sees your card.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
