@@ -56,6 +56,9 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
     var extra by remember { mutableStateOf(setOf<String>()) }
     // Chosen in the list of a section that shows the screen: it opens at once, without another press.
     var openNow by remember(section) { mutableStateOf("") }
+    // A PC that is off when the section opens is not of use either. One that drops out for a moment later keeps its screen.
+    val wasOn = remember(section, target?.id) { target?.online == true }
+    val ready = target != null && (wasOn || openNow == target.id)
     val choose: @Composable () -> Unit = { PickPc(devices, onChoose) { d -> openNow = d.id; onTarget(d) } }
     // Without a PC every section is still shown, with NoPc in its place, but nothing in it can be pressed.
     val pc = target ?: NoPc
@@ -113,9 +116,9 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                 }
                 NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Screen, Section.Cursors, Section.Keyboard, Section.Terminal, Section.Wake, Section.Audit), devices, onChoose, onTarget, Modifier.weight(1f)) {
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
-                        Section.Screen -> if (target == null) choose() else ControlTab(session, store, target, PanelMode.Cursor, openNow == target.id)
+                        Section.Screen -> if (target == null || !ready) choose() else ControlTab(session, store, target, PanelMode.Cursor, openNow == target.id)
                         Section.Cursors -> ManyCursors(session, devices)
-                        Section.Keyboard -> if (target == null) choose() else ControlTab(session, store, target, PanelMode.Keyboard, openNow == target.id)
+                        Section.Keyboard -> if (target == null || !ready) choose() else ControlTab(session, store, target, PanelMode.Keyboard, openNow == target.id)
                         Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, pc, rank, team) } }
                         Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, pc, team) } }
                         Section.Clipboard -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, pc, team) } }
