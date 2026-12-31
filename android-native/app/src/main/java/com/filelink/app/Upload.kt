@@ -106,18 +106,20 @@ private suspend fun Api.directUpload(
             init.optString("apikey").takeIf { it.isNotBlank() }?.let { setRequestProperty("apikey", it) }
             setFixedLengthStreamingMode(head.size + size + tail.size)
         }
+        val line = (conn as? javax.net.ssl.HttpsURLConnection)?.let { c -> SmallBuffer(c.sslSocketFactory).also { c.sslSocketFactory = it } }
+        val meter = SpeedMeter()
         val whole = MessageDigest.getInstance("SHA-256")
         conn.outputStream.use { out ->
             out.write(head)
             ctx.contentResolver.openInputStream(uri)!!.use { ins ->
-                val buf = ByteArray(256 * 1024)
+                val buf = ByteArray(32 * 1024)
                 var sent = 0L
                 var lastReport = 0L
                 while (true) {
                     val n = ins.read(buf); if (n < 0) break
                     out.write(buf, 0, n); whole.update(buf, 0, n); sent += n
                     val now = System.nanoTime()
-                    if (now - lastReport > 150_000_000L) { onProgress((sent.toFloat() / size).coerceIn(0f, 1f)); lastReport = now }
+                    if (now - lastReport > 150_000_000L) { onProgress((sent.toFloat() / size).coerceIn(0f, 0.999f)); lastReport = now; meter.add(sent, now / 1_000_000); line?.speed(meter.now(now / 1_000_000)) }
                 }
             }
             out.write(tail)

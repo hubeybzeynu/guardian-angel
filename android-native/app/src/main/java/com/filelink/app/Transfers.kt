@@ -42,21 +42,30 @@ class TransferJob(val name: String, val kind: String /* send | receive */, val d
     val live get() = status == "queued" || status == "active"
     var bytes by mutableStateOf(0L)
     var total by mutableStateOf(0L)
-    var speed by mutableStateOf(0L)            // bytes per second, smoothed
+    var speed by mutableStateOf(0L)            // bytes per second, of the last five seconds
     var openUri by mutableStateOf<Uri?>(null)  // set when a download finished: tap Open
     var mime by mutableStateOf("*/*")
     var coJob: kotlinx.coroutines.Job? = null
     var onCancel: () -> Unit = {}
-    private var lastT = 0L
-    private var lastB = 0L
+    private val meter = SpeedMeter()
 
     /** Bytes done so far; progress and speed follow. */
     fun update(done: Long, of: Long) {
         bytes = done; if (of > 0) { total = of; progress = (done.toFloat() / of).coerceIn(0f, 1f) }
-        val now = System.nanoTime()
-        if (lastT == 0L) { lastT = now; lastB = done; return }
-        val dt = (now - lastT) / 1e9
-        if (dt >= 0.5) { val inst = ((done - lastB) / dt).toLong().coerceAtLeast(0); speed = if (speed == 0L) inst else (speed * 0.6 + inst * 0.4).toLong(); lastT = now; lastB = done }
+        val now = android.os.SystemClock.elapsedRealtime()
+        meter.add(done, now)
+        if (speed == 0L) speed = meter.now(now) // the first number at once, then once a second (tick)
+    }
+    /** Once a second: the speed also goes down when the line stops. */
+    fun tick() { if (status == "active") speed = meter.now(android.os.SystemClock.elapsedRealtime()) }
+    /** What stands beside the size. */
+    val pace get() = when {
+        status != "active" -> ""
+        total > 0 && bytes >= total -> "checking the file"
+        speed > 0 -> "${fmtSize(speed)}/s"
+        bytes > 0 -> "waiting for the internet"
+        progress < 0 -> "" // from PC to PC: this phone does not see the bytes
+        else -> "starting"
     }
     /** For uploads that report a 0..1 fraction. */
     fun fraction(f: Float) { if (total > 0) update((f * total).toLong(), total) else progress = f }
@@ -78,9 +87,11 @@ object Transfers {
         j.coJob = scope.launch {
             gate.withPermit {
                 j.status = "active"
-                try { block(j); j.progress = 1f; if (j.total > 0) j.bytes = j.total; j.speed = 0; j.status = "done"; onDone(true) }
+                val clock = scope.launch { while (true) { delay(1000); j.tick() } }
+                try { if (j.total > 0) j.update(0, j.total); block(j); j.progress = 1f; if (j.total > 0) j.bytes = j.total; j.speed = 0; j.status = "done"; onDone(true) }
                 catch (e: kotlinx.coroutines.CancellationException) { j.onCancel(); j.status = "failed"; j.note = "Cancelled"; onDone(false) }
                 catch (e: Exception) { j.status = "failed"; j.note = errText(e); onDone(false) }
+                finally { clock.cancel(); j.speed = 0 }
             }
         }
         return j
@@ -161,7 +172,7 @@ object Transfers {
                     val st = it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                     val got = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                     val tot = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                    if (tot > 0) j.update(got, tot) else j.bytes = got
+                    j.update(got, tot.coerceAtLeast(0))
                     when (st) {
                         DownloadManager.STATUS_SUCCESSFUL -> true
                         DownloadManager.STATUS_FAILED -> throw java.io.IOException("The download failed")
@@ -286,7 +297,7 @@ internal fun JobRow(j: TransferJob) {
         val detail = buildString {
             append(j.dest)
             if (j.total > 0) append(" · ${fmtSize(j.bytes)} / ${fmtSize(j.total)}") else if (j.bytes > 0) append(" · ${fmtSize(j.bytes)}")
-            if (j.status == "active" && j.speed > 0) append(" · ${fmtSize(j.speed)}/s")
+            if (j.pace.isNotEmpty()) append(" · ${j.pace}")
         }
         Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         if (j.status == "active") {
@@ -311,7 +322,7 @@ fun TransfersDialog() {
         title = { Text("Transfers") },
         text = {
             Column {
-                Text(if (jobs.any { it.live }) "Speed ${fmtSize(totalSpeed)}/s" else "Nothing running", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(if (jobs.any { it.live }) "Speed right now: ${fmtSize(totalSpeed)}/s" else "Nothing running", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 if (jobs.isEmpty()) Text("No downloads or sends yet.")
                 LazyColumn(Modifier.heightIn(max = 380.dp)) { items(jobs) { JobRow(it); HorizontalDivider() } }

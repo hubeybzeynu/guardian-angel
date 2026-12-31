@@ -12,9 +12,11 @@ android {
         applicationId = "com.filelink.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 172
-        versionName = "5.8.3"
+        versionCode = 175
+        versionName = "5.8.6"
         vectorDrawables.useSupportLibrary = true
+        // A version for Google Play may not sell plans in its own way: build it with -Pplay=1 (docs/PAYMENTS.md).
+        buildConfigField("boolean", "PLAY", (project.findProperty("play") == "1").toString())
     }
     // Two separate apps: FileLink connects to your real PCs, FileLink Demo only shows pretend ones.
     flavorDimensions += "kind"

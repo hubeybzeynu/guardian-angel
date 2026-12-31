@@ -542,6 +542,24 @@ private fun parsePlans(j: JSONObject?): Triple<String, String, List<PlanInfo>>? 
     return Triple(j.optString("title", "Get more FileLink"), j.optString("subtitle", "More rooms, devices, storage and control"), list)
 }
 
+/** Two letters, for example ET; null without a SIM card. Needs no permission. */
+private fun simCountry(ctx: android.content.Context): String? = runCatching {
+    val t = ctx.getSystemService(android.content.Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+    listOf(t?.simCountryIso, t?.networkCountryIso).firstOrNull { it?.length == 2 }?.uppercase()
+}.getOrNull()
+
+/** Plan to its price a month, and under it what is really paid when that is another money. */
+private fun localPrices(j: JSONObject): Map<String, Pair<String, String>> {
+    fun write(n: Double, cur: String) = if (cur == "USD") "$" + (if (n % 1.0 == 0.0) n.toLong().toString() else "%.2f".format(n)) else cur + " " + java.text.NumberFormat.getInstance().apply { maximumFractionDigits = if (n >= 100 || n % 1.0 == 0.0) 0 else 2 }.format(n)
+    val cur = j.optString("currency"); val prices = j.optJSONObject("prices") ?: return emptyMap()
+    val local = j.optJSONObject("local")
+    return listOf("pro", "extended").filter { prices.has(it) }.associateWith { k ->
+        val real = write(prices.optDouble(k), cur) + "/mo"
+        val here = local?.optJSONObject("prices")?.takeIf { it.has(k) }?.let { write(it.optDouble(k), local.optString("currency")) + "/mo" }
+        if (here == null) real to "" else here to "By today's rate. The price is $real."
+    }
+}
+
 @Composable
 fun PlansPage(user: User, onUser: (User) -> Unit) {
     val ctx = LocalContext.current
@@ -559,6 +577,10 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
     val PLANS = remote?.third ?: PLANS_BUILTIN
     val scope = rememberCoroutineScope()
     val cur = tierRank(user.tierLabel)
+    // The prices in the money of the person's country: of the SIM card, or where the server sees the phone.
+    val land = remember { simCountry(ctx) }
+    var money by remember { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
+    LaunchedEffect(Unit) { runCatching { Api.call("payments", buildMap { land?.let { put("country", it) } }, user = user) }.getOrNull()?.let { money = localPrices(it) } }
     var busy by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var bad by remember { mutableStateOf(false) }
@@ -583,7 +605,7 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
             try {
                 // A server without online payment gives the plan directly; one with it refuses that and wants the checkout.
                 val direct = runCatching { Api.call("setTier", mapOf("tier" to p.key, "months" to 1), user = user) }.isSuccess
-                val j = if (direct) null else Api.call("startCheckout", mapOf("tier" to p.key), user = user)
+                val j = if (direct) null else Api.call("startCheckout", buildMap { put("tier", p.key); land?.let { put("country", it) } }, user = user)
                 if (j == null || j.optBoolean("upgraded")) opened(p)
                 else {
                     val url = j.optString("url")
@@ -613,17 +635,20 @@ fun PlansPage(user: User, onUser: (User) -> Unit) {
                         Text(p.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
                         Text(p.tagline.ifBlank { tagline[p.key] ?: "" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
-                        Text(p.price, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        Text(money[p.key]?.first ?: p.price, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        money[p.key]?.second?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         Text(p.billing.ifBlank { if (p.rank == 0) "Free forever" else "Billed monthly" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
                         when {
-                            mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text("Current plan") }
-                            lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text(if (p.rank == 0) "Get started" else "Included") }
+                            mine -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text(if (p.rank == 0) "Get started" else if (p.key == "pro") "Subscribe" else "Subscribe to Extended") }
+                            lower -> Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) { Text(if (p.rank == 0) "Get started" else "Subscribe") }
+                            BuildConfig.PLAY -> {}
                             else -> Button(onClick = { buy(p) }, enabled = busy == null, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(8.dp)) {
-                                if (busy == p.key) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text("Get ${p.name} plan", fontWeight = FontWeight.SemiBold)
+                                if (busy == p.key) ClaudeSpinner(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (p.key == "pro") "Subscribe" else "Subscribe to Extended", fontWeight = FontWeight.SemiBold)
                             }
                         }
-                        if (p.rank > 0 && !mine && !lower) Text("Pay with Mastercard, Visa or Google Pay on Stripe's secure page. Cancel anytime.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (mine || lower) Text(if (mine) "This is your plan now." else "You have a higher plan, which has all of this.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (p.rank > 0 && !mine && !lower && !BuildConfig.PLAY) Text("You pay on the secure page of the payment company. FileLink never sees your card.", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
