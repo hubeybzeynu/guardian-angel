@@ -3,6 +3,7 @@ package com.filelink.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -20,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -52,6 +54,9 @@ private enum class Section(val title: String, val sub: String, val icon: ImageVe
 fun ControlCenter(session: RoomSession, user: User, store: Store, target: DeviceRow?, onChoose: () -> Unit, devices: List<DeviceRow> = emptyList(), onTarget: (DeviceRow) -> Unit = {}) {
     var section by remember { mutableStateOf<Section?>(null) }
     var extra by remember { mutableStateOf(setOf<String>()) }
+    // Chosen in the list of a section that shows the screen: it opens at once, without another press.
+    var openNow by remember(section) { mutableStateOf("") }
+    val choose: @Composable () -> Unit = { PickPc(devices, onChoose) { d -> openNow = d.id; onTarget(d) } }
     // Without a PC every section is still shown, with NoPc in its place, but nothing in it can be pressed.
     val pc = target ?: NoPc
     val team = listOf(pc) + devices.filter { target != null && it.id in extra && it.id != target.id }
@@ -106,11 +111,11 @@ fun ControlCenter(session: RoomSession, user: User, store: Store, target: Device
                     Text(sec.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     AssistChip(onClick = onChoose, label = { Text(if (team.size > 1) "${team.size} devices" else target?.name ?: "Select PC", maxLines = 1) }, leadingIcon = { Icon(Icons.Filled.Computer, null, Modifier.size(18.dp)) })
                 }
-                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Screen, Section.Cursors, Section.Keyboard, Section.Terminal, Section.Wake, Section.Audit), devices.any { it.online && it.kind != "web" }, onChoose, Modifier.weight(1f)) {
+                NeedPc(target == null && rank >= sec.minRank && sec !in listOf(Section.Screen, Section.Cursors, Section.Keyboard, Section.Terminal, Section.Wake, Section.Audit), devices, onChoose, onTarget, Modifier.weight(1f)) {
                     if (rank < sec.minRank) LockedPlan(sec.title, sec.minRank) else when (sec) {
-                        Section.Screen -> ControlTab(session, store, pc, PanelMode.Cursor, devices.any { it.online && it.kind != "web" }, onChoose)
+                        Section.Screen -> if (target == null) choose() else ControlTab(session, store, target, PanelMode.Cursor, openNow == target.id)
                         Section.Cursors -> ManyCursors(session, devices)
-                        Section.Keyboard -> ControlTab(session, store, pc, PanelMode.Keyboard, devices.any { it.online && it.kind != "web" }, onChoose)
+                        Section.Keyboard -> if (target == null) choose() else ControlTab(session, store, target, PanelMode.Keyboard, openNow == target.id)
                         Section.Power -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { PowerSection(session, pc, rank, team) } }
                         Section.Message -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { MessageSection(session, pc, team) } }
                         Section.Clipboard -> Column { MultiTargets(devices, target, extra) { extra = it }; Box(Modifier.weight(1f)) { ClipboardSection(session, pc, team) } }
@@ -222,7 +227,8 @@ internal val NoPc = DeviceRow(id = "", name = "the PC", platform = "windows", on
  * up the line on top that says a PC must be selected.
  */
 @Composable
-private fun NeedPc(need: Boolean, anyOn: Boolean, onChoose: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+private fun NeedPc(need: Boolean, devices: List<DeviceRow>, onChoose: () -> Unit, onTarget: (DeviceRow) -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    val on = devices.filter { it.online && it.kind != "web" }.sortedBy { it.name.lowercase() }
     var asked by remember { mutableIntStateOf(0) }
     var lit by remember { mutableStateOf(false) }
     LaunchedEffect(asked) { if (asked > 0) { lit = true; delay(450); lit = false } }
@@ -230,10 +236,20 @@ private fun NeedPc(need: Boolean, anyOn: Boolean, onChoose: () -> Unit, modifier
     val ink = if (lit) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
     Column(modifier) {
         if (need) Surface(shape = RoundedCornerShape(8.dp), color = ground, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Column {
             Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (anyOn) "Select at least one PC to use this." else "No PC is on. Switch one on, then select it to use this.", Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold)
+                Text(if (on.isNotEmpty()) "Select at least one PC to use this." else "No PC is on. Switch one on, then select it to use this.", Modifier.weight(1f), color = ink, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = onChoose, shape = RoundedCornerShape(8.dp)) { Text("Select PC") }
+                Button(onClick = onChoose, shape = RoundedCornerShape(8.dp)) { Text(if (on.size > 3) "All PCs" else "Select PC") }
+            }
+            // The PCs that are on: each is one tap away.
+            if (on.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                on.take(8).forEach { d ->
+                    FilledTonalButton(onClick = { onTarget(d) }, shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                        Icon(Icons.Filled.Circle, null, Modifier.size(10.dp), tint = Color(0xFF22C55E)); Spacer(Modifier.width(8.dp)); Text(pcTitleOf(d), maxLines = 1)
+                    }
+                }
+            }
             }
         }
         NotNow(need, Modifier.weight(1f), { asked++ }, content)

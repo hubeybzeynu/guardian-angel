@@ -78,7 +78,7 @@ private val MOVE_KEYS = listOf(
 )
 
 @Composable
-fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMode: PanelMode = PanelMode.Cursor, anyOn: Boolean = true, onChoose: () -> Unit = {}) {
+fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMode: PanelMode = PanelMode.Cursor, startLive: Boolean = false) {
     val scope = rememberCoroutineScope()
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val appCtx = androidx.compose.ui.platform.LocalContext.current
@@ -101,8 +101,6 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     var text by remember { mutableStateOf("") }
     var pressEnter by remember { mutableStateOf(false) }
 
-    // Without a PC there is a pretend one, so everything here can be tried.
-    val practice = remember(target === NoPc) { if (target === NoPc) PracticePc() else null }
     val mark = remember { PointerMark() }
     var at by remember { mutableStateOf(Offset(0.33f, 0.35f)) } // where the pointer is, as a part of the screen
     var did by remember { mutableStateOf<Did?>(null) }
@@ -123,9 +121,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     }
     suspend fun ctl(id: String, command: String, extra: Map<String, Any?> = emptyMap()): org.json.JSONObject {
         line?.let { return it.call(command, extra) }
-        if (practice == null) return Api.control(session, id, command, extra)
-        practice.run(command, extra); frame = practice.picture()
-        return org.json.JSONObject()
+        return Api.control(session, id, command, extra)
     }
 
     // Only one at a time uses the mouse and keyboard of a PC. This one is held by somebody else.
@@ -148,8 +144,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     // New PC picked: read its screen size and show a first picture.
     LaunchedEffect(target?.id) {
         val t = target ?: return@LaunchedEffect
-        frame = null; live = false; lastPoint = null; note = null
-        if (practice != null) { screen = PracticePc.W to PracticePc.H; live = true; frame = practice.picture(); return@LaunchedEffect }
+        frame = null; live = startLive; lastPoint = null; note = null
         try {
             screen = Api.screenSize(session, t.id)
         } catch (e: Exception) {
@@ -161,7 +156,6 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
     // five requests are on the way at once and each brings a frame, so the picture stays smooth on a slow connection.
     // A PC with an older agent gets one picture after another, as before.
     LaunchedEffect(live, target?.id, pictures) {
-        if (practice != null) { frame = if (live) practice.picture() else null; return@LaunchedEffect }
         if (!live) { frame = null; return@LaunchedEffect }
         val t = target ?: return@LaunchedEffect
         note = null
@@ -218,7 +212,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
 
     // Keyboard mode needs the list of apps.
     suspend fun loadApps() {
-        val t = target?.takeIf { it !== NoPc } ?: return
+        val t = target ?: return
         appsLoading = true
         try {
             apps = Api.typeTargets(session, t.id)
@@ -295,7 +289,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         line?.let { l -> val p = here(); scope.launch { try { l.move(p.first, p.second) } catch (e: Exception) { fail(e) } }; return }
         if (moving) return
         moving = true
-        scope.launch { var sent: Pair<Int, Int>? = null; try { while (sent != here()) { sent = here(); ctl(t.id, "cursorMove", mapOf("x" to sent.first, "y" to sent.second)); delay(if (practice != null) 16 else 60) } } catch (e: Exception) { fail(e) }; moving = false }
+        scope.launch { var sent: Pair<Int, Int>? = null; try { while (sent != here()) { sent = here(); ctl(t.id, "cursorMove", mapOf("x" to sent.first, "y" to sent.second)); delay(60) } } catch (e: Exception) { fail(e) }; moving = false }
     }
 
     fun slide(d: Offset) = slideBy(d.x * 1.6f / 1000f, d.y * 1.6f / 1000f * screen.first / screen.second)
@@ -376,12 +370,6 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
         if (target == null) {
             Text("Choose a device with the computer button at the top.", modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            if (practice != null) Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (anyOn) "Practice screen. Tap, scroll, draw and type. Select a PC to use a real one." else "Practice screen. No PC is on right now.", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(8.dp)); Button(onClick = onChoose, shape = RoundedCornerShape(8.dp)) { Text("Select PC") }
-                }
-            }
             // The screen. The picture fills the box exactly, so a touch maps straight to a point on the PC.
             val bmp = if (live) frame else null
             val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -508,7 +496,7 @@ fun ControlTab(session: RoomSession, store: Store, target: DeviceRow?, initialMo
                 }
             } else note?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall) }
 
-            if (practice == null) Button(onClick = { live = !live }, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(50.dp),
+            Button(onClick = { live = !live }, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(50.dp),
                 colors = if (live) ButtonDefaults.filledTonalButtonColors() else ButtonDefaults.buttonColors()) {
                 Icon(if (live) Icons.Filled.Stop else Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(if (live) "Stop the screen" else "Show the screen", fontWeight = FontWeight.SemiBold)
             }
