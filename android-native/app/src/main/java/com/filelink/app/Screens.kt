@@ -524,20 +524,28 @@ fun RoomScreen(
     PowerWatch(session)
     PcAskWatch(store)
 
-    fun loadDevices() {
+    var gone by remember { mutableStateOf(false) } // this phone is not in the room any more
+    fun loadDevices(quiet: Boolean = false) {
         scope.launch {
-            loading = true
+            if (!quiet) loading = true
             try {
                 val j = Api.devices(session)
                 cacheJson(store, "devices:${session.code}", j)
                 loaded = Api.devicesFrom(j); offline = false
             } catch (e: Exception) {
-                offline = true
+                if (e is ApiException && e.status == 401) gone = true else offline = true
             }
-            loading = false
+            if (!quiet) loading = false
         }
     }
-    LaunchedEffect(Unit) { loadDevices() }
+    // A PC that is switched on or off while the app is open is seen by itself.
+    LaunchedEffect(Unit) { loadDevices(); while (true) { kotlinx.coroutines.delay(15_000); if (!gone) loadDevices(quiet = true) } }
+    if (gone) AlertDialog(
+        onDismissRequest = {},
+        title = { Text("You are not in this room any more") },
+        text = { Text("This phone was removed from \u201C${session.name}\u201D, or its place ended. Your files are still there. Open the room again to come back.") },
+        confirmButton = { Button(onClick = onExit) { Text("Open your rooms") } },
+    )
     // Only PCs can be controlled: browsers and phones (kind "web") are never targets.
     val others = devices.filter { it.id != session.deviceId && it.kind != "web" && !it.platform.contains("browser", true) }
     val target = others.firstOrNull { it.id == targetId } ?: others.firstOrNull { it.online }

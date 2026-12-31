@@ -1,1 +1,1 @@
-Sending and receiving shows the real speed of the last seconds and how much is really through. When the line stops, it says so. The plans have clearer buttons and show the price in the money of your country.
+The practice screen is gone: Screen & mouse and Keyboard show only "Select a PC", and one tap opens its screen. A PC that you switch on or off is seen by itself, without a refresh. When the phone is no longer in a room, the app says so.

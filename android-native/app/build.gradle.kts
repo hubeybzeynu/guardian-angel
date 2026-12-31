@@ -12,8 +12,8 @@ android {
         applicationId = "com.filelink.app"
         minSdk = 21
         targetSdk = 34
-        versionCode = 175
-        versionName = "5.8.6"
+        versionCode = 176
+        versionName = "5.8.7"
         vectorDrawables.useSupportLibrary = true
         // A version for Google Play may not sell plans in its own way: build it with -Pplay=1 (docs/PAYMENTS.md).
         buildConfigField("boolean", "PLAY", (project.findProperty("play") == "1").toString())
